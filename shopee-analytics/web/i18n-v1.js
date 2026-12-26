@@ -28,6 +28,21 @@
   });
   const INTL_LOCALES = Object.freeze({ zh: 'zh-CN', en: 'en-US', pt: 'pt-BR', es: 'es-ES', id: 'id-ID', th: 'th-TH', vi: 'vi-VN', ja: 'ja-JP' });
 
+  // 静态资源版本号：服务端把 web/ 目录内容哈希写进 <meta name="app-script-revision">，
+  // 页面里的脚本/样式引用都带 ?v=<hash>。动态插入的词典脚本也必须带同一个版本号 ——
+  // 否则线上 CDN 对不带 ?v= 的文件按默认长缓存返回旧词典，切换语言后看到的仍是旧译文。
+  function assetRevision() {
+    try {
+      const meta = document && document.querySelector ? document.querySelector('meta[name="app-script-revision"]') : null;
+      return meta && meta.getAttribute ? String(meta.getAttribute('content') || '') : '';
+    } catch (error) { return ''; }
+  }
+  function versionedDictUrl(src) {
+    const revision = assetRevision();
+    if (!revision) return src;
+    return src + (src.includes('?') ? '&' : '?') + 'v=' + encodeURIComponent(revision);
+  }
+
   // 懒加载词典：动态插入 <script> 并在 onload 后继续。只在语言切换/首次非中文加载时触发，
   // 不阻塞默认中文首屏。
   // 词典加载的共享 Promise：同一词典并发触发时只加载一次；预取命中的加载也走这里。
@@ -59,8 +74,8 @@
         s.onerror = () => { pending -= 1; if (pending <= 0) finish(); };
         document.head.appendChild(s);
       };
-      if (needLangs) load('/i18n-langs-v1.js');
-      if (needPtEs) load('/i18n-pt-es-v1.js');
+      if (needLangs) load(versionedDictUrl('/i18n-langs-v1.js'));
+      if (needPtEs) load(versionedDictUrl('/i18n-pt-es-v1.js'));
       // 软兜底：3s 时标记超时；若脚本已 onload/onerror 完成（pending==0）则收尾，
       // 否则继续等脚本真正完成，避免「词典未加载就翻译」。
       setTimeout(() => { softTimedOut = true; finish(); }, 3000);
@@ -99,7 +114,7 @@
       const link = document.createElement('link');
       link.rel = 'prefetch';
       link.as = 'script';
-      link.href = href;
+      link.href = versionedDictUrl(href);
       document.head.appendChild(link);
     };
     if (!window.ShopeeI18nLangs) prefetch('/i18n-langs-v1.js');
@@ -528,12 +543,24 @@
   // 组合拆分会把「；。：」等分隔符从片段尾部剥离；为词典里带尾标点的键
   // 建立「去尾标点」别名，使拆分后的片段仍能命中整句译文（六种语言一致）。
   const TRAIL_PUNCT = /[；。：，;.,:]\s*$/;
+  const PUNCT_TO_HALF = [['：', ': '], ['；', '; '], ['，', ', '], ['。', '. ']];
   function addPunctuationAliases(map) {
     if (!map || typeof map.entries !== 'function') return;
     for (const [key, value] of Array.from(map.entries())) {
       const strippedKey = key.replace(TRAIL_PUNCT, '');
-      if (strippedKey === key || map.has(strippedKey)) continue;
-      map.set(strippedKey, typeof value === 'string' ? value.replace(TRAIL_PUNCT, '') : value);
+      if (strippedKey !== key && !map.has(strippedKey)) {
+        map.set(strippedKey, typeof value === 'string' ? value.replace(TRAIL_PUNCT, '') : value);
+      }
+      // 组合译文会把全角标点归一成半角（「：→: 」「；→; 」「，→, 」「。→. 」）。
+      // 已经归一过的 DOM 文本 / 属性再走词典时用全角键查不到，这里补一条半角别名。
+      let halfKey = key;
+      let compactKey = key;
+      for (const [full, half] of PUNCT_TO_HALF) {
+        halfKey = halfKey.split(full).join(half);
+        compactKey = compactKey.split(full).join(half.trimEnd());
+      }
+      if (halfKey !== key && !map.has(halfKey)) map.set(halfKey, value);
+      if (compactKey !== key && !map.has(compactKey)) map.set(compactKey, value);
     }
   }
   // ★ 产品管理「折扣活动」页签与 ERP 商品折扣活动正名（六语言对齐）
@@ -1334,7 +1361,18 @@
                 const trail = (group.match(/\s*$/) || [''])[0];
                 const core = group.trim();
                 if (!core || !CJK_RE.test(core)) return group;
-                return lead + translateCoreInner(core, target, depth + 1) + trail;
+                let inner = translateCoreInner(core, target, depth + 1);
+                // 捕获组是「、」并列的短名（如「粉丝数据、账号流量洞察、短视频深度数据」）时
+                // 整段词典里没有，逐个短名翻译后再拼回去，避免并列项只剩中文。
+                if (inner === core && core.includes('、')) {
+                  inner = core.split('、').map(part => {
+                    const token = part.trim();
+                    if (!token || !CJK_RE.test(token)) return part;
+                    const translated = translateCoreInner(token, target, depth + 1);
+                    return part.replace(token, translated);
+                  }).join('、');
+                }
+                return lead + inner + trail;
               });
             });
           } else {
@@ -1781,6 +1819,8 @@
     setLocale,
   });
   window.ShopeeI18n = api;
+  // 词典若已随页面预先加载（同步脚本 / 测试环境），这里直接补标点别名；懒加载场景仍走 refreshDicts()。
+  if (LANGS || PTES) refreshDicts();
 
   function boot() {
     mountToggle();

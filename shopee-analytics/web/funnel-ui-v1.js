@@ -21,6 +21,77 @@
     maximumFractionDigits: 2,
   });
 
+  /**
+   * 日文界面的漏斗指标标签。
+   *
+   * 后端指标定义（src/shop-funnel.js）里流量、直播、售后、广告、联盟这几组的
+   * label 写的是英文（Visitor / Product Views / Ads Expense…），中文界面本来就这样显示，
+   * 其他语言的主词典也无从翻译；日文界面下这些行会整列都是英文。
+   * 这里按行 key 给出日文标签，只在 ja 下生效，其余语言保持原样。
+   */
+  const JA_LABELS = {
+    change: '前期比の変化',
+    orderDelta: '注文の前期比',
+    gmvDelta: 'GMV の前期比',
+    traffic: 'トラフィックファネル',
+    visitor: '訪問者数',
+    productViews: '商品閲覧数',
+    productClicks: '商品クリック',
+    ctr: 'CTR',
+    order: '注文数',
+    conversionRate: 'コンバージョン率',
+    gmv: 'GMV',
+    livestream: 'ライブ配信パフォーマンス',
+    liveSessions: 'ライブ配信セッション',
+    liveHours: 'ライブ配信時間',
+    liveViewers: 'ライブ視聴者数',
+    liveViews: 'ライブ閲覧数',
+    liveConfirmedOrders: 'ライブ注文数',
+    liveConfirmedSales: 'ライブ GMV',
+    shopHealth: '店舗ヘルス',
+    shopRating: '店舗評価',
+    returnRefundRate: '返品返金率',
+    cancellationRate: 'キャンセル率',
+    lateShipmentRate: '遅延発送率',
+    csatRate: 'カスタマーサービス満足率',
+    afterSales: 'アフターサービス',
+    refundOrder: '返金注文数',
+    refundGmv: '返金 GMV',
+    cancelledOrder: 'キャンセル注文数',
+    cancelledSales: 'キャンセル金額',
+    advertising: '広告',
+    adsExpense: '広告費用',
+    adsImpressions: '広告閲覧数',
+    adsClicks: '広告クリック数',
+    adsCtr: '広告 CTR',
+    adsCpc: '広告 CPC',
+    adsOrders: '広告注文数',
+    adsGmv: '広告 GMV',
+    adsRoas: '広告 ROI',
+    adsOrderShare: '広告注文 / 総注文',
+    affiliate: 'アフィリエイトマーケティング',
+    affiliateGmv: 'AMS GMV',
+    affiliateOrders: 'AMS 注文数',
+    affiliateCommission: 'AMS コミッション',
+    affiliateRoas: 'AMS ROI',
+    affiliateFreeSamples: 'AMS 無料サンプル',
+    affiliateContentViews: 'AMS コンテンツ閲覧数',
+    affiliateContentViewers: 'AMS コンテンツ閲覧者数',
+    affiliateProductClicks: 'AMS 商品クリック数',
+  };
+
+  function currentLocale() {
+    try {
+      return localStorage.getItem('shopee-analytics-locale') || document.documentElement.lang || 'zh';
+    } catch (error) {
+      return 'zh';
+    }
+  }
+
+  function localizedLabel(key, fallback) {
+    return currentLocale() === 'ja' && JA_LABELS[key] ? JA_LABELS[key] : fallback;
+  }
+
   let current = null;
   let currentProducts = null;
   // Which column the products are ordered by, and which way. The first
@@ -137,15 +208,16 @@
     const note = row.currencyNote
       ? `<span class="funnel-source-tag" title="${escapeHtml(row.currencyNote)}">${escapeHtml(row.currencyNote)}</span>`
       : '';
+    const rowLabel = localizedLabel(row.key, row.label);
     const label = tag
-      ? `${escapeHtml(row.label)}<span class="funnel-source-tag">${tag}</span>${note}`
-      : `${escapeHtml(row.label)}${note}`;
+      ? `${escapeHtml(rowLabel)}<span class="funnel-source-tag">${tag}</span>${note}`
+      : `${escapeHtml(rowLabel)}${note}`;
     return `<tr class="${rowClass}" data-metric="${escapeHtml(row.key)}"><th scope="row">${label}</th>${cells}</tr>`;
   }
 
   function renderGroupRow(group, rows) {
     const members = rows.filter(row => row.group === group.key);
-    const label = group.label || group.key;
+    const label = localizedLabel(group.key, group.label || group.key);
     return `<tr class="funnel-group-row"><th colspan="${members.length + 1}">${escapeHtml(label)}</th></tr>`;
   }
 

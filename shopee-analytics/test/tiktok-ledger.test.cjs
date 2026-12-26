@@ -423,7 +423,7 @@ test('广告与账号业务线：有表头列名，并有「新增授权」入�
   assert.match(cssText, /\.biz-table th\.biz-col-account,[^{]*\.biz-table td\.biz-col-account\{[^}]*position:sticky/, '首列要吸附，横向滚动时仍能看见账户');
   assert.match(ui, /class="biz-table-wrap" tabindex="0"/, '滚动容器可聚焦以支持键盘横向滚动');
   assert.match(ui, /t\('tableScrollHint'\)/, '表格上方要有左右滑动提示');
-  assert.equal((ui.match(/^\s*tableScrollHint:/gm) || []).length, 4, 'tableScrollHint 文案必须在 zh / en / pt / es 各定义一次');
+  assert.equal((ui.match(/^\s*tableScrollHint:/gm) || []).length, 5, 'tableScrollHint 文案必须在 zh / en / pt / es / ja 各定义一次');
   // 账号行的列顺序必须和表头一致：授权范围在连通检测结果之后、备注之前
   const acc = ui.match(/function accountAccountHtml\(account, meta\)[\s\S]*?\n  \}/);
   assert.ok(acc, '找不到 accountAccountHtml');
@@ -439,7 +439,7 @@ test('广告与账号业务线：有表头列名，并有「新增授权」入�
   assert.match(ui, /id="platformMarketingAddAuth" data-business-reauth="marketing"/, '营销卡片缺少新增授权按钮');
   assert.match(ui, /id="platformAccountAddAuth" data-business-reauth="account"/, '账号卡片缺少新增授权按钮');
   assert.match(ui, /marketingAddAuth\) marketingAddAuth\.textContent = t\('addAuth'\)/, '新增授权按钮要接四语言文案');
-  assert.equal((ui.match(/^\s*addAuth:/gm) || []).length, 4, 'addAuth 文案必须在 zh / en / pt / es 各定义一次');
+  assert.equal((ui.match(/^\s*addAuth:/gm) || []).length, 5, 'addAuth 文案必须在 zh / en / pt / es / ja 各定义一次');
   // 行内不再重复展示字段名称，值列由表头说明
   const fn = ui.match(/function marketingAccountHtml\(advertiser, meta\)[\s\S]*?\n  \}/);
   assert.ok(fn, '找不到 marketingAccountHtml');

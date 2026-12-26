@@ -40,7 +40,7 @@ const test = () => {
     'advertisers', 'advertiserStores', 'accounts', 'configuredYes',
   ]) {
     const occurrences = source.split(new RegExp(`^\\s*${key}:`, 'm')).length - 1;
-    assert.strictEqual(occurrences, 4, `text key ${key} must be defined in zh, en, pt and es (found ${occurrences})`);
+    assert.strictEqual(occurrences, 5, `text key ${key} must be defined in zh, en, pt, es and ja (found ${occurrences})`);
   }
 
   // ── 加载逻辑：两个 status 并行读取 ────────────────────────────

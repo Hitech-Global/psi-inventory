@@ -78,16 +78,32 @@ function isTikTokView(view) {
 //   所有对 window.* 模块的调用都已用可选链保护，模块未就绪时静默跳过，
 //   加载完成后由 loadCurrentView 重新渲染。
 const lazyModulePromises = new Map();
+function currentAssetRevision() {
+  try {
+    const meta = document.querySelector('meta[name="app-script-revision"]');
+    return meta ? String(meta.getAttribute('content') || '') : '';
+  } catch (error) { return ''; }
+}
+/** 给懒加载脚本统一带上服务端的资源版本号，替换掉调用处写死的旧 ?v=，避免长缓存拿旧模块。 */
+function versionedScriptSrc(src) {
+  const revision = currentAssetRevision();
+  if (!revision) return src;
+  const [base, query = ''] = String(src).split('?');
+  const params = query ? query.split('&').filter(part => part && !/^v=/.test(part)) : [];
+  params.push('v=' + encodeURIComponent(revision));
+  return base + '?' + params.join('&');
+}
 function lazyLoadScript(src) {
-  if (lazyModulePromises.has(src)) return lazyModulePromises.get(src);
+  const url = versionedScriptSrc(src);
+  if (lazyModulePromises.has(url)) return lazyModulePromises.get(url);
   const p = new Promise((resolve) => {
     const s = document.createElement('script');
-    s.src = src;
+    s.src = url;
     s.onload = () => resolve(true);
     s.onerror = () => resolve(false); // 失败也继续，避免卡住整页
     document.head.appendChild(s);
   });
-  lazyModulePromises.set(src, p);
+  lazyModulePromises.set(url, p);
   return p;
 }
 // 视图 → 需要按需加载的模块（仅在进入对应视图时加载）。

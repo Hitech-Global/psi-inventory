@@ -103,7 +103,7 @@ test('取展示名失败不拖垮状态接口，缺口照样标出', async () =>
   await new Promise(r => setTimeout(r, 30));
 });
 
-test('新文案在四种语言里都定义了', () => {
+test('新文案在五种语言里都定义了', () => {
   for (const key of [
     'marketingConnected', 'accountConnected', 'needsReauth', 'accessIncomplete', 'reauth',
     'tiktokConnectShop', 'accountLabel', 'openIdLabel', 'scopesLabel', 'authorizedAt',
@@ -113,7 +113,7 @@ test('新文案在四种语言里都定义了', () => {
     'overviewShops', 'overviewAdvertisers', 'overviewAccounts',
   ]) {
     const occurrences = ui.split(new RegExp(`^\\s*${key}:`, 'm')).length - 1;
-    assert.equal(occurrences, 4, `${key} 必须在 zh / en / pt / es 各定义一次（实际 ${occurrences}）`);
+    assert.equal(occurrences, 5, `${key} 必须在 zh / en / pt / es / ja 各定义一次（实际 ${occurrences}）`);
   }
 });
 
