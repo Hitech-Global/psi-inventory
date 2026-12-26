@@ -6230,12 +6230,22 @@ tbody td{padding:5px 9px;border-bottom-color:var(--ap-hairline-soft)}
    两个横向并排的 metric，在 150px 列宽里溢出、数值与下一列粘连。
    这里重分配列宽并让这些数据列内的 metric 纵向堆叠，右侧不再贴边拥挤。 */
 .pm-discount-table{min-width:1560px}
-.pm-discount-table th:nth-child(3){width:340px}
-.pm-discount-table th:nth-child(5){width:140px}
+.pm-discount-table th:nth-child(1){width:46px}
+.pm-discount-table th:nth-child(2){width:150px}
+.pm-discount-table th:nth-child(3){width:360px}
+.pm-discount-table th:nth-child(4){width:130px}
+.pm-discount-table th:nth-child(5){width:150px}
 .pm-discount-table th:nth-child(6){width:150px}
 .pm-discount-table th:nth-child(7){width:180px}
 .pm-discount-table th:nth-child(8){width:180px}
-.pm-discount-table th:nth-child(9){width:140px}
+.pm-discount-table th:nth-child(9){width:130px}
+/* 数字列（折扣/毛利/销量/ROAS）右对齐，便于纵向扫读 */
+.pm-discount-table th:nth-child(5),
+.pm-discount-table th:nth-child(6),
+.pm-discount-table th:nth-child(7),
+.pm-discount-table th:nth-child(8),
+.pm-discount-table td.pm-num{text-align:right!important}
+.pm-discount-table td.pm-num .pm-metric{justify-content:flex-end}
 /* 数据列（折扣期销量 / ROAS）内的多个 metric 纵向堆叠，避免横向粘连 */
 .pm-discount-table td.pm-num{white-space:normal}
 .pm-discount-table td.pm-num .pm-metric{display:flex;flex-direction:row;align-items:baseline;margin-right:0;margin-bottom:3px}
@@ -6244,6 +6254,14 @@ tbody td{padding:5px 9px;border-bottom-color:var(--ap-hairline-soft)}
 .pm-discount-table td.pm-num .pm-metric>b{white-space:nowrap}
 /* 折扣单元格内「原价 → 促销价」允许换行，避免撑破窄列 */
 .pm-discount-table td.pm-num small{white-space:normal;line-height:1.4}
+/* 操作列降红：维护成本/平台后台 改用中性链接色，红色仅用于警示 */
+.pm-discount-table .pm-link{color:var(--pm-link, #1677ff)}
+.pm-discount-table .pm-link:hover{color:#0958d9;text-decoration:underline}
+/* 折扣% 主信息突出；原价加删除线弱化 */
+.pm-discount-table td.pm-discount-rate>b{font-size:12px;font-weight:700}
+.pm-discount-table td.pm-discount-rate small s{color:#a0a0a5;text-decoration:line-through}
+/* 未配置成本：主值占位弱化，与状态小字区分 */
+.pm-discount-table td.pm-discount-margin .pm-no-cost{font-size:12px;color:#c0c0c5}
 
 /* ── 产品管理 · 按店铺看表：布局优化 ──────────────────────────────
    固定布局+显式列宽，国家/店铺拆成两列，数字列与短内容列居中，
@@ -6329,3 +6347,10 @@ tbody td{padding:5px 9px;border-bottom-color:var(--ap-hairline-soft)}
 /* 明细分页控件 */
 .pm-shop-detail-foot{display:flex;align-items:center;justify-content:space-between;gap:12px}
 .pm-detail-pager{display:flex;align-items:center;gap:8px}
+/* 折扣表分页器：左侧翻页 + 右侧每页条数/跳页 */
+.products-pager{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:10px}
+.pm-pager-left,.pm-pager-right{display:flex;align-items:center;gap:8px}
+.pm-pager-jump{width:56px;padding:4px 6px;border:1px solid #dcdce0;border-radius:6px;font:inherit;font-size:12px;text-align:center}
+.pm-pager-jump:focus{outline:none;border-color:#1677ff}
+.pm-pager-right .content-meta{margin-right:2px}
+.pm-pager-right select{padding:4px 6px}

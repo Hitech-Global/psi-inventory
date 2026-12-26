@@ -14,7 +14,7 @@
     quick: '', sortBy: '', sortDir: '', selected: new Set(), selectedRows: new Map(), followed: new Set(), expandedItems: new Set(),
     columns: [...DEFAULT_COLUMNS], views: {}, viewName: '',
     thresholds: { staleDays: 7, stagnantDays: 14, priceRatio: 5, lowRating: 4.2, lowRoas: 1.2, noAdsDays: 7 },
-    discounts: null, discountPage: 1, discountTotal: 0, discountState: 'ongoing', discountHistories: new Map(),
+    discounts: null, discountPage: 1, discountTotal: 0, discountState: 'ongoing', discountHistories: new Map(), discountPageSize: 20,
     costTargets: [], bound: false, requestSeq: 0, riskPage: 1, riskPageSize: 50, riskTypeFilter: '',
     shopDetailRows: [], shopDetailPage: 1, shopDetailPageSize: 20,
   };
@@ -490,9 +490,9 @@
       const domain = ({ ID: 'co.id', MY: 'com.my', SG: 'sg', TH: 'co.th', VN: 'vn', PH: 'ph' })[shop.countryCode] || 'com';
       const sourceType = String(first.sourceType || 'ERP').toUpperCase();
       const sourceLabel = sourceType === 'ERP' ? 'ERP 折扣' : sourceType === 'SHOPEE' || sourceType === 'SHOPEE_API' ? '平台原生折扣' : `${sourceType} 折扣`;
-      return `<tr class="${negative ? 'pm-row-danger' : ''}"><td class="pm-image-cell">${image ? `<img src="${esc(image)}" alt="" loading="lazy" data-preview="${esc(image)}">` : '<span class="pm-image-empty">无图</span>'}</td><td><b>${esc(shop.displayName || row.shopId)}</b><small>${esc(shop.countryName || shop.countryCode || '—')}</small></td><td><button type="button" class="pm-product-link" data-product-detail="${row.shopId}:${row.itemId}">${esc(row.itemName || row.itemId)}</button><small>${esc(first.discountName || '折扣活动')}${discounts.length > 1 ? ` · 另 ${discounts.length - 1} 条` : ''}</small></td><td>${badge(sourceLabel, sourceType === 'ERP' ? 'info' : 'neutral')}<small>${esc(day(first.startTime ? new Date(Number(first.startTime) * 1000).toISOString() : ''))} ~ ${esc(day(first.endTime ? new Date(Number(first.endTime) * 1000).toISOString() : ''))}</small></td><td class="pm-num"><b>${esc(pct(first.discountRate))}</b><small>${esc(money(first.originalPrice, currency))} → ${esc(money(first.promotionPrice, currency))}</small></td><td class="pm-num">${first.grossMargin === null || first.grossMargin === undefined ? '<span class="pm-muted">未配置成本</span>' : `<b class="${first.grossMargin < 0 ? 'pm-text-danger' : ''}">${esc(pct(first.grossMargin))}</b>`}${first.costPrice !== null && first.costPrice !== undefined ? `<small>成本 ${esc(money(first.costPrice, currency))}</small>` : ''}</td><td class="pm-num">${metric('件数', num(first.periodUnits), '活动期与全局日期求交后的订单件数')}${metric('销售额', money(first.periodSales, currency), '活动期订单销售额')}</td><td class="pm-num">${metric('ROAS', fixed(first.roas), '活动期广告 GMV / 花费', Number(first.roas) < state.thresholds.lowRoas && Number(first.roas) > 0 ? 'danger' : '')}${metric('花费', money(first.adExpense, currency), '活动期广告花费')}</td><td class="pm-actions"><button type="button" class="pm-link" data-cost-item="${row.shopId}:${row.itemId}">维护成本</button><a class="pm-link" href="https://seller.shopee.${domain}/portal/promotion/list" target="_blank" rel="noopener">平台后台</a></td></tr>`;
+      return `<tr class="${negative ? 'pm-row-danger' : ''}"><td class="pm-image-cell">${image ? `<img src="${esc(image)}" alt="" loading="lazy" data-preview="${esc(image)}">` : '<span class="pm-image-empty">无图</span>'}</td><td><b>${esc(shop.displayName || row.shopId)}</b><small>${esc(shop.countryName || shop.countryCode || '—')}</small></td><td><button type="button" class="pm-product-link" data-product-detail="${row.shopId}:${row.itemId}">${esc(row.itemName || row.itemId)}</button><small>${esc(first.discountName || '折扣活动')}${discounts.length > 1 ? ` · 另 ${discounts.length - 1} 条` : ''}</small></td><td>${badge(sourceLabel, sourceType === 'ERP' ? 'info' : 'neutral')}<small>${esc(day(first.startTime ? new Date(Number(first.startTime) * 1000).toISOString() : ''))} ~ ${esc(day(first.endTime ? new Date(Number(first.endTime) * 1000).toISOString() : ''))}</small></td><td class="pm-num pm-discount-rate"><b>${esc(pct(first.discountRate))}</b><small><s>${esc(money(first.originalPrice, currency))}</s> → ${esc(money(first.promotionPrice, currency))}</small></td><td class="pm-num pm-discount-margin">${first.grossMargin === null || first.grossMargin === undefined ? '<span class="pm-muted pm-no-cost">—</span><small class="pm-muted">未配置成本</small>' : `<b class="${first.grossMargin < 0 ? 'pm-text-danger' : ''}">${esc(pct(first.grossMargin))}</b>`}${first.grossMargin !== null && first.grossMargin !== undefined && first.costPrice !== null && first.costPrice !== undefined ? `<small>成本 ${esc(money(first.costPrice, currency))}</small>` : ''}</td><td class="pm-num">${metric('件数', num(first.periodUnits), '活动期与全局日期求交后的订单件数')}${metric('销售额', money(first.periodSales, currency), '活动期订单销售额')}</td><td class="pm-num">${metric('ROAS', first.roas === null || first.roas === undefined || Number(first.roas) === 0 ? '—' : fixed(first.roas), '活动期广告 GMV / 花费', Number(first.roas) < state.thresholds.lowRoas && Number(first.roas) > 0 ? 'danger' : '')}${metric('花费', first.adExpense === null || first.adExpense === undefined || Number(first.adExpense) === 0 ? '—' : money(first.adExpense, currency), '活动期广告花费')}</td><td class="pm-actions"><button type="button" class="pm-link" data-cost-item="${row.shopId}:${row.itemId}">维护成本</button><a class="pm-link" href="https://seller.shopee.${domain}/portal/promotion/list" target="_blank" rel="noopener">平台后台</a></td></tr>`;
     }).join('') || '<tr><td class="empty" colspan="9">当前筛选下没有折扣活动。</td></tr>';
-    $('#productsDiscountPageInfo').textContent = `第 ${data.page || state.discountPage} / ${Math.max(1, Math.ceil((data.total || 0) / (data.limit || state.pageSize)))} 页 · 共 ${num(data.total || 0)} 条`;
+    $('#productsDiscountPageInfo').textContent = `第 ${data.page || state.discountPage} / ${Math.max(1, Math.ceil((data.total || 0) / (data.limit || state.discountPageSize)))} 页 · 共 ${num(data.total || 0)} 条`;
   }
 
   function render(data) {
@@ -543,8 +543,8 @@
     const negative = state.discountState === 'negative_margin';
     const expiring = state.discountState === 'expiring';
     params.set('discount_state', negative || expiring ? 'all' : state.discountState);
-    params.set('limit', negative || expiring ? '5000' : String(state.pageSize));
-    params.set('offset', negative || expiring ? '0' : String((state.discountPage - 1) * state.pageSize));
+    params.set('limit', negative || expiring ? '5000' : String(state.discountPageSize));
+    params.set('offset', negative || expiring ? '0' : String((state.discountPage - 1) * state.discountPageSize));
     const data = await api(`/api/shopee-analytics/product-management/discounts?${params.toString()}`);
     if (negative || expiring) {
       const now = Date.now();
@@ -555,13 +555,16 @@
           ? item.negativeMargin
           : Number(item.endTime) * 1000 >= now && Number(item.endTime) * 1000 <= horizon && item.status !== 'expired'),
       })).filter(row => row.discounts.length);
-      const start = (state.discountPage - 1) * state.pageSize;
-      state.discounts = { ...data, rows: filtered.slice(start, start + state.pageSize), total: filtered.length, page: state.discountPage, limit: state.pageSize };
+      const start = (state.discountPage - 1) * state.discountPageSize;
+      state.discounts = { ...data, rows: filtered.slice(start, start + state.discountPageSize), total: filtered.length, page: state.discountPage, limit: state.discountPageSize };
     } else state.discounts = data;
     state.discountTotal = Number(state.discounts.total || 0);
     renderDiscounts(state.discounts);
+    const totalPages = Math.max(1, Math.ceil(state.discountTotal / state.discountPageSize));
     $('#productsDiscountPrev').disabled = state.discountPage <= 1;
-    $('#productsDiscountNext').disabled = state.discountPage >= Math.ceil(state.discountTotal / state.pageSize);
+    $('#productsDiscountNext').disabled = state.discountPage >= totalPages;
+    $('#productsDiscountJump').max = totalPages;
+    const jump = $('#productsDiscountJump'); if (jump && !jump.value) jump.placeholder = `1–${totalPages}`;
   }
 
   function renderColumnMenu() {
@@ -706,7 +709,14 @@
     $('#productsDiscountStateFilter').addEventListener('change', event => { state.discountState = event.target.value; state.discountPage = 1; loadDiscounts().catch(error => toast(error.message, 'error')); });
     $('#productsDiscountRefreshBtn').addEventListener('click', () => loadDiscounts().catch(error => toast(error.message, 'error')));
     $('#productsDiscountPrev').addEventListener('click', () => { if (state.discountPage > 1) { state.discountPage -= 1; loadDiscounts().catch(() => {}); } });
-    $('#productsDiscountNext').addEventListener('click', () => { if (state.discountPage < Math.ceil(state.discountTotal / state.pageSize)) { state.discountPage += 1; loadDiscounts().catch(() => {}); } });
+    $('#productsDiscountNext').addEventListener('click', () => { if (state.discountPage < Math.ceil(state.discountTotal / state.discountPageSize)) { state.discountPage += 1; loadDiscounts().catch(() => {}); } });
+    const discountPageSize = $('#productsDiscountPageSize');
+    if (discountPageSize) { discountPageSize.value = String(state.discountPageSize); discountPageSize.addEventListener('change', event => { state.discountPageSize = Number(event.target.value) || 20; state.discountPage = 1; loadDiscounts().catch(() => {}); }); }
+    const discountJump = $('#productsDiscountJump');
+    const discountGo = $('#productsDiscountGo');
+    const doDiscountJump = () => { if (!discountJump) return; const target = Number(discountJump.value); const totalPages = Math.max(1, Math.ceil(state.discountTotal / state.discountPageSize)); if (Number.isInteger(target) && target >= 1 && target <= totalPages) { state.discountPage = target; loadDiscounts().catch(() => {}); } };
+    if (discountGo) discountGo.addEventListener('click', doDiscountJump);
+    if (discountJump) discountJump.addEventListener('keydown', event => { if (event.key === 'Enter') { event.preventDefault(); doDiscountJump(); } });
     $('#productsThresholdBtn').addEventListener('click', openThresholds);
     $('#productsRiskRefreshBtn').addEventListener('click', () => load().catch(() => {}));
     $('#productsRiskPrev').addEventListener('click', () => { if (state.riskPage > 1) { state.riskPage -= 1; if (state.data) renderRisks(state.data); } });
