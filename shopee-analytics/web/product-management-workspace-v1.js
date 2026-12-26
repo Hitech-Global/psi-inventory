@@ -310,7 +310,7 @@
       const thumb = img
         ? `<span class="pm-image-cell">${img ? `<img src="${esc(img)}" alt="" loading="lazy" data-preview="${esc(img)}">` : ''}<button type="button" class="pm-image-zoom" data-zoom="${esc(img)}" data-tip="放大查看" aria-label="放大图片">⤢</button></span>`
         : '<span class="pm-image-cell"><span class="pm-image-empty">无图</span></span>';
-      return `<tr><td>${severityBadge(risk.severity)}</td><td class="pm-product-cell">${thumb}<span class="pm-product-cell-text"><button type="button" class="pm-product-link" data-product-detail="${risk.shopId}:${risk.itemId}">${esc(risk.itemName || risk.itemId)}</button><small>SKU ${esc(sku)}</small></span></td><td><b>${esc(risk.riskLabel)}</b><small>${esc(risk.code)}</small></td><td>${esc(risk.fact || '—')}</td><td class="pm-muted">${esc(risk.action || '—')}</td></tr>`;
+      return `<tr><td>${severityBadge(risk.severity)}</td><td class="pm-product-cell"><span class="pm-product-line">${thumb}<span class="pm-product-cell-text"><button type="button" class="pm-product-link" data-product-detail="${risk.shopId}:${risk.itemId}">${esc(risk.itemName || risk.itemId)}</button><small>SKU ${esc(sku)}</small></span></span></td><td><b>${esc(risk.riskLabel)}</b><small>${esc(risk.code)}</small></td><td>${esc(risk.fact || '—')}</td><td class="pm-muted">${esc(risk.action || '—')}</td></tr>`;
     }).join('') || '<tr><td class="empty" colspan="5">该分类下暂无明细。</td></tr>';
     $('#productsShopDetailPageInfo').textContent = rows.length ? `第 ${state.shopDetailPage} / ${pages} 页 · 共 ${num(rows.length)} 条` : '—';
     $('#productsShopDetailPrev').disabled = state.shopDetailPage <= 1;
