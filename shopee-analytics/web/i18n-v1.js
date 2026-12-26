@@ -1787,18 +1787,20 @@
   }
 
   // 写回保护：极端情况下（词典里存在互相归一化的旧/新文案、或动态节点反复重建），
-  // 同一语言下对同一节点/属性的翻译写回可能来回震荡并让 MutationObserver 卡死主线程。
-  // 限制每个语言每个节点最多 12 次写回，相同文本不重复写。
+  // 同一节点/属性的翻译写回可能来回震荡让 MutationObserver 卡死主线程。
+  // 用 2 秒滑动窗口限流：同一节点 2 秒内写回达 8 次才判定为震荡并停止；
+  // 不按「目标译文是否与上次相同」去重 —— 业务代码把节点改回原文后，
+  // 重新写回同一个译文是正常且必需的。
   const NODE_WRITE_GUARD = new WeakMap();
   const ATTR_WRITE_GUARD = new WeakMap();
-  function guardWrite(map, owner, key, value, apply) {
+  function guardWrite(map, owner, _key, _value, apply) {
+    const now = Date.now();
     let state = map.get(owner);
-    if (!state) { state = { locale, count: 0, last: '' }; map.set(owner, state); }
-    if (state.locale !== locale) { state.locale = locale; state.count = 0; state.last = ''; }
-    const stamp = String(key || '') + '\u0001' + value;
-    if (state.last === stamp || state.count >= 12) return;
-    state.last = stamp;
-    state.count += 1;
+    if (!state) { state = { locale, times: [] }; map.set(owner, state); }
+    if (state.locale !== locale) { state.locale = locale; state.times = []; }
+    state.times = state.times.filter(t => now - t < 2000);
+    if (state.times.length >= 8) return;
+    state.times.push(now);
     apply();
   }
 
