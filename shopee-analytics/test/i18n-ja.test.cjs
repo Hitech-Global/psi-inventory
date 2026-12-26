@@ -174,6 +174,7 @@ const dynamicJa = [
   ['386 缺货 SKU / 1,553 SKU', '386 欠品SKU / 1,553 SKU'],
   ['Shopee ERP:已连通, Product Management:已连通', 'Shopee ERP: 接続済み, Product Management: 接続済み'],
   ['金额按订单原币显示; 在系统设置里录入汇率后可切换人民币.', '金額は注文の原通貨で表示されます。システム設定で為替レートを入力すると人民元に切り替えられます。'],
+  ['优惠券与商品折扣明细; 数据概览与平台能力已并入「系统设置 → 平台接入 → Shopee」.', 'クーポンと商品割引の明細; データ概要とプラットフォーム機能は「システム設定 → プラットフォーム接続 → Shopee」に統合されました.'],
 ];
 for (const [zh, ja] of dynamicJa) {
   const got = api.translate(zh, 'ja');
