@@ -1786,6 +1786,22 @@
     return `${start}${translated}${end}`;
   }
 
+  // 写回保护：极端情况下（词典里存在互相归一化的旧/新文案、或动态节点反复重建），
+  // 同一语言下对同一节点/属性的翻译写回可能来回震荡并让 MutationObserver 卡死主线程。
+  // 限制每个语言每个节点最多 12 次写回，相同文本不重复写。
+  const NODE_WRITE_GUARD = new WeakMap();
+  const ATTR_WRITE_GUARD = new WeakMap();
+  function guardWrite(map, owner, key, value, apply) {
+    let state = map.get(owner);
+    if (!state) { state = { locale, count: 0, last: '' }; map.set(owner, state); }
+    if (state.locale !== locale) { state.locale = locale; state.count = 0; state.last = ''; }
+    const stamp = String(key || '') + '\u0001' + value;
+    if (state.last === stamp || state.count >= 12) return;
+    state.last = stamp;
+    state.count += 1;
+    apply();
+  }
+
   function translateTextNode(node) {
     if (!node || node.nodeType !== Node.TEXT_NODE) return;
     const parent = node.parentElement;
@@ -1803,12 +1819,19 @@
       if (renderedByAnyLocale(original, current)) {
         let translated = translatedRaw(original);
         // 业务改过中文文案时，词典里会留「旧中文 → 新中文」的归一化词条；
-        // 一次翻译只走到新中文就停住，须在非中文语言下继续翻到目标语言，
-        // 否则弹窗里会永久停在「半中半日」的状态。
+        // 一次翻译只走到新中文（仍含中文）时，从当前文本继续翻到目标语言，
+        // 并把原文同步为当前文本，避免 observer 再从旧中文归一化回去形成死循环。
         if (translated === current && CJK_RE.test(current)) {
-          translated = translatedRaw(current);
+          const next = translatedRaw(current);
+          if (next !== current) {
+            originalText.set(node, current);
+            guardWrite(NODE_WRITE_GUARD, node, '', next, () => { node.nodeValue = next; });
+          }
+          return;
         }
-        if (translated !== current) node.nodeValue = translated;
+        if (translated !== current) {
+          guardWrite(NODE_WRITE_GUARD, node, '', translated, () => { node.nodeValue = translated; });
+        }
         return;
       }
       originalText.delete(node);
@@ -1817,7 +1840,7 @@
     const translated = translatedRaw(raw);
     if (translated === raw) return;
     originalText.set(node, raw);
-    node.nodeValue = translated;
+    guardWrite(NODE_WRITE_GUARD, node, '', translated, () => { node.nodeValue = translated; });
   }
 
   function translateElementAttributes(element) {
@@ -1841,9 +1864,16 @@
       if (saved?.has(attr)) {
         const previous = saved.get(attr);
         if (renderedByAnyLocale(previous, value)) {
-          let translated = translatedRaw(previous);
-          if (translated === value && CJK_RE.test(value)) translated = translatedRaw(value);
-          if (translated !== value) element.setAttribute(attr, translated);
+          const translated = translatedRaw(previous);
+          if (translated === value && CJK_RE.test(value)) {
+            const next = translatedRaw(value);
+            if (next !== value) {
+              saved.set(attr, value);
+              guardWrite(ATTR_WRITE_GUARD, element, attr, next, () => { element.setAttribute(attr, next); });
+            }
+          } else if (translated !== value) {
+            guardWrite(ATTR_WRITE_GUARD, element, attr, translated, () => { element.setAttribute(attr, translated); });
+          }
           continue;
         }
         saved.delete(attr);
@@ -1852,7 +1882,7 @@
       if (translated === value) continue;
       if (!saved) { saved = new Map(); originalAttrs.set(element, saved); }
       saved.set(attr, value);
-      element.setAttribute(attr, translated);
+      guardWrite(ATTR_WRITE_GUARD, element, attr, translated, () => { element.setAttribute(attr, translated); });
     }
   }
 

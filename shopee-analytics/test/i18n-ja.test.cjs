@@ -205,5 +205,6 @@ assert.ok(appSrc.includes('versionedScriptSrc') && appSrc.includes("app-script-r
 assert.ok(/refreshDicts\(\)[\s\S]*?CORE_CACHE\.clear\(\)/.test(engine), '词典加载完成后要清空翻译缓存，避免词典到位前缓存的未翻译结果永久命中');
 assert.ok(engine.includes('if (translated === current && CJK_RE.test(current))'), '文本节点要支持「旧中文→新中文」归一化后继续翻到目标语言');
 assert.ok(engine.includes('if (translated === value && CJK_RE.test(value))'), '属性节点要支持「旧中文→新中文」归一化后继续翻到目标语言');
+assert.ok(engine.includes('function guardWrite(') && engine.includes('NODE_WRITE_GUARD'), '翻译写回必须有上限保护，避免 observer 来回写回卡死主线程');
 
 console.log('Japanese (ja) translation contract: ok');
