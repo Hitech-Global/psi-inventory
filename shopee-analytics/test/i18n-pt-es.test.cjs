@@ -173,7 +173,7 @@ function loadMetricLabels(lang) {
   const platform = read('web/platform-connections-ui-v1.js');
   assert.ok(platform.includes('    pt: {\n'), 'platform 词典缺少 pt');
   assert.ok(platform.includes('    es: {\n'), 'platform 词典缺少 es');
-  assert.ok(platform.includes("if (saved === 'zh' || saved === 'en' || saved === 'pt' || saved === 'es') return saved;"), 'platform locale 要识别四语言');
+  assert.ok(platform.includes("if (saved === 'zh' || saved === 'en' || saved === 'pt' || saved === 'es' || saved === 'ja') return saved;"), 'platform locale 要识别四语言及日语');
   assert.ok(platform.includes('verdictPending: ({ count }) => `${count} aguardando`'), 'platform pt 函数型词条要保留插值');
   assert.ok(platform.includes('deleteConfirmLabel: ({ name }) => `Digite o nome da loja «${name}» para confirmar a exclusão:`'), 'platform pt 函数型词条参数要对齐');
 

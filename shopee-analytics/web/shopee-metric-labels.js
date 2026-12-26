@@ -241,6 +241,85 @@
     productCountSystem: 'Nº de productos (sistema)',
     dataQuality: 'Calidad de los datos',
     },
+    ja: {
+    sequence: "並び順",
+    adProductName: "広告 / 商品名",
+    status: "ステータス",
+    adsType: "広告タイプ",
+    productId: "商品番号",
+    productImage: "画像",
+    biddingMethod: "入札方式",
+    startDate: "開始日",
+    endDate: "終了日",
+    impressions: "インプレッション",
+    clicks: "クリック数",
+    ctr: "CTR",
+    addToCart: "カート追加",
+    addToCartRate: "カート追加率",
+    conversions: "コンバージョン",
+    directConversions: "直接コンバージョン",
+    conversionRate: "コンバージョン率",
+    directConversionRate: "直接コンバージョン率",
+    costPerConversion: "コンバージョン単価",
+    costPerDirectConversion: "直接コンバージョン単価",
+    itemsSold: "販売商品数",
+    directItemsSold: "直接販売商品数",
+    gmv: "売上金額",
+    directGmv: "直接売上金額",
+    expense: "費用",
+    summaryExpense: "広告費用",
+    summaryOrders: "注文数",
+    summaryUnits: "販売数量",
+    summarySales: "売上高",
+    summaryCtr: "CTR",
+    summaryAddToCart: "カート追加数",
+    summaryCvr: "CVR",
+    summaryRoas: "ROAS",
+    summaryAdSpendRate: "広告費用率",
+    summaryAov: "客単価",
+    summaryDirectOrders: "直接注文",
+    summaryDirectUnits: "直接販売数量",
+    summaryDirectGmv: "直接売上高",
+    summaryDirectRoas: "直接 ROAS",
+    summaryDirectCvr: "直接 CVR",
+    summaryDirectAcos: "直接 ACOS",
+    summaryCpc: "CPC",
+    summaryCostPerConversion: "コンバージョン単価",
+    summaryCostPerDirectConversion: "直接コンバージョン単価",
+    summaryVoucherAmount: "クーポン金額",
+    summaryVoucheredSales: "クーポン経由売上",
+    hour: "時間",
+    recommendedRoi: "推奨 ROAS",
+    breakEvenRoas: "損益分岐 ROAS",
+    membershipState: "選品ステータス",
+    settingHistory: "設定変更履歴",
+    hourlyPerformance: "時間帯別パフォーマンス",
+    dailyPerformance: "日別パフォーマンス",
+    itemList: "関連商品",
+    deletedItems: "削除済み商品",
+    dailyAverage: "日平均",
+    roas: "広告費用対効果",
+    directRoas: "直接広告費用対効果",
+    acos: "広告費売上比率",
+    directAcos: "直接広告費売上比率",
+    voucherAmount: "クーポン金額",
+    voucheredSales: "クーポン経由の売上",
+    campaignApi: "キャンペーン（API）",
+    adInfo: "広告情報",
+    dailyBudget: "1 日の予算",
+    diagnosis: "診断",
+    budgetApi: "予算（API）",
+    targetRoas: "目標 ROAS",
+    averageRank: "平均順位",
+    keywordPlacement: "キーワード / 掲載位置",
+    matchType: "マッチタイプ",
+    searchVolume: "検索回数",
+    placement: "掲載位置",
+    productName: "商品名",
+    dataDateSystem: "データ日付（システム）",
+    productCountSystem: "商品数（システム）",
+    dataQuality: "データ品質",
+    },
   };
 
   function localeFromDocument() {
@@ -248,13 +327,15 @@
     if (lang.startsWith('zh')) return 'zh';
     if (lang.startsWith('pt')) return 'pt';
     if (lang.startsWith('es')) return 'es';
+    if (lang.startsWith('ja')) return 'ja';
     return 'en';
   }
 
   function label(key, locale = localeFromDocument()) {
     const entry = LABELS[key];
     if (!entry) return key;
-    if (locale === 'pt' || locale === 'es') return (EXTRA_LABELS[locale] && EXTRA_LABELS[locale][key]) || entry.en;
+    const extra = EXTRA_LABELS[locale];
+    if (extra) return extra[key] || entry.en;
     return entry[locale] || entry.en;
   }
 

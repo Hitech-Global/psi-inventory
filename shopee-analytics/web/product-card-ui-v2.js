@@ -294,6 +294,7 @@
     if (locale === 'pt') return { placeholder:'Pesquisar palavra-chave do link / Item ID / SKU', ariaLabel:'Pesquisar anúncios por link do produto', clearLabel:'Limpar pesquisa' };
     if (locale === 'es') return { placeholder:'Buscar palabra clave del enlace / Item ID / SKU', ariaLabel:'Buscar anuncios por enlace del producto', clearLabel:'Limpiar búsqueda' };
     if (locale === 'en') return { placeholder:'Search link keyword / Item ID / SKU', ariaLabel:'Search ads by product link', clearLabel:'Clear search' };
+    if (locale === 'ja') return { placeholder:'リンクのキーワード / Item ID / SKU を検索', ariaLabel:'商品リンクで広告を検索', clearLabel:'検索をクリア' };
     return { placeholder:'搜索链接关键词 / Item ID / SKU', ariaLabel:'搜索广告商品链接', clearLabel:'清空搜索' };
   }
 

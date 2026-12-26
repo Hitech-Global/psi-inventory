@@ -1317,11 +1317,8 @@
       const canRecurse = typeof depth === 'number' && depth < 3;
       let bestLen = -1;
       let bestResult = null;
-      for (let index = 0; index < PATTERNS.length; index += 1) {
-        if (index >= replacements.length) continue;
-        const replacement = replacements[index];
-        if (typeof replacement !== 'string') continue;
-        const pattern = PATTERNS[index][0];
+      const tryRule = (pattern, replacement) => {
+        if (typeof replacement !== 'string') return;
         for (const candidate of candidates) {
           if (!pattern.test(candidate)) continue;
           const patLen = pattern.source.length;
@@ -1345,6 +1342,17 @@
           }
           bestLen = patLen;
           break;
+        }
+      };
+      for (let index = 0; index < PATTERNS.length; index += 1) {
+        if (index >= replacements.length) continue;
+        tryRule(PATTERNS[index][0], replacements[index]);
+      }
+      // 日语补充模式：与 PATTERNS 的固定对齐解耦，成对给出 [正则, 替换串]，覆盖动态拼接的中文文案。
+      const extraJa = LANGS?.PATTERNS_EXTRA?.ja;
+      if (Array.isArray(extraJa)) {
+        for (const pair of extraJa) {
+          if (Array.isArray(pair) && pair[0] instanceof RegExp) tryRule(pair[0], pair[1]);
         }
       }
       return bestResult;

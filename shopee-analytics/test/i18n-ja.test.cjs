@@ -1,0 +1,122 @@
+'use strict';
+
+/**
+ * 日语（ja）翻译契约：
+ * - LANG_JA 词典可加载，动态文案补充模式 PATTERNS_EXTRA.ja 生效
+ * - 关键历史错译（店铺→費用、订单→メッセージ 等）不再出现
+ * - 独立模块（平台接入 / 指标标签 / 登录 / 偏好）都带 ja 且不残留简体中文
+ */
+
+const assert = require('assert');
+const fs = require('fs');
+const path = require('path');
+const vm = require('vm');
+
+const root = path.join(__dirname, '..');
+const read = rel => fs.readFileSync(path.join(root, rel), 'utf8');
+
+// 只出现在简体中文里的常用字（日文汉字不使用这些写法）
+const SIMP = /[们这说时对发从还让种样过么车东买专职产单货营销贝规库编删页导设显隐确认关开总统计图据细筛选项顺须预录连动态欢应该无虽创办]/;
+
+function makeEl() {
+  return {
+    nodeType: 1, lang: '', textContent: '', dataset: {},
+    classList: { toggle() {}, add() {}, remove() {}, contains() { return false; } },
+    setAttribute() {}, getAttribute() { return null; }, addEventListener() {},
+    appendChild() {}, querySelectorAll() { return []; },
+  };
+}
+
+function loadI18n() {
+  const document = {
+    nodeType: 9, title: '', readyState: 'loading',
+    documentElement: makeEl(), body: makeEl(), head: { appendChild() {} },
+    addEventListener() {}, getElementById() { return null; },
+    querySelector() { return null; }, querySelectorAll() { return []; },
+    createElement: makeEl, createTreeWalker() { return { nextNode() { return false; } }; },
+  };
+  const storage = new Map();
+  const sandbox = {
+    Node: { TEXT_NODE: 3, ELEMENT_NODE: 1, DOCUMENT_NODE: 9 },
+    NodeFilter: { SHOW_TEXT: 4 },
+    document,
+    localStorage: { getItem(k) { return storage.has(k) ? storage.get(k) : null; }, setItem(k, v) { storage.set(k, String(v)); } },
+    navigator: { language: 'zh-CN' },
+    MutationObserver: function () { this.observe = () => {}; },
+    CustomEvent: function (type, init) { this.type = type; this.detail = init && init.detail; },
+    setTimeout, console, location: { search: '', href: '' },
+  };
+  sandbox.window = sandbox;
+  sandbox.dispatchEvent = () => {};
+  vm.runInNewContext(read('web/i18n-langs-v1.js'), sandbox, { filename: 'i18n-langs-v1.js' });
+  vm.runInNewContext(read('web/i18n-pt-es-v1.js'), sandbox, { filename: 'i18n-pt-es-v1.js' });
+  vm.runInNewContext(read('web/i18n-v1.js'), sandbox, { filename: 'i18n-v1.js' });
+  return { api: sandbox.window.ShopeeI18n, langs: sandbox.window.ShopeeI18nLangs };
+}
+
+const { api, langs } = loadI18n();
+
+// 1. 词典与动态模式
+assert.ok(langs.DICTS.ja && langs.DICTS.ja.size > 4400, 'ja 词典规模异常');
+const extra = langs.PATTERNS_EXTRA && langs.PATTERNS_EXTRA.ja;
+assert.ok(Array.isArray(extra) && extra.length > 70, '缺少 PATTERNS_EXTRA.ja');
+for (const pair of extra) {
+  assert.ok(Array.isArray(pair) && Object.prototype.toString.call(pair[0]) === '[object RegExp]' && typeof pair[1] === 'string', 'PATTERNS_EXTRA.ja 每项必须是 [RegExp, string]');
+}
+
+// 2. 历史错译修复
+assert.strictEqual(api.translate('店铺 TEST', 'ja'), '店舗 TEST');
+assert.strictEqual(api.translate('订单 3', 'ja'), '注文 3');
+assert.strictEqual(api.translate('切换：店铺 × 数据域', 'ja'), '切替: 店舗 × データドメイン');
+assert.strictEqual(api.translate('平台接入 · 使用说明', 'ja'), 'プラットフォーム接続 · 使用説明');
+assert.strictEqual(api.translate('处罚（2）', 'ja'), 'ペナルティ（2）');
+assert.strictEqual(api.translate('备货 3 天', 'ja'), '入荷準備 3 日');
+assert.ok(!api.translate('读取店铺失败：timeout', 'ja').includes('ストレージ'), '读取店铺失败 不应译成存储');
+assert.ok(!api.translate('Direct ROAS 1.2，低于商品保本 ROAS 2.0。', 'ja').includes('Direct ROAS 1.2、損益分岐 ROAS 2.0'), '商品保本语义要保留');
+
+// 3. 补齐的静态文案
+const samples = [
+  '当前筛选下的商品数；点击卡片清除快捷筛选',
+  '已按成功落库的数据刷新；失败步骤可再次点「读取数据」重试。',
+  '店铺 ShopID 应为 5~25 位数字',
+  '若授权页打不开或提示「连接已重置」，可复制链接到能访问 TikTok 的浏览器打开：',
+  '达人账号昵称、头像与主页基础信息；缺失时账号卡片无法显示档案',
+  'Shopee 店铺评分低于 4.50 影响搜索权重与活动报名资格。',
+];
+for (const s of samples) {
+  const t = api.translate(s, 'ja');
+  assert.notStrictEqual(t, s, `未翻译: ${s}`);
+  assert.ok(!SIMP.test(t), `译文残留简体字: ${s} => ${t}`);
+}
+
+// 4. 平台接入模块 TEXT.ja 键齐全、无简体残留（含函数型词条）
+const pc = read('web/platform-connections-ui-v1.js');
+const start = pc.indexOf('const TEXT = {');
+let i = pc.indexOf('{', start), depth = 0, end = -1;
+for (let j = i; j < pc.length; j += 1) {
+  if (pc[j] === '{') depth += 1;
+  else if (pc[j] === '}') { depth -= 1; if (depth === 0) { end = j + 1; break; } }
+}
+assert.ok(start >= 0 && end > start, '未找到 TEXT 定义');
+const TEXT = eval('(' + pc.slice(start, end).replace('const TEXT =', '') + ')');
+const zhKeys = Object.keys(TEXT.zh);
+assert.ok(zhKeys.length > 150, 'TEXT.zh 键数异常');
+for (const key of zhKeys) {
+  assert.ok(TEXT.ja[key] !== undefined, `TEXT.ja 缺少 ${key}`);
+  assert.strictEqual(typeof TEXT.ja[key], typeof TEXT.zh[key], `TEXT.ja.${key} 类型不一致`);
+  if (typeof TEXT.ja[key] === 'string') assert.ok(!SIMP.test(TEXT.ja[key]), `TEXT.ja.${key} 残留中文: ${TEXT.ja[key].slice(0, 40)}`);
+}
+assert.ok(pc.includes("if (lang.startsWith('ja')) return 'ja';"), 'platform locale 要识别 ja');
+
+// 5. 其它独立模块都带 ja
+assert.ok(pc.includes('ja: {'), 'platform 缺少 ja 词典');
+const ml = read('web/shopee-metric-labels.js');
+assert.ok(ml.includes('ja: {') && ml.includes("if (lang.startsWith('ja')) return 'ja';"), '指标标签模块缺少 ja');
+const auth = read('web/auth-ui-v1.js');
+assert.ok(auth.includes('ja: {') && auth.includes("if (l.startsWith('ja')) return 'ja';"), '登录模块缺少 ja');
+const prefs = read('web/workspace-preferences-ui-v1.js');
+assert.ok(prefs.includes('ja: { expand:') && prefs.includes("'ja'"), '侧栏偏好缺少 ja');
+const card = read('web/product-card-ui-v2.js');
+assert.ok(card.includes("locale === 'ja'"), '商品卡广告搜索框缺少 ja');
+
+console.log('Japanese (ja) translation contract: ok');

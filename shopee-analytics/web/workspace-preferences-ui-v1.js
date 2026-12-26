@@ -13,13 +13,14 @@
   const isEnglish = () => Boolean(window.ShopeeI18n && window.ShopeeI18n.isEnglish());
   const uiLocale = () => {
     const fromApi = window.ShopeeI18n && typeof window.ShopeeI18n.locale === 'function' ? window.ShopeeI18n.locale() : null;
-    if (fromApi === 'zh' || fromApi === 'en' || fromApi === 'pt' || fromApi === 'es' || fromApi === 'id' || fromApi === 'th' || fromApi === 'vi') return fromApi;
+    if (fromApi === 'zh' || fromApi === 'en' || fromApi === 'pt' || fromApi === 'es' || fromApi === 'id' || fromApi === 'th' || fromApi === 'vi' || fromApi === 'ja') return fromApi;
     const htmlLang = String((document.documentElement && document.documentElement.lang) || '').toLowerCase();
     if (htmlLang.startsWith('pt')) return 'pt';
     if (htmlLang.startsWith('es')) return 'es';
     if (htmlLang.startsWith('id')) return 'id';
     if (htmlLang.startsWith('th')) return 'th';
     if (htmlLang.startsWith('vi')) return 'vi';
+    if (htmlLang.startsWith('ja')) return 'ja';
     if (htmlLang.startsWith('en') || isEnglish()) return 'en';
     return 'zh';
   };
@@ -31,6 +32,7 @@
     id: { expand: 'Luaskan', collapse: 'Ciutkan', nav: label => label + ' navigasi' },
     th: { expand: 'ขยาย', collapse: 'ยุบ', nav: label => 'การนำทาง' + label },
     vi: { expand: 'Mở rộng', collapse: 'Thu gọn', nav: label => label + ' điều hướng' },
+    ja: { expand: '展開', collapse: '折りたたむ', nav: label => label + ' ナビ' },
   };
 
   const prepareSideItems = () => {
