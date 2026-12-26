@@ -6300,10 +6300,10 @@ tbody td{padding:5px 9px;border-bottom-color:var(--ap-hairline-soft)}
 .pm-shop-detail-table td:nth-child(5){white-space:normal;word-break:break-word}
 /* 弹窗表格：信息居中（等级/风险类型/事实/建议动作），商品列保持左对齐 */
 .pm-shop-detail-table th,
-.pm-shop-detail-table td{text-align:center}
+.pm-shop-detail-table td{text-align:center!important;vertical-align:middle!important}
 .pm-shop-detail-table th:nth-child(2),
-.pm-shop-detail-table td.pm-product-cell{text-align:left}
-.pm-shop-detail-table td.pm-product-cell small{text-align:left}
+.pm-shop-detail-table td.pm-product-cell{text-align:left!important}
+.pm-shop-detail-table td.pm-product-cell small{text-align:left!important}
 /* 弹窗表格：压缩行高（紧凑） */
 .pm-shop-detail-table th,
 .pm-shop-detail-table td{padding:3px 8px}
