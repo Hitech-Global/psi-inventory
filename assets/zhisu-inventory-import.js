@@ -116,7 +116,7 @@
     var sourceWarehouseCounts = Object.create(null);
     var sourceWarehouses = [];
     var totalRows = 0;
-    var codeIdx = findColumn(detected.rows[detected.headerRowIndex], ["商品编码", "商品编号", "product code"]);
+    var codeIdx = findColumn(detected.rows[detected.headerRowIndex], ["商品编码", "商品编号", "商品代码", "商品条码", "product code", "item code"]);
     var dataRows = detected.rows.slice(detected.headerRowIndex + 1);
 
     dataRows.forEach(function (row, offset) {
@@ -401,7 +401,9 @@
       var entries = rowsBySku[sku] || [];
       if (entries.length > 1) {
         var codes = entries.map(function (r) { return r._wacCode; });
-        if (!codes.every(Boolean) || new Set(codes).size !== entries.length) {
+        // Some exports only include the specification. Sum those rows by SKU.
+        var knownCodes = codes.filter(Boolean);
+        if (new Set(knownCodes).size !== knownCodes.length) {
           duplicate.push(sku);
           unresolved.push(sku);
           return;
