@@ -265,7 +265,8 @@
     const counts = [upcomingCount ? `${upcomingCount} 个未开始` : '', expiredCount ? `${expiredCount} 个已结束` : ''].filter(Boolean).join(' · ');
     const scope = discounts[0]?._discountScope || '';
     const historyButton = history.length ? `<button type="button" class="pm-discount-history" data-discount-history="${esc(scope)}" data-tip="查看历史活动">${history.length} 个历史${counts ? `<i>${esc(counts)}</i>` : ''}</button>` : '';
-    return `<div class="pm-discount-list">${entries || '<span class="pm-muted">—</span>'}</div>${historyButton}`;
+    // 「N 个历史」胶囊只挂在活动起止时间列（促销价后一列），促销价列只保留价格主内容，行高更稳定
+    return `<div class="pm-discount-list">${entries || '<span class="pm-muted">—</span>'}</div>${kind === 'period' ? historyButton : ''}`;
   }
 
   function openShopDetail(shopId, type) {
