@@ -4069,23 +4069,39 @@ body[data-density="comfortable"] .view-section .panel{margin-bottom:14px}
      两行铺满，首屏就能看到全部概览数字。
    ★ 多个面板原本一整页平铺近 4800px，按数据总览 / 优惠券 / 商品折扣 /
      授权说明分成四个页签；退货退款明细已并入订单页，明细表直接进入视野。 */
-#view-erp .erp-tabs{display:flex;gap:6px;margin:0 0 14px;border-bottom:1px solid var(--line);overflow-x:auto}
-#view-erp .erp-tab{padding:9px 15px;margin-bottom:-1px;border:0;border-bottom:2px solid transparent;background:transparent;color:var(--ink-3);font:inherit;font-size:13px;font-weight:600;white-space:nowrap;cursor:pointer}
+#view-erp>.panel-head{padding:0 0 12px;border-bottom:0}
+#view-erp>.panel-head h2{font-size:21px;letter-spacing:-.02em}
+#view-erp>.panel-head p{font-size:12px;line-height:1.5}
+#view-erp>.panel-head .ghost{height:30px;padding:0 11px;border-radius:7px;font-size:12px}
+#view-erp .erp-tabs{display:inline-flex;gap:2px;margin:0 0 12px;padding:3px;border:1px solid var(--line);border-radius:9px;background:#ececef;overflow-x:auto}
+#view-erp .erp-tab{padding:5px 14px;margin:0;border:0;border-radius:6px;background:transparent;color:var(--ink-2);font:inherit;font-size:12px;font-weight:600;line-height:1.4;white-space:nowrap;cursor:pointer;transition:background .15s ease,color .15s ease,box-shadow .15s ease}
 #view-erp .erp-tab:hover{color:var(--ink)}
-#view-erp .erp-tab.active{color:var(--ink);border-bottom-color:#3538cd}
-#view-erp .erp-tab:focus-visible{outline:2px solid rgba(53,56,205,.35);outline-offset:2px;border-radius:6px}
+#view-erp .erp-tab.active{color:var(--ink);background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.09)}
+#view-erp .erp-tab:focus-visible{outline:2px solid rgba(0,113,227,.3);outline-offset:1px;border-radius:6px}
 #view-erp .erp-summary{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-bottom:14px;align-items:stretch}
 #view-erp .erp-summary .kpi{min-width:0;display:flex;flex-direction:column}
 #view-erp .erp-summary .kpi .value{font-size:22px;line-height:1.2}
 #view-erp .erp-summary .kpi .kpi-sub{font-size:10.5px;line-height:1.45;color:var(--ink-3);margin-top:5px}
-#view-erp .apps-head{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:6px 14px;margin-bottom:12px}
-#view-erp .apps-head h3{grid-area:1/1;margin:0;font-size:14px;color:var(--ink)}
-#view-erp .apps-head p{grid-area:2/1/3/3;margin:0;font-size:11.5px;line-height:1.5;color:var(--ink-3);max-width:860px}
-#view-erp .apps-head .erp-toolbar{grid-area:1/2;margin:0;justify-content:flex-end}
-#view-erp .panel{margin-bottom:14px}
+#view-erp .apps-head{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:5px 16px;margin:0;padding:12px 14px 10px}
+#view-erp .apps-head h3{grid-area:1/1;margin:0;font-size:13px;font-weight:600;letter-spacing:-.01em;color:var(--ink);display:flex;align-items:center;flex-wrap:wrap;gap:6px}
+#view-erp .apps-head h3 .apps-note{min-width:0;padding:2px 6px;border-radius:5px;background:#f5f5f7;color:var(--ink-2);font-size:10.5px;font-weight:500;line-height:1.4}
+#view-erp .apps-head p{grid-area:2/1/3/3;margin:0;font-size:11px;line-height:1.45;color:var(--ink-3);max-width:920px}
+#view-erp .apps-head .erp-toolbar{grid-area:1/2;margin:0;justify-content:flex-end;gap:6px}
+#view-erp .panel{margin-bottom:12px}
 #view-erp [role="tabpanel"]>.panel:last-child{margin-bottom:0}
-#view-erp .apps-table-wrap{max-height:min(58vh,560px)}
+#view-erp .apps-table-wrap{max-height:min(62vh,640px);margin:0 12px;border-radius:9px}
+#view-erp .erp-pager{margin:0 12px;padding:8px 2px 0;border-top:0}
+#view-erp .erp-pager-info{font-size:11px}
+#view-erp .erp-pager .ghost{height:28px;padding:0 9px;border-radius:6px;font-size:11px}
 @media(max-width:1100px){#view-erp .erp-summary{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:900px){
+  #view-erp>.panel-head{align-items:flex-start}
+  #view-erp .apps-head{grid-template-columns:minmax(0,1fr);gap:8px}
+  #view-erp .apps-head h3,#view-erp .apps-head p,#view-erp .apps-head .erp-toolbar{grid-area:auto}
+  #view-erp .apps-head .erp-toolbar{justify-content:flex-start}
+  #view-erp .apps-table-wrap,#view-erp .erp-pager{margin-left:8px;margin-right:8px}
+  #view-erp .erp-search{flex:1 1 180px}
+}
 /* ── ERP 明细表（优惠券 / 折扣活动）────────────────────────────
    ★ 之前直接套用 .apps-table 的 table-layout:fixed 却没声明任何列宽，
      固定布局把 9 列平均切开；tbody td 又继承全局 nowrap，
@@ -4096,9 +4112,9 @@ body[data-density="comfortable"] .view-section .panel{margin-bottom:14px}
 .erp-detail-table thead th{vertical-align:middle;white-space:normal;line-height:1.4}
 .erp-detail-table thead th .erp-sort-btn{white-space:normal;text-align:left}
 .erp-detail-table tbody td{
-  white-space:normal;vertical-align:top;
+  white-space:normal;vertical-align:middle;
   overflow-wrap:anywhere;word-break:break-word;
-  padding:10px 12px;line-height:1.5;
+  padding:8px 10px;line-height:1.4;
 }
 .erp-detail-table .erp-cell-stack{min-width:0;gap:3px;align-items:flex-start}
 .erp-detail-table .erp-cell-stack>*{max-width:100%}
@@ -4135,58 +4151,55 @@ body[data-density="comfortable"] .view-section .panel{margin-bottom:14px}
 .erp-vouchers-table thead th:nth-child(7){width:13%}
 .erp-vouchers-table thead th:nth-child(8){width:8%}
 .erp-vouchers-table thead th:nth-child(9){width:11%}
-/* 折扣活动：活动与规格合并为 16 列宽表，容器统一横向滚动 */
-.erp-discounts-table{min-width:2360px;table-layout:fixed}
+/* 折扣活动：17 列宽表；文字左对齐、数字右对齐，保持横向滚动 */
+.erp-discounts-table{min-width:2240px;table-layout:fixed;font-size:11.5px}
 .erp-discounts-table thead th:nth-child(1){width:4%}
-.erp-discounts-table thead th:nth-child(2){width:8%}
+.erp-discounts-table thead th:nth-child(2){width:7%}
 .erp-discounts-table thead th:nth-child(3){width:9%}
-.erp-discounts-table thead th:nth-child(4){width:4%}
+.erp-discounts-table thead th:nth-child(4){width:5%}
 .erp-discounts-table thead th:nth-child(5){width:7%}
 .erp-discounts-table thead th:nth-child(6){width:5%}
 .erp-discounts-table thead th:nth-child(7){width:6%}
-.erp-discounts-table thead th:nth-child(8){width:15%}
-.erp-discounts-table thead th:nth-child(9){width:6%}
-.erp-discounts-table thead th:nth-child(10){width:6%}
+.erp-discounts-table thead th:nth-child(8){width:17%}
+.erp-discounts-table thead th:nth-child(9){width:5%}
+.erp-discounts-table thead th:nth-child(10){width:7%}
 .erp-discounts-table thead th:nth-child(11){width:5%}
 .erp-discounts-table thead th:nth-child(12){width:5%}
 .erp-discounts-table thead th:nth-child(13){width:5%}
 .erp-discounts-table thead th:nth-child(14){width:4%}
-.erp-discounts-table thead th:nth-child(15){width:5%}
+.erp-discounts-table thead th:nth-child(15){width:4%}
 .erp-discounts-table thead th:nth-child(16){width:3%}
-.erp-discounts-table thead th:nth-child(17){width:3%}
-.erp-discounts-table tbody td{overflow-wrap:anywhere}
-.erp-discounts-table tbody td.num{white-space:nowrap;overflow-wrap:normal}
-.erp-discounts-table .erp-discount-group-alt>td{background:#fafbfc}
-.erp-discounts-table .erp-discount-merged-row:hover>td{background:#fff7f3}
+.erp-discounts-table thead th:nth-child(17){width:2%}
+.erp-discounts-table thead th{padding:8px 10px;font-size:11px;font-weight:600;line-height:1.35;text-align:left!important}
+.erp-discounts-table thead th.num{text-align:right!important}
+.erp-discounts-table thead th .erp-sort-btn{display:inline-flex;align-items:center;gap:4px;text-align:left!important;white-space:normal;line-height:1.35}
+.erp-discounts-table thead th .erp-sort-btn .erp-sort-arrow{position:static;transform:none;font-size:9px;color:#aeaeb2}
+.erp-discounts-table tbody td{overflow-wrap:anywhere;text-align:left!important}
+.erp-discounts-table tbody td.num{white-space:nowrap;overflow-wrap:normal;text-align:right!important;font-variant-numeric:tabular-nums}
+.erp-discounts-table tbody td:nth-child(7),.erp-discounts-table tbody td:nth-child(9){font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:10.5px;color:var(--ink-2);font-variant-numeric:tabular-nums}
+.erp-discounts-table tbody td:nth-child(11){font-size:10.5px;color:var(--ink-2)}
+.erp-discounts-table tbody td .erp-cell-stack{align-items:flex-start!important;text-align:left;gap:2px}
+.erp-discounts-table tbody td .erp-cell-stack>*{text-align:left}
+.erp-discounts-table tbody td .erp-pill{margin-left:0;margin-right:auto;padding:3px 7px;font-size:10px;line-height:1.4}
+.erp-discounts-table tbody td .apps-app{align-items:flex-start}
+.erp-discounts-table tbody td .erp-discount-item-cell{justify-content:flex-start;gap:8px}
+.erp-discounts-table tbody td .erp-discount-item-text{text-align:left;align-items:flex-start;gap:1px;min-width:0}
+.erp-discounts-table .erp-discount-item-text strong{font-size:11.5px;font-weight:600;line-height:1.4}
+.erp-discounts-table .erp-discount-item-text small{max-width:100%;font-size:10px;line-height:1.35;color:var(--ink-3)}
+.erp-discounts-table .erp-discount-group-alt>td{background:#fbfbfc}
+.erp-discounts-table .erp-discount-merged-row:hover>td{background:#f5f9ff}
 .erp-discounts-table .erp-discount-item-text small{max-width:100%}
-
-/* ── 折扣活动表：信息居中排列 ────────────────────────────────
-   表头、所有单元格（含数字列、状态标签、国家、店铺/活动名等文本列）
-   统一水平居中，替代原先的左对齐，让整表信息更整齐、不再整体偏左。
-   ★ 文件前部有全局 `table thead th,table tbody td{text-align:left!important}`，
-     须用同等 important 且更高特异度的类选择器覆盖；
-   ★ 排序箭头脱离文档流贴列右侧，使表头文字与数据严格同轴居中。 */
-.erp-discounts-table thead th{position:relative;text-align:center!important}
-.erp-discounts-table thead th .erp-sort-btn{display:inline-flex;text-align:center!important;white-space:normal}
-.erp-discounts-table thead th .erp-sort-btn .erp-sort-arrow{position:absolute;right:4px;top:50%;transform:translateY(-50%)}
-.erp-discounts-table tbody td{text-align:center!important}
-.erp-discounts-table tbody td.num{text-align:center!important}
-/* 垂直堆叠单元格（店铺 / 活动名 / 起止时间）内部也改为居中 */
-.erp-discounts-table tbody td .erp-cell-stack{align-items:center!important;text-align:center}
-.erp-discounts-table tbody td .erp-cell-stack>*{text-align:center}
-.erp-discounts-table tbody td .erp-pill{margin-left:auto;margin-right:auto}
-.erp-discounts-table tbody td .apps-app{align-items:center}
-/* 商品名称复合单元格（缩略图 + 标题 + SKU）：整体居中，文字左对齐保持可读 */
-.erp-discounts-table tbody td .erp-discount-item-cell{justify-content:center}
-.erp-discounts-table tbody td .erp-discount-item-text{text-align:left;align-items:flex-start}
-#erpDiscountsPanel .apps-table-wrap{overflow-x:auto;overflow-y:visible;scrollbar-width:thin;scrollbar-color:#d0d5dd #f9fafb;-webkit-overflow-scrolling:touch}
-#erpDiscountsPanel .apps-table-wrap:focus-visible{outline:2px solid rgba(238,77,45,.45);outline-offset:-2px}
+#erpDiscountsPanel .apps-table-wrap{overflow:auto;scrollbar-width:thin;scrollbar-color:#c7c7cc transparent;-webkit-overflow-scrolling:touch}
+#erpDiscountsPanel .apps-table-wrap:focus-visible{outline:2px solid rgba(0,113,227,.3);outline-offset:-2px}
 
 /* ★ ERP 数据页：筛选条 / 分页 / 排序表头 / 提示条 / 联动按钮 / 原因展开 */
-.erp-toolbar{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:8px}
-.erp-search{flex:0 1 260px;min-width:220px;padding:5px 10px;border:1px solid #d0d5dd;border-radius:8px;font-size:12px;background:transparent;color:inherit}
-.erp-search:focus{outline:2px solid rgba(53,56,205,.25);outline-offset:1px}
-.erp-pager{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;padding:8px 12px;border-top:1px solid #eaecf0}
+.erp-toolbar{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:8px}
+.erp-search{flex:0 1 220px;min-width:160px;width:220px;height:30px;padding:0 9px;border:1px solid #d8d8dc;border-radius:7px;font-size:12px;background:#fff;color:inherit;transition:border-color .15s ease,box-shadow .15s ease}
+.erp-search::placeholder{color:#98989d}
+.erp-search:focus{outline:0;border-color:var(--accent);box-shadow:0 0 0 3px rgba(0,113,227,.12)}
+#view-erp .erp-toolbar .apps-brand-filter,#view-erp .erp-toolbar .ghost{height:30px;padding:0 10px;border-radius:7px;font-size:12px;line-height:1}
+#view-erp .erp-toolbar .ghost{font-weight:600}
+.erp-pager{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;padding:8px 2px 10px}
 .erp-pager-info{font-size:11px;color:#6e6e73;font-variant-numeric:tabular-nums}
 .erp-pager .panel-actions{display:flex;align-items:center;gap:6px}
 .erp-pager button:disabled{opacity:.45;cursor:not-allowed}
