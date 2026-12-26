@@ -59,13 +59,13 @@ const state = {
 //   那份下拉框默认装的是 Shopee 店铺（按国家/品牌分组），
 //   两套 ID 体系互不相通，拿它去查 TikTok 数据只会选到不相干的店铺。
 const TIKTOK_VIEWS = Object.freeze([
-  'tiktok', 'tiktok-orders', 'tiktok-products', 'tiktok-store', 'tiktok-ads', 'tiktok-health', 'tiktok-creators', 'tiktok-funnel',
+  'tiktok', 'tiktok-orders', 'tiktok-products', 'tiktok-store', 'tiktok-ads', 'tiktok-health', 'tiktok-creators', 'tiktok-funnel', 'tiktok-openapi',
 ]);
 
 // ★ TikTok 各页签各自的店铺下拉框。
 const TIKTOK_SHOP_PICKERS = Object.freeze([
   'tiktokShopSelect', 'tiktokOrdersSelect', 'tiktokProductsSelect', 'tiktokStoreSelect', 'tiktokAdsDiagnosisSelect',
-  'tiktokHealthSelect', 'tiktokCreatorsSelect', 'tiktokFunnelSelect',
+  'tiktokHealthSelect', 'tiktokCreatorsSelect', 'tiktokFunnelSelect', 'tiktokOpenApiSelect',
 ]);
 
 function isTikTokView(view) {
@@ -116,6 +116,7 @@ const VIEW_MODULES = Object.freeze({
   'tiktok-health': ['/tiktok-ui-v1.js'],
   'tiktok-creators': ['/tiktok-ui-v1.js'],
   'tiktok-funnel': ['/tiktok-ui-v1.js'],
+  'tiktok-openapi': ['/tiktok-openapi-ui-v1.js'],
 });
 async function ensureViewModules(view) {
   const mods = VIEW_MODULES[view];
@@ -4174,6 +4175,14 @@ async function syncTikTokLive() {
  * 店铺表现快照，读的是 /live 接口，只是换成「指标为行、日期为列」的漏斗看法。
  * 不新增接口、不新增表 —— 这样自动部署的 schema 守卫也不会拦。
  */
+/**
+ * TikTok Open API 明细补齐页：读取目录覆盖状态、当前数据集明细与自有账号表现。
+ */
+async function loadTikTokOpenApi() {
+  if (!window.TikTokOpenApiUI) return;
+  await window.TikTokOpenApiUI.render({ shopId: state.tiktokShopId });
+}
+
 async function loadTikTokFunnel() {
   const notice = document.querySelector('#tiktokFunnelNotice');
   if (!state.tiktokShopId) {
@@ -5307,6 +5316,10 @@ async function loadCurrentView({ manageButton = true } = {}) {
       await loadTikTokShopList();
       await loadTikTokFunnel();
     }
+    else if (state.view === 'tiktok-openapi') {
+      await loadTikTokShopList();
+      await loadTikTokOpenApi();
+    }
     else if (state.view === 'status') {
       if (selectedShop()) await loadSystemStatus();
       else await loadStatusPortfolio();
@@ -5654,7 +5667,7 @@ function restoreLocaleUiState() {
   if (saved.endDate) $('#endDate').value = saved.endDate;
   window.dispatchEvent(new CustomEvent('shopee-date-range-sync'));
 
-  const view = ['overview', 'store', 'ads', 'funnel', 'orders', 'erp', 'health', 'content', 'products', 'status', 'tiktok', 'tiktok-orders', 'tiktok-products', 'tiktok-store', 'tiktok-ads', 'tiktok-health', 'tiktok-creators', 'tiktok-funnel'].includes(saved.view) ? saved.view : 'overview';
+  const view = ['overview', 'store', 'ads', 'funnel', 'orders', 'erp', 'health', 'content', 'products', 'status', 'tiktok', 'tiktok-orders', 'tiktok-products', 'tiktok-store', 'tiktok-ads', 'tiktok-health', 'tiktok-creators', 'tiktok-funnel', 'tiktok-openapi'].includes(saved.view) ? saved.view : 'overview';
   const adsType = ['manual', 'auto', 'groups'].includes(saved.adsType) ? saved.adsType : 'manual';
   const adStatus = ['all', 'ongoing', 'paused', 'ended', 'deleted'].includes(saved.adStatus) ? saved.adStatus : 'all';
   state.view = view;
@@ -6081,6 +6094,10 @@ $('#funnelProductsGroupToggle')?.addEventListener('click', () => {
   $('#tiktokFunnelRefreshBtn')?.addEventListener('click', () => loadTikTokFunnel());
   $('#tiktokFunnelSyncBtn')?.addEventListener('click', () => syncTikTokFunnel());
   $('#tiktokFunnelExportBtn')?.addEventListener('click', () => window.TikTokUI?.exportFunnelCsv());
+  $('#tiktokOpenApiRefreshBtn')?.addEventListener('click', () => loadTikTokOpenApi());
+  $('#tiktokOpenApiSyncBtn')?.addEventListener('click', () => window.TikTokOpenApiUI?.syncAll());
+  $('#tiktokOpenApiCheckBtn')?.addEventListener('click', () => window.TikTokOpenApiUI?.syncAll({ force: true }));
+  $('#tiktokOpenApiExportBtn')?.addEventListener('click', () => window.TikTokOpenApiUI?.exportCsv());
   $('#tiktokProductsRefreshBtn')?.addEventListener('click', () => loadTikTokProductCatalog());
   $('#tiktokProductsExportBtn')?.addEventListener('click', () => window.TikTokUI?.exportProductCatalogCsv());
   $('#tiktokProductsSearch')?.addEventListener('input', () => window.TikTokUI?.applyProductCatalogFilter());
@@ -6158,6 +6175,7 @@ $('#funnelProductsGroupToggle')?.addEventListener('click', () => {
     ['tiktokOrdersSelect', loadTikTokOrders],
     ['tiktokProductsSelect', loadTikTokProductCatalog],
     ['tiktokFunnelSelect', loadTikTokFunnel],
+    ['tiktokOpenApiSelect', loadTikTokOpenApi],
   ]) {
     $('#' + id)?.addEventListener('change', (event) => {
       state.tiktokShopId = event.target.value;
@@ -6235,6 +6253,8 @@ function reloadTikTokViewForFx() {
     loadTikTokCreators().catch(() => {});
   } else if (state.view === 'tiktok-funnel') {
     loadTikTokFunnel().catch(() => {});
+  } else if (state.view === 'tiktok-openapi') {
+    loadTikTokOpenApi().catch(() => {});
   }
 }
 

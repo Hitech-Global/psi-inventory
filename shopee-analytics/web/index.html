@@ -55,6 +55,7 @@
           <button class="side-item" data-view="tiktok-products" type="button">商品信息</button>
           <button class="side-item" data-view="tiktok-health" type="button">店铺健康</button>
           <button class="side-item" data-view="tiktok-creators" type="button">达人概览</button>
+          <button class="side-item" data-view="tiktok-openapi" type="button">API 明细</button>
         </div>
 
         <div class="side-group">
@@ -2195,6 +2196,44 @@
           </table>
         </div>
       </section>
+    </section>
+
+    <section id="view-tiktok-openapi" class="view-section hidden">
+      <div class="tk-openapi-head panel">
+        <div class="tk-openapi-title">
+          <h2>TikTok Shop Open API 数据明细</h2>
+          <p>覆盖目录 19 个只读端点：可接入明细一键同步、查看原始响应与导出 CSV；受 scope 或站点限制的端点如实标注原因。</p>
+        </div>
+        <div class="tk-openapi-controls">
+          <label>TikTok 店铺<select id="tiktokOpenApiSelect"></select></label>
+          <label>开始日期<input id="tiktokOpenApiStartDate" type="date"></label>
+          <label>结束日期<input id="tiktokOpenApiEndDate" type="date"></label>
+          <button id="tiktokOpenApiSyncBtn" class="primary" type="button">同步全部可接入数据</button>
+          <button id="tiktokOpenApiCheckBtn" class="ghost" type="button" title="重新探测受限端点的授权状态">检测受限端点</button>
+          <button id="tiktokOpenApiRefreshBtn" class="ghost" type="button">刷新</button>
+          <button id="tiktokOpenApiExportBtn" class="ghost" type="button">导出 CSV</button>
+        </div>
+      </div>
+      <section id="tiktokOpenApiSummary" class="kpi-grid"></section>
+      <div id="tiktokOpenApiNotice" class="tiktok-notice-wrap hidden"></div>
+      <div class="tk-openapi-layout">
+        <aside id="tiktokOpenApiList" class="tk-openapi-list panel"></aside>
+        <div class="tk-openapi-detail panel">
+          <div class="tk-openapi-detail-head">
+            <h3 id="tiktokOpenApiDatasetTitle">数据集明细</h3>
+            <span id="tiktokOpenApiDatasetMeta" class="tk-openapi-meta"></span>
+          </div>
+          <div class="tk-oa-table-wrap">
+            <table class="tiktok-table">
+              <thead id="tiktokOpenApiHead"></thead>
+              <tbody id="tiktokOpenApiBody"><tr><td class="empty" colspan="12">请选择左侧数据集查看明细。</td></tr></tbody>
+            </table>
+          </div>
+          <pre id="tiktokOpenApiRaw" class="tk-openapi-raw hidden"></pre>
+        </div>
+      </div>
+      <section id="tiktokOpenApiAccounts" class="panel"></section>
+      <section id="tiktokOpenApiPlatformOnly" class="panel"></section>
     </section>
 
     <section id="view-status" class="view-section hidden">

@@ -1778,3 +1778,32 @@ CREATE TABLE IF NOT EXISTS shopee_order_fees (
 
 CREATE INDEX IF NOT EXISTS shopee_order_fees_fetched_idx
   ON shopee_order_fees (fetched_at DESC);
+
+-- ============================================================================================
+-- TikTok Shop Open API 明细补齐（商品详情/库存/促销/退货/结算单/结算交易/SKU 表现等）
+-- ============================================================================================
+-- 原始响应同时写进 tiktok_raw_api_snapshots，这里存按业务主键展平后的明细行，
+-- 供「API 明细」页查询、筛选与 CSV 导出；幂等覆盖，重复同步不会产生重复行。
+CREATE TABLE IF NOT EXISTS tiktok_openapi_details (
+  region_group TEXT NOT NULL,
+  shop_id TEXT NOT NULL,
+  dataset TEXT NOT NULL,
+  record_key TEXT NOT NULL,
+  event_date DATE,
+  raw_json JSONB NOT NULL DEFAULT '{}'::jsonb,
+  synced_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  PRIMARY KEY (region_group, shop_id, dataset, record_key)
+);
+CREATE INDEX IF NOT EXISTS idx_tiktok_openapi_details_shop_dataset
+  ON tiktok_openapi_details (region_group, shop_id, dataset, event_date DESC, synced_at DESC);
+
+CREATE TABLE IF NOT EXISTS tiktok_openapi_sync_state (
+  region_group TEXT NOT NULL,
+  shop_id TEXT NOT NULL,
+  dataset TEXT NOT NULL,
+  last_count INTEGER NOT NULL DEFAULT 0,
+  last_code TEXT,
+  last_error TEXT,
+  synced_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  PRIMARY KEY (region_group, shop_id, dataset)
+);

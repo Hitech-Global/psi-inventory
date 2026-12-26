@@ -6405,3 +6405,58 @@ tbody td{padding:5px 9px;border-bottom-color:var(--ap-hairline-soft)}
 .funnel-source-kind.kind-shop_not_reported{background:#fff5e8;border-color:#f6dfbf;color:#9a6216}
 .funnel-source-kind.kind-genuine_zero{background:#eaf6ee;border-color:#cfe8d8;color:#1f7a45}
 .funnel-source-kind.kind-authorization_needed{background:#eaf2ff;border-color:#cfe0fb;color:#2458b8}
+
+/* ===== TikTok Open API 明细补齐页 ===== */
+.tiktok-notice.info{background:#eff6ff;border-color:#bfdbfe;color:#1d4ed8}
+.tiktok-notice.error{background:#fef2f2;border-color:#fecaca;color:#b91c1c}
+#view-tiktok-openapi{width:100%;max-width:100%;min-width:0}
+.tk-openapi-head{padding:14px 16px;margin-bottom:14px}
+.tk-openapi-title h2{margin:0 0 4px;font-size:16px;font-weight:700}
+.tk-openapi-title p{margin:0;font-size:11.5px;color:var(--ink-2,#667085);line-height:1.5}
+.tk-openapi-controls{display:flex;align-items:flex-end;flex-wrap:wrap;gap:8px 12px;margin-top:12px}
+.tk-openapi-controls label{display:inline-flex;flex-direction:column;gap:4px;font-size:11px;color:var(--ink-2,#667085)}
+.tk-openapi-controls select,
+.tk-openapi-controls input{padding:5px 8px;border:1px solid var(--line,#e4e7ec);border-radius:7px;font:inherit;font-size:12px;background:#fff;color:var(--ink,#101828)}
+.tk-openapi-controls button{height:28px;padding:0 12px;border-radius:7px;font-size:12px;cursor:pointer}
+.tk-openapi-layout{display:grid;grid-template-columns:288px minmax(0,1fr);gap:14px;align-items:start;min-width:0;width:100%}
+.tk-openapi-list{padding:12px;max-height:760px;overflow-y:auto;min-width:0}
+.tk-oa-list-title{font-size:12.5px;font-weight:700;margin-bottom:10px;display:flex;align-items:center;justify-content:space-between}
+.tk-oa-list-title span{font-size:10.5px;font-weight:400;color:var(--ink-2,#98a2b3)}
+.tk-oa-group-title{font-size:10.5px;font-weight:700;color:var(--ink-2,#667085);letter-spacing:.04em;margin:10px 0 5px;padding:0 4px}
+.tk-oa-item{display:flex;flex-direction:column;gap:3px;width:100%;padding:7px 8px;border:1px solid transparent;border-radius:8px;background:transparent;text-align:left;cursor:pointer;font:inherit;transition:background .12s,border-color .12s}
+.tk-oa-item:hover:not(:disabled){background:var(--surface-sunk,#f7f7f9)}
+.tk-oa-item.active{background:#eef4ff;border-color:#c7d7fe}
+.tk-oa-item:disabled{cursor:default;opacity:.88}
+.tk-oa-item-top{display:flex;align-items:center;justify-content:space-between;gap:6px}
+.tk-oa-item-top strong{font-size:12px;font-weight:600;color:var(--ink,#101828);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tk-oa-item-sub{font-size:10px;color:var(--ink-2,#98a2b3);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tk-oa-chip{display:inline-flex;align-items:center;flex:0 0 auto;padding:1px 6px;border-radius:999px;font-size:9.5px;font-weight:600;line-height:1.4;white-space:nowrap}
+.tk-oa-chip.ok{background:#ecfdf3;color:#027a48}
+.tk-oa-chip.warn{background:#fffaeb;color:#b54708}
+.tk-oa-chip.muted{background:#f2f4f7;color:#475467}
+.tk-openapi-detail{padding:14px 16px;min-width:0;max-width:100%}
+.tk-openapi-detail-head{display:flex;align-items:baseline;flex-wrap:wrap;gap:6px 12px;margin-bottom:10px}
+.tk-openapi-detail-head h3{margin:0;font-size:14px;font-weight:700}
+.tk-openapi-meta{font-size:11px;color:var(--ink-2,#667085);line-height:1.5}
+.tk-oa-table-wrap{max-width:100%;overflow-x:auto}
+.tk-openapi-detail .tiktok-table{min-width:720px}
+.tk-openapi-detail .tiktok-table th,
+.tk-openapi-detail .tiktok-table td{text-align:center!important;vertical-align:middle;padding:6px 8px}
+.tk-openapi-detail .tiktok-table th:first-child,
+.tk-openapi-detail .tiktok-table td:first-child{text-align:left!important}
+.tk-openapi-raw{margin:12px 0 0;padding:10px 12px;max-height:280px;overflow:auto;background:#0f172a;color:#e2e8f0;border-radius:8px;font-size:10.5px;line-height:1.5;white-space:pre-wrap;word-break:break-all}
+.tk-oa-raw-btn{height:20px;padding:0 7px;font-size:10.5px}
+#tiktokOpenApiAccounts,#tiktokOpenApiPlatformOnly{padding:14px 16px;margin-top:14px;min-width:0}
+#tiktokOpenApiAccounts h3,#tiktokOpenApiPlatformOnly h3{margin:0 0 8px;font-size:13.5px;font-weight:700}
+.tk-oa-hint{margin:0 0 10px;font-size:11px;color:var(--ink-2,#667085)}
+.tk-oa-account-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:10px}
+.tk-oa-account-card{padding:10px 12px;border:1px solid var(--line,#e4e7ec);border-radius:9px;min-width:0}
+.tk-oa-account-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px;font-size:12px}
+.tk-oa-account-head code{font-size:10px;color:var(--ink-2,#98a2b3)}
+.tk-oa-metrics{display:flex;flex-wrap:wrap;gap:6px}
+.tk-oa-metrics span{display:inline-flex;flex-direction:column;padding:5px 8px;border-radius:6px;background:var(--surface-sunk,#f7f7f9);min-width:84px}
+.tk-oa-metrics em{font-style:normal;font-size:9.5px;color:var(--ink-2,#98a2b3)}
+.tk-oa-metrics strong{font-size:12px;color:var(--ink,#101828)}
+.tk-oa-sub{margin-top:8px;font-size:10.5px;color:var(--ink-2,#667085)}
+.tk-oa-videos{margin-top:6px;font-size:10.5px;color:var(--ink-2,#475467);line-height:1.6}
+#tiktokOpenApiPlatformOnly .tk-oa-table-wrap .tiktok-table{min-width:640px}

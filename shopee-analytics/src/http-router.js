@@ -598,6 +598,8 @@ function createShopeeAnalyticsRouter({
   // ★ TikTok 平台接入台账服务（连通检测 / 刷新 / 解绑 / 备注 / 操作日志 / cipher）。
   //   没注入时 /tiktok/ledger/* 如实回 503，而不是假装成功。
   tiktokLedgerService = null,
+  // ★ TikTok Open API 明细补齐服务（商品详情/库存/促销/退货/结算单/SKU 表现等）。
+  tiktokOpenApiDetailsService = null,
   // ★ 订单明细弹窗的取数服务 ——
   //   它只做 SELECT 与「实时问平台」，不写库。
   //   没注入时接口要如实说「未启用」，而不是拿库里的旧值造一份明细。
@@ -2031,6 +2033,84 @@ function createShopeeAnalyticsRouter({
         regionGroup,
         errors,
       });
+    } catch (error) { next(error); }
+  });
+
+  /**
+   * TikTok Shop Open API 19 个端点的覆盖目录与授权状态说明。
+   */
+  router.get('/tiktok/openapi/catalog', async (req, res, next) => {
+    try {
+      if (!tiktokOpenApiDetailsService) throw scopeError('TIKTOK_OPENAPI_UNAVAILABLE', 'TikTok Open API details service is unavailable', 503);
+      res.json(tiktokOpenApiDetailsService.catalog());
+    } catch (error) { next(error); }
+  });
+
+  /**
+   * 某店铺各明细数据集的已同步条数与最近同步错误。
+   */
+  router.get('/tiktok/shops/:shopId/openapi/meta', async (req, res, next) => {
+    try {
+      if (!tiktokOpenApiDetailsService) throw scopeError('TIKTOK_OPENAPI_UNAVAILABLE', 'TikTok Open API details service is unavailable', 503);
+      const shopId = String(req.params.shopId || '').trim();
+      if (!shopId) throw scopeError('TIKTOK_SHOP_ID_REQUIRED', 'shopId is required', 400);
+      if (!canSeeTikTokShop(req, shopId)) {
+        throw scopeError('TIKTOK_SHOP_FORBIDDEN', 'This TikTok shop is not assigned to you', 403);
+      }
+      res.json({ shopId, datasets: await tiktokOpenApiDetailsService.loadMeta({ shopId }) });
+    } catch (error) { next(error); }
+  });
+
+  /**
+   * 读取某店铺某个明细数据集的展平行。
+   */
+  router.get('/tiktok/shops/:shopId/openapi/details', async (req, res, next) => {
+    try {
+      if (!tiktokOpenApiDetailsService) throw scopeError('TIKTOK_OPENAPI_UNAVAILABLE', 'TikTok Open API details service is unavailable', 503);
+      const shopId = String(req.params.shopId || '').trim();
+      if (!shopId) throw scopeError('TIKTOK_SHOP_ID_REQUIRED', 'shopId is required', 400);
+      if (!canSeeTikTokShop(req, shopId)) {
+        throw scopeError('TIKTOK_SHOP_FORBIDDEN', 'This TikTok shop is not assigned to you', 403);
+      }
+      const dataset = String(req.query.dataset || '').trim();
+      if (!dataset) throw scopeError('TIKTOK_DATASET_REQUIRED', 'dataset is required', 400);
+      res.json(await tiktokOpenApiDetailsService.loadRows({
+        shopId,
+        dataset,
+        limit: req.query.limit ? positiveInt(req.query.limit, 'limit') : 100,
+        offset: req.query.offset ? positiveInt(req.query.offset, 'offset') : 0,
+      }));
+    } catch (error) { next(error); }
+  });
+
+  /**
+   * 同步某店铺的 Open API 明细（super admin 才可触发外部 API 调用）。
+   */
+  router.post('/tiktok/shops/:shopId/openapi/sync', express.json({ limit: '16kb' }), async (req, res, next) => {
+    try {
+      if (!req.auth || req.auth.role !== ROLE_SUPER_ADMIN) {
+        res.status(403).json({ error: 'SUPER_ADMIN_REQUIRED', message: 'Only super admins can run an Open API sync.' });
+        return;
+      }
+      if (!tiktokOpenApiDetailsService) throw scopeError('TIKTOK_OPENAPI_UNAVAILABLE', 'TikTok Open API details service is unavailable', 503);
+      const shopId = String(req.params.shopId || '').trim();
+      if (!shopId) throw scopeError('TIKTOK_SHOP_ID_REQUIRED', 'shopId is required', 400);
+      if (!canSeeTikTokShop(req, shopId)) {
+        throw scopeError('TIKTOK_SHOP_FORBIDDEN', 'This TikTok shop is not assigned to you', 403);
+      }
+      const body = req.body || {};
+      let datasets = body.datasets;
+      if (typeof datasets === 'string') {
+        try { datasets = JSON.parse(datasets); } catch { datasets = [datasets]; }
+      }
+      res.json(await tiktokOpenApiDetailsService.syncShop({
+        shopId,
+        datasets: Array.isArray(datasets) ? datasets : null,
+        startDate: body.startDate ? String(body.startDate) : '',
+        endDate: body.endDate ? String(body.endDate) : '',
+        limit: body.limit ? positiveInt(body.limit, 'limit') : 100,
+        force: Boolean(body.force),
+      }));
     } catch (error) { next(error); }
   });
 

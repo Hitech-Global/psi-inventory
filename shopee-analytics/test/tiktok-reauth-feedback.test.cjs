@@ -87,6 +87,6 @@ test('前端点击即提示并显示可打开/复制的授权链接，错误也�
   assert.match(css, /\.biz-oauth-notice\{/, '提示条有样式');
 
   for (const key of ['oauthRedirecting', 'oauthManualHint', 'oauthOpenLink', 'oauthCopyLink', 'oauthStartFailed']) {
-    assert.equal((ui.match(new RegExp(`\\b${key}:`, 'g')) || []).length, 4, `${key} 四语言齐全`);
+    assert.equal((ui.match(new RegExp(`\\b${key}:`, 'g')) || []).length, 5, `${key} 五语言齐全`);
   }
 });

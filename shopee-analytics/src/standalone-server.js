@@ -47,6 +47,7 @@ const { loadMasterKey } = require('./token-crypto');
 const { loadTikTokRateLimitRetryOptions } = require('./tiktok-token-manager');
 const { TikTokTokenManager } = require('./tiktok-token-manager');
 const { TikTokLedgerService } = require('./tiktok-ledger-service');
+const { TikTokOpenApiDetailsService } = require('./tiktok-openapi-details-service');
 const { createReviewerAuth, ROLE_REVIEWER } = require('./reviewer-auth');
 const { createResponseCompression } = require('./http-compression');
 const { computeAssetVersion } = require('./asset-version');
@@ -108,7 +109,7 @@ const LOCAL_ASSETS = [
   '/shopee-metric-labels.js', '/app.js', '/ad-group-import-async.js',
   '/shop-traffic-import-ui.js', '/shop-livestream-import-ui.js',
   '/funnel-ui-v1.js', '/shop-health-ui-v1.js', '/shop-health-dashboard-ui-v1.js', '/shop-connections-ui-v1.js',
-  '/platform-connections-ui-v1.js', '/tiktok-ui-v1.js',
+  '/platform-connections-ui-v1.js', '/tiktok-ui-v1.js', '/tiktok-openapi-ui-v1.js',
 ];
 
 /**
@@ -259,6 +260,14 @@ function createApp({ pool, skillProvider = null, importJobPool = null }) {
     accountService: tiktokAccountOAuthService,
     appKey: tiktokAppKey,
   });
+  const tiktokOpenApiDetailsService = new TikTokOpenApiDetailsService({
+    pool,
+    client: tiktokShopClient,
+    tokenManager: tiktokTokenManager,
+    env: process.env,
+    appKey: tiktokAppKey,
+    regionGroup: String(process.env.TIKTOK_REGION_GROUP || 'ROW').trim().toUpperCase(),
+  });
 
   // The version this server is running.
   //
@@ -379,6 +388,7 @@ function createApp({ pool, skillProvider = null, importJobPool = null }) {
     tiktokPerformanceRepository,
     tiktokPerformanceSyncRunner,
     tiktokLedgerService,
+    tiktokOpenApiDetailsService,
     orderDetailService,
   }));
 

@@ -48,11 +48,13 @@ function testSidebarHasFourNewTabs() {
     assert.match(html, new RegExp(`data-view="${view}"`), `侧栏缺少 ${view} 按钮`);
     assert.match(html, new RegExp(`id="view-${view}"`), `缺少 #view-${view} 容器`);
   }
-  // 侧栏里 TikTok 组应该是 8 项（2026-12-14 新增「订单」，2026-12-15 新增「流量漏斗」「商品信息」）。
+  // 侧栏里 TikTok 组应该是 9 项（2026-12-14 新增「订单」，2026-12-15 新增「流量漏斗」「商品信息」，
+  // 2026-12-26 新增「API 明细」用于补齐 Open API 19 个端点的明细与授权覆盖）。
   const group = html.match(/<div class="side-group-title">TikTok<\/div>([\s\S]*?)<\/div>/);
   assert.ok(group, '找不到 TikTok 侧栏分组');
   const tabs = (group[1].match(/data-view="tiktok[^"]*"/g) || []);
-  assert.strictEqual(tabs.length, 8, `TikTok 分组应有 8 个页签，实际 ${tabs.length}`);
+  assert.strictEqual(tabs.length, 9, `TikTok 分组应有 9 个页签，实际 ${tabs.length}`);
+  assert.match(html, /data-view="tiktok-openapi"[^>]*>API 明细<\/button>/, '侧栏缺少 API 明细页签');
   // ★ 新增的「订单」「流量漏斗」「商品信息」页签必须在侧栏里，且文案要对 ——
   //   只改数量的话，某个按钮被换成别的 data-view 也能凑够数。
   assert.match(html, /data-view="tiktok-orders"/, '侧栏缺少 tiktok-orders 按钮');
