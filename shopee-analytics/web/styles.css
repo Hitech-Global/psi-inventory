@@ -6289,11 +6289,17 @@ tbody td{padding:5px 9px;border-bottom-color:var(--ap-hairline-soft)}
 #view-products .pm-shop-table thead th{padding:6px 9px}
 #view-products .pm-shop-table tbody td{padding:5px 9px}
 /* 店铺明细弹窗表格 */
-#view-products .pm-shop-detail-table{min-width:760px}
-#view-products .pm-shop-detail-table th:nth-child(1){width:60px}
-#view-products .pm-shop-detail-table th:nth-child(2){width:220px}
-#view-products .pm-shop-detail-table th:nth-child(3){width:150px}
+#view-products .pm-shop-detail-table{min-width:860px}
+#view-products .pm-shop-detail-table th:nth-child(1){width:56px}
+#view-products .pm-shop-detail-table th:nth-child(2){width:300px}
+#view-products .pm-shop-detail-table th:nth-child(3){width:140px}
 #view-products .pm-shop-detail-table th:nth-child(4){width:auto}
 #view-products .pm-shop-detail-table th:nth-child(5){width:180px}
 #view-products .pm-shop-detail-table td:nth-child(4),
 #view-products .pm-shop-detail-table td:nth-child(5){white-space:normal;word-break:break-word}
+/* 弹窗商品列：主图缩略图 + 商品名/SKU 并排 */
+#view-products .pm-shop-detail-table td.pm-product-cell{display:flex;align-items:center;gap:8px}
+#view-products .pm-shop-detail-table td.pm-product-cell .pm-image-cell{flex:0 0 auto;width:auto;padding:0}
+#view-products .pm-shop-detail-table td.pm-product-cell .pm-image-cell img{width:34px;height:34px}
+#view-products .pm-shop-detail-table td.pm-product-cell .pm-image-empty{width:34px;height:34px;font-size:8px}
+#view-products .pm-shop-detail-table .pm-product-cell-text{flex:1 1 auto;min-width:0}
