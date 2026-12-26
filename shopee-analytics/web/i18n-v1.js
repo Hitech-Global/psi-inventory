@@ -1376,6 +1376,23 @@
                     return part.replace(token, translated);
                   }).join('、');
                 }
+                // 捕获组带前导/尾随标点（如「：这个应用能按…」「…；」）时整串查不到词典：
+                // 剥掉外层标点再译正文、再接回标点，避免长说明类捕获组整段停在中文。
+                const leadP = (core.match(/^[：:;；,，。.\-—–·\s]+/) || [''])[0];
+                const trailP = (core.match(/[：:;；,，。.\-—–·\s]+$/) || [''])[0];
+                const mid = core.slice(leadP.length, core.length - trailP.length);
+                if (mid && mid !== core && CJK_RE.test(mid)) {
+                  let midOut = translateCoreInner(mid, target, depth + 1);
+                  if (midOut === mid && mid.includes('、')) {
+                    midOut = mid.split('、').map(part => {
+                      const token = part.trim();
+                      if (!token || !CJK_RE.test(token)) return part;
+                      const translated = translateCoreInner(token, target, depth + 1);
+                      return part.replace(token, translated);
+                    }).join('、');
+                  }
+                  if (midOut !== mid) inner = leadP + midOut + trailP;
+                }
                 return lead + inner + trail;
               });
             });
