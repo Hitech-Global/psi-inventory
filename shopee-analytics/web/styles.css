@@ -3374,10 +3374,20 @@ details.apps-advanced>.apps-note-line{margin:8px 2px 0}
 .product-detail-fact-value{font-size:12px;color:#101828;font-weight:600;word-break:break-word}
 .product-detail-table-wrap{border:1px solid var(--line-soft);border-radius:10px;overflow:auto;max-height:260px}
 .product-detail-sku-table{width:100%;border-collapse:collapse;font-size:11.5px}
-.product-detail-sku-table th,.product-detail-sku-table td{padding:6px 10px;border-bottom:1px solid #f3f4f6;text-align:left;vertical-align:top}
+.product-detail-sku-table th,.product-detail-sku-table td{padding:5px 9px;border-bottom:1px solid #f3f4f6;text-align:left;vertical-align:top;font-size:11px;line-height:1.35}
 .product-detail-sku-table th{position:sticky;top:0;background:#fafbfc;font-weight:600;color:#475467;white-space:nowrap}
 .product-detail-sku-table .num{text-align:right!important;font-variant-numeric:tabular-nums;white-space:nowrap}
 .product-detail-sku-table tr:last-child td{border-bottom:0}
+/* 促销 ID 截断 + 悬停显示完整 */
+.product-detail-sku-table .promo-id{display:inline-block;max-width:130px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;vertical-align:bottom}
+/* 低频列弱化：条码/尺寸/履约计划等空值多的列，空值「—」颜色调淡 */
+.product-detail-sku-table td:nth-child(12),
+.product-detail-sku-table td:nth-child(13),
+.product-detail-sku-table td:nth-child(15),
+.product-detail-sku-table td:nth-child(16){color:#667085}
+/* 斑马纹提升可读性 */
+.product-detail-sku-table tbody tr:nth-child(even) td{background:#fafbfc}
+.product-detail-sku-table tbody tr:hover td{background:#f5f8ff}
 .product-detail-attrs{margin:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:0 16px}
 .product-detail-attr{display:flex;gap:8px;padding:5px 0;border-bottom:1px dashed #eef0f3;font-size:11.5px;min-width:0}
 .product-detail-attr dt{flex:0 0 38%;margin:0;color:var(--ink-3)}

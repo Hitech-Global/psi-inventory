@@ -1212,7 +1212,7 @@
                 ? model.promotionId
                 : (activePromo && Number(activePromo.promotionId) > 0 ? activePromo.promotionId : null);
               const promo = model.hasPromotion === true || activePromo
-                ? `有${promoId ? ` <small class="content-sub">ID ${escapeHtml(String(promoId))}</small>` : ''}`
+                ? `有${promoId ? ` <small class="content-sub promo-id" title="促销 ID：${escapeHtml(String(promoId))}">ID ${escapeHtml(String(promoId))}</small>` : ''}`
                 : (model.hasPromotion === false ? '无' : '—');
               const promoEnd = activePromo && activePromo.endTime !== null && activePromo.endTime !== undefined
                 ? formatTime(activePromo.endTime) : '—';
