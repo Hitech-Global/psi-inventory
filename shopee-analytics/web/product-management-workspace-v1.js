@@ -26,7 +26,7 @@
     .replaceAll('"', '&quot;').replaceAll("'", '&#039;');
   const num = value => value === null || value === undefined || value === '' ? '—' : Number(value).toLocaleString('zh-CN', { maximumFractionDigits: 2 });
   const plainNum = value => value === null || value === undefined ? null : Number(value);
-  const money = (value, currency) => value === null || value === undefined || value === '' ? '—' : `${currency || ''} ${Number(value).toLocaleString('zh-CN', { maximumFractionDigits: 2 })}`.trim();
+  const money = (value, currency) => value === null || value === undefined || value === '' ? '—' : `${currency || ''} ${Number(value).toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`.trim();
   const pct = value => value === null || value === undefined || value === '' ? '—' : `${(Number(value) * 100).toFixed(1)}%`;
   const fixed = (value, digits = 2) => value === null || value === undefined || value === '' ? '—' : Number(value).toFixed(digits);
   const dateTime = value => {
@@ -261,7 +261,7 @@
       if (kind === 'price') {
         return `<div class="pm-discount-entry" data-tip="${esc(tip)}"><b>${esc(money(discount.promotionPrice, currency))}</b><small>${esc(name)}</small></div>`;
       }
-      return `<div class="pm-discount-entry" data-tip="${esc(tip)}"><span>${esc(start)} ~ ${esc(end)}</span><small>${badge('进行中', 'success')}</small></div>`;
+      return `<div class="pm-discount-entry pm-discount-entry--period" data-tip="${esc(tip)}"><span>${esc(start)} ~ ${esc(end)}</span>${badge('进行中', 'success')}</div>`;
     }).join('');
     const expiredCount = history.filter(discount => discount.status === 'expired').length;
     const upcomingCount = history.length - expiredCount;
@@ -399,7 +399,7 @@
       const stock = stockSummary(rows);
       const expanded = state.expandedItems.has(key);
       const selectedCount = rows.filter(row => state.selected.has(skuKey(row))).length;
-      const lowRoas = Number(ads.expense) > 0 && Number(ads.roas) < state.thresholds.lowRoas;
+      const lowRoas = Number(ads.expense) > 0 && Number(ads.roas) > 0 && Number(ads.roas) < state.thresholds.lowRoas;
       const lowRating = Number(rating.ratingStar) > 0 && Number(rating.ratingStar) < state.thresholds.lowRating;
       const variantNames = rows.map(row => row.modelName || row.modelSku).filter(Boolean).slice(0, 2).join(' / ');
       const parentCells = {
