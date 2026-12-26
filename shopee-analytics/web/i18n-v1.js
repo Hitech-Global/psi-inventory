@@ -151,6 +151,10 @@
     if (PTES && PTES.EXACT_PT) addPunctuationAliases(PTES.EXACT_PT);
     if (PTES && PTES.EXACT_ES) addPunctuationAliases(PTES.EXACT_ES);
     buildEnToZhIndex();
+    // ★ 词典到位后必须清掉翻译缓存：词典懒加载完成前页面已经渲染过一轮，
+    //   那时查不到词条而缓存的「未翻译」结果如果继续命中，这些文案切到目标语言后
+    //   会一直停在中文 / 英文（例如 24时段、展开 72商品）。
+    CORE_CACHE.clear();
   }
   const requested = localStorage.getItem(STORAGE_KEY);
   let locale = SUPPORTED.has(requested) ? requested : 'zh';

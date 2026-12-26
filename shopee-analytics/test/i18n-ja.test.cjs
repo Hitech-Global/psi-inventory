@@ -188,5 +188,6 @@ assert.ok(/versionedDictUrl\('\/i18n-langs-v1\.js'\)/.test(engine), '词典懒�
 assert.ok(/versionedDictUrl\('\/i18n-pt-es-v1\.js'\)/.test(engine), 'pt/es 词典懒加载要带版本号');
 const appSrc = read('web/app.js');
 assert.ok(appSrc.includes('versionedScriptSrc') && appSrc.includes("app-script-revision"), 'app.js 懒加载脚本要带资源版本号');
+assert.ok(/refreshDicts\(\)[\s\S]*?CORE_CACHE\.clear\(\)/.test(engine), '词典加载完成后要清空翻译缓存，避免词典到位前缓存的未翻译结果永久命中');
 
 console.log('Japanese (ja) translation contract: ok');
