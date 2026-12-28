@@ -58,7 +58,7 @@ function testSidebarHasFourNewTabs() {
   // ★ 新增的「订单」「流量漏斗」「商品信息」页签必须在侧栏里，且文案要对 ——
   //   只改数量的话，某个按钮被换成别的 data-view 也能凑够数。
   assert.match(html, /data-view="tiktok-orders"/, '侧栏缺少 tiktok-orders 按钮');
-  assert.match(html, /data-view="tiktok-orders"[^>]*>订单<\/button>/, '「订单」页签的文案不对');
+  assert.match(html, /data-view="tiktok-orders"[^>]*>TikTok订单<\/button>/, '「TikTok订单」页签的文案不对');
   assert.match(html, /data-view="tiktok-funnel"/, '侧栏缺少 tiktok-funnel 按钮');
   assert.match(html, /data-view="tiktok-funnel"[^>]*>流量漏斗<\/button>/, '「流量漏斗」页签的文案不对');
   assert.match(html, /data-view="tiktok-products"/, '侧栏缺少 tiktok-products 按钮');

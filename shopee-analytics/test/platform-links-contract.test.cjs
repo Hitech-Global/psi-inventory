@@ -586,8 +586,8 @@ assert.match(
 
 assert.match(
   indexHtml,
-  /data-view="orders"/,
-  'the sidebar must have the orders',
+  /data-view="orders"[^>]*>Shopee订单<\/button>/,
+  'the sidebar must have the Shopee orders entry',
 );
 assert.match(
   indexHtml,
