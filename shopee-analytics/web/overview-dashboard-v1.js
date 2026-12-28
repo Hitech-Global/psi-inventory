@@ -167,8 +167,8 @@
       { label: '有效销售额(CNY)', value: money(cur.validSales), change: cur.change?.validSales, focus: true },
       { label: '订单量', value: num(cur.orders), change: cur.change?.orders, focus: false },
       { label: '有效订单量', value: num(cur.validOrders), change: cur.change?.validOrders, focus: false },
-    ].map(tile => `<div class="od-kpi-tile ${tile.focus ? 'is-focus' : ''}">
-        <div class="od-kpi-label">${esc(tile.label)}${infoIcon('环比上一等长周期')}</div>
+    ].map(tile => `<div class="od-kpi-tile ${tile.focus ? 'is-focus' : ''}" title="环比上一等长周期">
+        <div class="od-kpi-label">${esc(tile.label)}</div>
         <div class="od-kpi-value">${tile.value}</div>
         <div class="od-kpi-change">环比 ${change(tile.change)}</div>
       </div>`).join('');
