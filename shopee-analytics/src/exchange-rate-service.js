@@ -14,6 +14,8 @@
  *     先把每个币种换成 CNY，再相加。
  */
 
+const { describeTikTokOrderCurrency } = require('./tiktok-order-currency');
+
 const CNY = 'CNY';
 
 function toNumber(value) {
@@ -203,8 +205,19 @@ function attachDetailCny(detail, rateMap) {
 function attachTikTokOrdersCny(result, rateMap) {
   const missing = new Set();
   for (const row of result.rows || []) {
-    for (const key of ['gmvOrderTotal', 'gmvSubtotal', 'gmvSettled', 'refunds']) {
-      row[`${key}Cny`] = convertToCny(row[key], row.currency, rateMap, missing);
+    const money = describeTikTokOrderCurrency(row);
+    const currency = money.currency || normalizeCurrencyCode(row.currency);
+    row.currency = currency || null;
+    row.countryCode = row.countryCode || money.countryCode;
+    row.currencySource = row.currencySource || money.source;
+    row.exchangeRate = currency === CNY ? 1 : (rateMap[currency] || null);
+    for (const key of ['gmvOrderTotal', 'gmvSubtotal', 'gmvSettled', 'shippingFee', 'cancellations', 'refunds']) {
+      row[`${key}Cny`] = convertToCny(row[key], currency, rateMap, missing);
+    }
+    // 商品单价 / 折扣与订单同币种；必须一起换算，不能只换订单总额。
+    for (const item of row.items || []) {
+      item.unitPriceCny = convertToCny(item.unitPrice, currency, rateMap, missing);
+      item.discountAmountCny = convertToCny(item.discountAmount, currency, rateMap, missing);
     }
   }
   for (const row of result.byStatus || []) {
@@ -222,6 +235,18 @@ function attachTikTokOrdersCny(result, rateMap) {
   const summaryCurrency = summary.currency || '';
   summary.gmvOrderTotalCny = convertToCny(summary.gmvOrderTotal, summaryCurrency, rateMap, missing);
   summary.revenueCny = convertToCny(summary.revenue, summaryCurrency, rateMap, missing);
+  // 与 Shopee 全量 KPI 组共用字段：各币种营业额先逐笔折算，再合计。
+  let revenueCny = 0;
+  let convertedCurrencies = 0;
+  for (const row of result.byCurrency || []) {
+    const value = convertToCny(row.amount, row.currency, rateMap, missing);
+    if (value === null) continue;
+    revenueCny += value;
+    convertedCurrencies += 1;
+  }
+  summary.gmvCny = convertedCurrencies ? revenueCny : null;
+  summary.aovCny = summary.gmvCny !== null && Number(summary.paidOrders) > 0
+    ? summary.gmvCny / Number(summary.paidOrders) : null;
   result.fx = fxMeta(rateMap, missing);
   return result;
 }

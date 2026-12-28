@@ -24,7 +24,7 @@ const { TikTokQueryRepository } = require('../src/tiktok-query-repository');
 function createFakePool() {
   return {
     async query(text) {
-      if (/FROM tiktok_shop_tokens/.test(text)) {
+      if (/FROM tiktok_shop_tokens/.test(text) && !/AS "shopCountryCode"/.test(text)) {
         return {
           rows: [
             { regionGroup: 'ROW', shopId: '7523xxxx', connectedAt: new Date('2026-10-01T00:00:00Z'), expiresAt: new Date('2026-12-01T00:00:00Z'), tokenCount: 1 },

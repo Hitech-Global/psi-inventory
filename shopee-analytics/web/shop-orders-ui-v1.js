@@ -185,8 +185,8 @@
     return '';
   }
 
-  function renderSummary(data) {
-    const host = document.querySelector('#ordersSummary');
+  function renderSummary(data, hostSelector = '#ordersSummary') {
+    const host = document.querySelector(hostSelector);
     if (!host) return;
     const summary = (data && data.summary) || {};
     const currencies = (data && data.byCurrency) || [];
@@ -1448,7 +1448,7 @@
   }
 
   window.ShopeeOrders = {
-    render, rerender, loadList, setPage, setPageSize, resetStatusFilter,
+    render, renderSummary, rerender, loadList, setPage, setPageSize, resetStatusFilter,
     openOrderDetail, closeOrderDetail, renderOrderDetail,
     toggleReturnsOnly, markReturnsOnly,
   };

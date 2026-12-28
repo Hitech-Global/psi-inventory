@@ -188,6 +188,8 @@ function testOrderPage() {
     assert.match(html, new RegExp(`data-tiktok-orders-tab="${tab}"`), `缺少 TikTok 订单 ${tab} 页签`);
     assert.match(html, new RegExp(`data-tiktok-orders-panel="${tab}"`), `缺少 TikTok 订单 ${tab} 面板`);
   }
+  // 全量 KPI 组与 Shopee 共用渲染器，不能只保留有效订单组。
+  assert.match(appSource, /ShopeeOrders\?\.renderSummary\?\.\(data, '#tiktokOrdersSummary'\)/);
   // 筛选条。
   for (const id of [
     'tiktokOrdersSelect', 'tiktokOrdersStartDate', 'tiktokOrdersEndDate',

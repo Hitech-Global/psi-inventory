@@ -22,6 +22,7 @@ const {
   attachTikTokOverviewCny, attachTikTokDailyRowsCny, attachTikTokProductSummaryCny,
   attachTikTokRecentOrdersCny, attachTikTokAdsDiagnosisCny, attachTikTokHealthCny,
   attachTikTokLiveCny, attachTikTokCreatorsCny, attachTikTokProductCatalogCny,
+  attachTikTokOrdersCny,
 } = require('../src/exchange-rate-service');
 
 // 口径：1 人民币 = 2000 IDR → 外币金额 ÷ 2000 = 人民币。
@@ -139,6 +140,55 @@ test('商品档案：售价区间与 SKU 单价都换算（SKU 用自己币种�
   assert.equal(row.skus[2].priceCny, null);
 });
 
+test('订单：按订单国家匹配币种，订单金额与商品单价 / 折扣一起换算', () => {
+  const marketRates = buildRateMap([
+    { currency: 'MYR', rate_per_cny: '0.68' },
+    { currency: 'THB', rate_per_cny: '5.09' },
+  ]);
+  const result = attachTikTokOrdersCny({
+    rows: [{
+      orderId: 'O-MY', currency: 'UNKNOWN', countryCode: 'MY',
+      gmvOrderTotal: 68, gmvSubtotal: 60, shippingFee: 8, cancellations: 0,
+      items: [{ unitPrice: 60, discountAmount: 5 }],
+    }, {
+      orderId: 'O-TH', currency: null,
+      rawJson: { recipient_address: { district_info: [{ address_level: 'L0', iso_code: 'TH' }] } },
+      gmvOrderTotal: 509,
+      items: [{ unitPrice: 509, discountAmount: null }],
+    }],
+    byCurrency: [
+      { currency: 'MYR', amount: 68, paidOrders: 1 },
+      { currency: 'THB', amount: 509, paidOrders: 1 },
+    ],
+    summary: { paidOrders: 2 },
+  }, marketRates);
+  assert.equal(result.rows[0].currency, 'MYR');
+  assert.equal(result.rows[0].exchangeRate, 0.68);
+  assert.ok(Math.abs(result.rows[0].gmvOrderTotalCny - 100) < 1e-9);
+  assert.equal(result.rows[0].items[0].unitPriceCny, 60 / 0.68);
+  assert.equal(result.rows[0].items[0].discountAmountCny, 5 / 0.68);
+  assert.equal(result.rows[1].currency, 'THB');
+  assert.equal(result.rows[1].countryCode, 'TH');
+  assert.equal(result.rows[1].gmvOrderTotalCny, 100);
+  assert.equal(result.summary.gmvCny, 200);
+  assert.equal(result.summary.aovCny, 100);
+  assert.deepEqual(result.fx.missingCurrencies, []);
+});
+
+test('订单：金额缺失显示空值，不冒称汇率未配置；真正缺汇率才记缺失', () => {
+  const result = attachTikTokOrdersCny({
+    rows: [
+      { orderId: 'O-NULL', currency: 'USD', gmvOrderTotal: null, items: [{ unitPrice: null }] },
+      { orderId: 'O-USD', currency: 'USD', gmvOrderTotal: 10, items: [{ unitPrice: 10 }] },
+    ],
+    byCurrency: [], summary: {},
+  }, rates);
+  assert.equal(result.rows[0].gmvOrderTotalCny, null);
+  assert.equal(result.rows[1].gmvOrderTotalCny, null);
+  assert.deepEqual(result.fx.missingCurrencies, ['USD']);
+  assert.equal(result.summary.gmvCny, null);
+});
+
 // ── 2. 接线 ────────────────────────────────────────────
 const router = fs.readFileSync(path.join(root, 'src/http-router.js'), 'utf8');
 const html = fs.readFileSync(path.join(root, 'web/index.html'), 'utf8');
@@ -231,8 +281,15 @@ function loadTikTokUi(mode) {
   vm.createContext(sandbox);
   vm.runInContext(fxUi, sandbox, { filename: 'fx-ui-v1.js' });
   vm.runInContext(tiktokUi, sandbox, { filename: 'tiktok-ui-v1.js' });
-  return { UI: window.TikTokUI, nodes };
+  return { UI: window.TikTokUI, Fx: window.FxUi, nodes };
 }
+
+test('人民币口径：金额缺失只显示「—」，不误报未配置汇率', () => {
+  const { Fx } = loadTikTokUi('cny');
+  const html = Fx.money(null, 'MYR', null);
+  assert.match(html, /—/);
+  assert.doesNotMatch(html, /未配置汇率/);
+});
 
 test('人民币口径：直播 / 达人 / 漏斗 / 经营数据都显示换算后的 ¥ 金额', () => {
   const { UI, nodes } = loadTikTokUi('cny');

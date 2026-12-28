@@ -152,7 +152,7 @@ test('系统设置页与接口接线完整', () => {
     'fxSettingsNotice', 'fxSettingsCount', 'fxSettingsMode',
     'fxModeSwitch', 'fxModeHint', 'fxModeSwitchTikTok',
   ]) assert.ok(html.includes(`id="${id}"`), `缺少 #${id}`);
-  assert.match(html, /<script src="\/fx-ui-v1\.js" defer><\/script>/);
+  assert.match(html, /<script src="\/fx-ui-v1\.js(?:\?[^"]*)?" defer><\/script>/);
   assert.match(html, /<script src="\/fx-settings-ui-v1\.js" defer><\/script>/);
   assert.match(router, /router\.get\('\/settings\/exchange-rates'/);
   assert.match(router, /router\.put\('\/settings\/exchange-rates'/);

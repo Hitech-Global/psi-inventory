@@ -19,6 +19,8 @@ const fs = require('fs');
 const path = require('path');
 
 const uiSource = fs.readFileSync(path.join(__dirname, '..', 'web', 'tiktok-ui-v1.js'), 'utf8');
+const fxSource = fs.readFileSync(path.join(__dirname, '..', 'web', 'fx-ui-v1.js'), 'utf8');
+const shopOrdersSource = fs.readFileSync(path.join(__dirname, '..', 'web', 'shop-orders-ui-v1.js'), 'utf8');
 
 const registry = new Map();
 
@@ -65,7 +67,7 @@ global.document = {
   createElement(tag) { return makeElement(tag); },
   querySelector(selector) { return selector.startsWith('#') ? byId(selector.slice(1)) : null; },
 };
-global.window = {};
+global.window = { addEventListener() {}, dispatchEvent() {}, localStorage: { getItem() { return 'both'; }, setItem() {} } };
 
 // eslint-disable-next-line no-new-func
 new Function('window', 'document', 'Blob', 'URL', uiSource)(
@@ -114,6 +116,8 @@ const PAYLOAD = {
       attributionBasis: 'order',
       channel: 'SHOP',
       currency: 'UNKNOWN',
+      countryCode: 'MY',
+      exchangeRate: 0.68,
       orderDate: '2026-12-14',
       units: 1,
       gmvOrderTotal: 274464,
@@ -223,6 +227,9 @@ assert.match(detailHtml, /Redragon IMPACT M908/, '详情里要有商品名');
 assert.match(detailHtml, /Default/, '详情里要有 SKU');
 assert.match(detailHtml, /599,?000/, '详情里要有单价');
 assert.match(detailHtml, /248,?600/, '详情里要有折扣');
+assert.match(detailHtml, /订单国家/, '详情里要标明订单所属国家');
+assert.match(detailHtml, /MY/, '详情里要显示订单国家代码');
+assert.match(detailHtml, /换算汇率/, '详情里要显示实际采用的汇率');
 
 // ★ 不存在的订单号不能把弹窗打开（否则会弹一个空壳）
 byId('orderDetailModal').classList.add('hidden');
@@ -253,5 +260,24 @@ const csv = blobs[blobs.length - 1];
 assert.match(csv, /订单号/, 'CSV 要有表头');
 assert.match(csv, /587803196669003452/, 'CSV 要含当前页的订单号');
 assert.match(csv, /Redragon IMPACT M908/, 'CSV 要含商品名');
+
+// ---------------------------------------------------------------------------
+// ⑥ 统计页全量 KPI：TikTok 复用 Shopee 的卡片渲染器
+// ---------------------------------------------------------------------------
+new Function('window', 'document', fxSource)(global.window, global.document);
+new Function('window', 'document', shopOrdersSource)(global.window, global.document);
+assert.strictEqual(typeof global.window.ShopeeOrders.renderSummary, 'function');
+global.window.ShopeeOrders.renderSummary({
+  ...PAYLOAD,
+  byCurrency: [{ currency: 'MYR', amount: 680, orders: 10, paidOrders: 8, averageOrderValue: 85, amountCny: 1000, averageOrderValueCny: 125 }],
+  summary: { ...PAYLOAD.summary, gmvCny: 1000, aovCny: 125 },
+}, '#tiktokOrdersSummary');
+const summaryHtml = byId('tiktokOrdersSummary').innerHTML;
+assert.match(summaryHtml, /kpi-count-row/, '全量 KPI 组要与 Shopee 一样按订单量分组');
+assert.match(summaryHtml, /kpi-revenue-row/, '全量 KPI 组要与 Shopee 一样按营业额分组');
+assert.match(summaryHtml, /订单总数/, '全量 KPI 组要显示订单总数');
+assert.match(summaryHtml, /已付款/, '全量 KPI 组要显示已付款');
+assert.match(summaryHtml, /营业额合计（折人民币）/, '全量 KPI 组要显示人民币合计');
+assert.ok(!byId('tiktokOrdersSummary').classList.contains('hidden'), '渲染后要取消隐藏');
 
 process.stdout.write('tiktok orders render tests passed\n');

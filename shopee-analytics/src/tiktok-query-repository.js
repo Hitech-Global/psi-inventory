@@ -2,6 +2,7 @@
 
 const { countryName } = require('./country-names');
 const { buildTikTokShopType } = require('./shop-type');
+const { describeTikTokOrderCurrency } = require('./tiktok-order-currency');
 
 /**
  * TikTok Shop 数据查询。
@@ -821,6 +822,11 @@ class TikTokQueryRepository {
               gmv_settled AS "gmvSettled",
               shipping_fee AS "shippingFee",
               cancellations,
+              raw_json->'recipient_address' AS "recipientAddress",
+              (SELECT upper(t.region) FROM tiktok_shop_tokens t
+                WHERE t.region_group = tiktok_orders.region_group
+                  AND t.shop_id = tiktok_orders.shop_id
+                LIMIT 1) AS "shopCountryCode",
               synced_at AS "syncedAt"
          FROM tiktok_orders
         WHERE ${listWhereSql}
@@ -829,23 +835,32 @@ class TikTokQueryRepository {
       pagedParams,
     );
 
-    const rows = listResult.rows.map((row) => ({
-      orderId: row.orderId,
-      orderStatus: row.orderStatus,
-      attributionBasis: row.attributionBasis,
-      attributionLabel: BASIS_LABELS[row.attributionBasis] || BASIS_LABELS.unknown,
-      channel: row.channel,
-      currency: row.currency,
-      orderDate: toDateString(row.orderDate),
-      units: toNumber(row.units),
-      gmvOrderTotal: toNumber(row.gmvOrderTotal),
-      gmvSubtotal: toNumber(row.gmvSubtotal),
-      gmvSettled: toNumber(row.gmvSettled),
-      shippingFee: toNumber(row.shippingFee),
-      cancellations: toNumber(row.cancellations),
-      syncedAt: row.syncedAt ? toDateString(row.syncedAt) : null,
-      items: [],
-    }));
+    const rows = listResult.rows.map((row) => {
+      const money = describeTikTokOrderCurrency({
+        currency: row.currency,
+        rawJson: { recipient_address: row.recipientAddress },
+        shopCountryCode: row.shopCountryCode,
+      });
+      return {
+        orderId: row.orderId,
+        orderStatus: row.orderStatus,
+        attributionBasis: row.attributionBasis,
+        attributionLabel: BASIS_LABELS[row.attributionBasis] || BASIS_LABELS.unknown,
+        channel: row.channel,
+        currency: money.currency,
+        countryCode: money.countryCode,
+        currencySource: money.source,
+        orderDate: toDateString(row.orderDate),
+        units: toNumber(row.units),
+        gmvOrderTotal: toNumber(row.gmvOrderTotal),
+        gmvSubtotal: toNumber(row.gmvSubtotal),
+        gmvSettled: toNumber(row.gmvSettled),
+        shippingFee: toNumber(row.shippingFee),
+        cancellations: toNumber(row.cancellations),
+        syncedAt: row.syncedAt ? toDateString(row.syncedAt) : null,
+        items: [],
+      };
+    });
 
     // 商品行一次取回来：按订单号批量查，避免逐单查（N+1）。
     const orderIds = rows.map((row) => row.orderId);
@@ -954,6 +969,7 @@ class TikTokQueryRepository {
         units: toNumber(summaryRow.units) || 0,
         gmvOrderTotal: summaryGmv,
         revenue,
+        ordersWithAmount: ordersCount - (Number(summaryRow.orders_without_amount) || 0),
         ordersWithoutAmount: Number(summaryRow.orders_without_amount) || 0,
         // ★ 客单价口径只有这一处：营业额 ÷ 已付款订单数。
         //   没有已付款订单时是 null（页面显示破折号），不是 0。

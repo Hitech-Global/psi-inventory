@@ -2068,19 +2068,19 @@
           + '<span class="product-cell-text">' + escapeHtml(name) + '</span></span></td>'
           + '<td class="mono">' + escapeHtml(sku) + '</td>'
           + '<td class="num">' + escapeHtml(formatNumber(item.quantity)) + '</td>'
-          + '<td class="num">' + escapeHtml(formatNumber(item.unitPrice)) + '</td>'
-          + '<td class="num">' + escapeHtml(formatNumber(item.discountAmount)) + '</td>'
+          + '<td class="num">' + fxMoneyHtml(item.unitPrice, currency, item.unitPriceCny) + '</td>'
+          + '<td class="num">' + fxMoneyHtml(item.discountAmount, currency, item.discountAmountCny) + '</td>'
           + '</tr>';
       }).join('')
       : '<tr><td class="empty" colspan="5">这笔订单没有已同步的商品行。</td></tr>';
 
-    const amountLine = function (label, value) {
+    const amountLine = function (label, value, cnyValue) {
       const shown = isMissing(value)
         ? MISSING
-        : formatNumber(value) + (currency ? ' ' + currency : '');
+        : fxMoneyHtml(value, currency, cnyValue);
       return '<div class="order-detail-row">'
         + '<span class="order-detail-row-label">' + escapeHtml(label) + '</span>'
-        + '<span class="order-detail-row-value">' + escapeHtml(shown) + '</span>'
+        + '<span class="order-detail-row-value">' + shown + '</span>'
         + '</div>';
     };
 
@@ -2100,6 +2100,10 @@
       + '<span class="order-detail-row-value">' + escapeHtml(formatDate(row.orderDate) || MISSING) + '</span></div>'
       + '<div class="order-detail-row"><span class="order-detail-row-label">币种</span>'
       + '<span class="order-detail-row-value">' + escapeHtml(currency || '平台未给出币种') + '</span></div>'
+      + '<div class="order-detail-row"><span class="order-detail-row-label">订单国家</span>'
+      + '<span class="order-detail-row-value">' + escapeHtml(row.countryCode || MISSING) + '</span></div>'
+      + '<div class="order-detail-row"><span class="order-detail-row-label">换算汇率</span>'
+      + '<span class="order-detail-row-value">' + escapeHtml(row.exchangeRate ? ('1 人民币 = ' + formatNumber(row.exchangeRate) + ' ' + currency) : MISSING) + '</span></div>'
       + '</section>';
 
     html += '<section class="order-detail-card">'
@@ -2113,10 +2117,10 @@
 
     html += '<section class="order-detail-card">'
       + '<div class="order-detail-card-title">金额（平台口径）</div>'
-      + amountLine('订单实付', row.gmvOrderTotal)
-      + amountLine('货款小计', row.gmvSubtotal)
-      + amountLine('运费', row.shippingFee)
-      + amountLine('取消/退款', row.cancellations)
+      + amountLine('订单实付', row.gmvOrderTotal, row.gmvOrderTotalCny)
+      + amountLine('货款小计', row.gmvSubtotal, row.gmvSubtotalCny)
+      + amountLine('运费', row.shippingFee, row.shippingFeeCny)
+      + amountLine('取消/退款', row.cancellations, row.cancellationsCny)
       + '</section>';
 
     html += '<div class="order-detail-footnote">以上数字均为 TikTok 订单接口同步并落库的原始字段值：'

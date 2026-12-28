@@ -3979,6 +3979,8 @@ async function loadTikTokOrders() {
     const syncBtn = $('#tiktokOrdersSyncBtn');
     if (syncBtn) syncBtn.hidden = !tiktokOrdersState.canSync;
     window.TikTokUI?.renderOrders(data);
+    // 与 Shopee 订单页共用全量 KPI 渲染器，保持卡片结构、金额口径和副说明一致。
+    window.ShopeeOrders?.renderSummary?.(data, '#tiktokOrdersSummary');
     if (notice) {
       notice.innerHTML = '';
       notice.classList.add('hidden');

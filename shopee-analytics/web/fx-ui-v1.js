@@ -80,6 +80,8 @@
     const code = String(currency || '');
     const original = `${number(amount)} <small>${esc(code)}</small>`.trim();
     const current = mode();
+    // 平台没给金额时是「—」，不是「未配置汇率」；两者不能混。
+    if (isMissing(amount) || !Number.isFinite(Number(amount))) return original;
     if (current === 'original' || !code) return original;
     if (code === 'CNY') return `<span class="fx-cny">¥${number(amount)}</span>`;
     const converted = cnyAmount === null || cnyAmount === undefined || !Number.isFinite(Number(cnyAmount))
