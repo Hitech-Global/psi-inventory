@@ -54,6 +54,15 @@ function createFakePool() {
           }],
         };
       }
+      if (/FROM tiktok_order_items/.test(text) && /order_id = ANY/.test(text)) {
+        assert.match(text, /raw_json->>'sku_image'/, '订单商品查询必须提取原始 SKU 主图');
+        return {
+          rows: [{
+            orderId: 'O-1', productId: 'P-1', skuId: 'S-1', productName: '鼠标', skuName: '黑色',
+            imageUrl: 'https://example.com/product.jpg', quantity: '2', unitPrice: '60', discountAmount: '0',
+          }],
+        };
+      }
       if (/FROM tiktok_order_items/.test(text)) {
         return {
           rows: [{ productId: 'P-1', productName: '鼠标', orderCount: 2, units: 5, grossAmount: '100', discounts: '0' }],
@@ -149,9 +158,11 @@ async function main() {
     assert.strictEqual(products.body.products.length, 1, '应返回 1 个商品');
     assert.strictEqual(products.body.products[0].productName, '鼠标');
 
-    const orders = await get(anon.base, '/api/shopee-analytics/tiktok/shops/7523xxxx/orders');
+    const orders = await get(anon.base, '/api/shopee-analytics/tiktok/shops/7523xxxx/orders/query');
     assert.strictEqual(orders.status, 200);
-    assert.strictEqual(orders.body.orders.length, 1, '应返回 1 笔订单');
+    assert.strictEqual(orders.body.rows.length, 1, '应返回 1 笔订单');
+    assert.strictEqual(orders.body.rows[0].items.length, 1, '订单商品应已批量加载');
+    assert.strictEqual(orders.body.rows[0].items[0].imageUrl, 'https://example.com/product.jpg', '订单商品应返回原始主图地址');
   } finally {
     anon.server.close();
   }

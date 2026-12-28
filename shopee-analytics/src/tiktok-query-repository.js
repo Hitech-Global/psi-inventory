@@ -778,6 +778,7 @@ class TikTokQueryRepository {
                 sku_id AS "skuId",
                 product_name AS "productName",
                 sku_name AS "skuName",
+                NULLIF(trim(raw_json->>'sku_image'), '') AS "imageUrl",
                 quantity,
                 unit_price AS "unitPrice",
                 discount_amount AS "discountAmount"
@@ -796,6 +797,7 @@ class TikTokQueryRepository {
           skuId: item.skuId,
           productName: item.productName,
           skuName: item.skuName,
+          imageUrl: item.imageUrl || null,
           quantity: toNumber(item.quantity),
           unitPrice: toNumber(item.unitPrice),
           discountAmount: toNumber(item.discountAmount),
