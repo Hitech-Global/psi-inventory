@@ -27,7 +27,7 @@
       #view-ads .ads-diagnosis-tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;width:min(660px,100%);padding:5px;border:1px solid rgba(0,0,0,.035);border-radius:14px;background:rgba(0,0,0,.05)}
       #view-ads .ads-diagnosis-tabs .ads-type-tab{display:flex;align-items:center;gap:9px;width:100%;height:auto;min-height:50px;padding:8px 10px;text-align:left;white-space:normal;border-radius:10px}
       #view-ads .ads-diagnosis-tabs .ads-type-tab:hover{background:rgba(255,255,255,.58);color:var(--ink)}
-      #view-ads .ads-diagnosis-tabs .ads-type-tab.active{background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.11),0 0 0 .5px rgba(0,0,0,.04)}
+      #view-ads .ads-diagnosis-tabs .ads-type-tab.active{background:#fff;color:#1d1d1f;box-shadow:0 1px 3px rgba(0,0,0,.11),0 0 0 .5px rgba(0,0,0,.04)}
       #view-ads .ads-tab-icon{display:grid;place-items:center;flex:0 0 30px;width:30px;height:30px;border-radius:9px;background:rgba(0,0,0,.045);color:#6e6e73;transition:background-color .16s ease,color .16s ease}
       #view-ads .ads-tab-icon svg{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:1.65;stroke-linecap:round;stroke-linejoin:round}
       #view-ads .ads-type-tab.active .ads-tab-icon{background:#eaf3ff;color:#0878e8}
