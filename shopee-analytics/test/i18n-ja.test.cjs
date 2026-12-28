@@ -245,4 +245,45 @@ assert.ok(engine.includes('if (translated === value && CJK_RE.test(value))'), '�
 assert.ok(engine.includes('function guardWrite(') && engine.includes('NODE_WRITE_GUARD'), '翻译写回必须有上限保护，避免 observer 来回写回卡死主线程');
 assert.ok(engine.includes('mixedKey'), '标点别名要覆盖「分隔符带空格、句号不带空格」的半角格式');
 
+// 8. TikTok Shop 日本本地应用审核：登录页 ja 支持 + 诊断结论/标签日文覆盖
+const loginHtml = read('web/login.html');
+assert.ok(/const SUPPORTED = \[[^\]]*'ja'\]/.test(loginHtml), '登录页 SUPPORTED 缺少 ja');
+assert.ok(/ja: 'ja-JP'/.test(loginHtml), '登录页 HTML_LANG 缺少 ja-JP');
+assert.ok(/ja: \{\s*title: 'EC運営システム · Feishuログイン'/.test(loginHtml), '登录页 STR 缺少 ja 文案');
+assert.ok(/reason_unauthorized: '[^']*スーパー管理者/.test(loginHtml), '登录页 ja 缺少错误提示文案');
+const zhAttrCount = (loginHtml.match(/data-zh="/g) || []).length;
+const jaAttrCount = (loginHtml.match(/data-ja="/g) || []).length;
+assert.ok(zhAttrCount > 0 && jaAttrCount === zhAttrCount, `登录页 data-ja 数量应与 data-zh 一致: ${jaAttrCount}/${zhAttrCount}`);
+
+const diagCases = [
+  ['API 明细', 'API 詳細'],
+  ['已覆盖 7/7 天', 'カバー済み 7 / 7 日'],
+  ['已覆盖 7 / 7 天', 'カバー済み 7 / 7 日'],
+  ['取消占订单数的 15.8%。', 'キャンセルは注文数の 15.8% を占めています。'],
+  ['增量 ROAS', '増分ROAS'],
+  ['花费占 GMV 比例', '広告費のGMVに占める割合'],
+  [
+    '净收益为负或为零，说明当前卖出的每单都在亏钱。先查成本结构（定价、佣金、物流），再谈投放。',
+    '純収益がマイナスまたはゼロの場合、現状では販売ごとに赤字です。まず原価構成（価格、手数料、配送費）を確認し、その後に広告配信を検討してください。',
+  ],
+  [
+    '先在「平台接入」里完成 TikTok 店铺授权，再触发一次数据同步；确认有数据后再回来看诊断。',
+    'まず「プラットフォーム接続」でTikTokストアを認可し、データ同期を実行してください。データが確認できてから診断をご覧ください。',
+  ],
+  [
+    '花费占平台归因 GMV 的 25.0%。这个 GMV 含自然流量，所以它反映的是投放强度，而不是广告效率。',
+    'プラットフォーム帰属GMVの 25.0% を広告費が占めています。このGMVには自然トラフィックが含まれるため、広告効率ではなく配信強度を示します。',
+  ],
+  [
+    '每投入 1 元广告费，结算后净收益 3.45 元。分子分母同源（结算口径 ÷ 纯付费花费），口径成立。',
+    '広告費1単位あたり、決済後純収益は 3.45単位。分子と分母が同一基準（決済基準 ÷ 純有料広告費）のため、基準が成立します。',
+  ],
+];
+const diagSIMP = /[们这说时对发从还让种样过么车东买专职产单货营销贝规库编删页导设显隐确认关开总统计图据细筛选项顺须预录连动态欢应该无虽创办订铺额币账权证许备质评价仓储存运输递换处监测护报险辑复签栏执跃访问览击转归净补齐错误尝试骤盖范围增费卖购]/;
+for (const [zh, expected] of diagCases) {
+  const got = api.translate(zh, 'ja');
+  assert.strictEqual(got, expected, `TikTok 诊断日文: ${zh}`);
+  assert.ok(!diagSIMP.test(got), `TikTok 诊断译文残留简体字: ${zh} => ${got}`);
+}
+
 console.log('Japanese (ja) translation contract: ok');
