@@ -20,6 +20,10 @@ assert(index.includes('/i18n-v1.js'));
 for (const token of ['localStorage.setItem', 'MutationObserver', 'ShopeeI18n']) assert(i18n.includes(token));
 assert(!i18n.includes('window.location.reload()'), 'locale switch must not reload the page');
 assert(i18n.includes('const originalText = new WeakMap()'), 'in-place locale switch must retain original DOM text');
+assert(i18n.includes('const LOCALE_TO_ZH = new Map()'), 'locale switch must rebuild Chinese from translated text when DOM nodes are replaced');
+assert(i18n.includes("parent.setAttribute('data-i18n-auto', 'true')"), 'auto-translated elements must be marked for Chinese restoration');
+assert(i18n.includes('const KANA_RE = /[\\u3040-\\u30ff]/'), 'Japanese text must not overwrite the original Chinese DOM cache');
+assert(i18n.includes('CJK_RE.test(current) && !KANA_RE.test(current)'), 'only Chinese normalization may update the original DOM cache');
 assert(i18n.includes("new CustomEvent('shopee:localechange'"), 'locale switch must publish an in-place change event');
 assert(app.includes('function restoreLocaleUiState()'), 'legacy reload recovery remains available for normal page reloads');
 

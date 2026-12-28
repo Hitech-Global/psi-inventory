@@ -74,6 +74,13 @@ assert.strictEqual(api.translate('备货 3 天', 'ja'), '入荷準備 3 日');
 assert.ok(!api.translate('读取店铺失败：timeout', 'ja').includes('ストレージ'), '读取店铺失败 不应译成存储');
 assert.ok(!api.translate('Direct ROAS 1.2，低于商品保本 ROAS 2.0。', 'ja').includes('Direct ROAS 1.2、損益分岐 ROAS 2.0'), '商品保本语义要保留');
 
+// 2b. 日文 → 中文反向还原：字符节点被业务模块重建后，切回中文也不能残留日文。
+const zhIntro = '国家 × 品牌 × 店铺统一管理；先看经营，再下钻广告组与 SKU。';
+const jaIntro = api.translate(zhIntro, 'ja');
+assert.notStrictEqual(jaIntro, zhIntro, '测试句必须真的被译成日文');
+assert.strictEqual(api.translate(jaIntro, 'zh'), zhIntro, '日文界面文案必须能反查回中文');
+assert.strictEqual(api.translate(api.translate('订单总数', 'ja'), 'zh'), '订单总数', 'KPI 标签必须能反查回中文');
+
 // 3. 补齐的静态文案
 const samples = [
   '当前筛选下的商品数；点击卡片清除快捷筛选',
@@ -240,8 +247,8 @@ assert.ok(/versionedDictUrl\('\/i18n-pt-es-v1\.js'\)/.test(engine), 'pt/es 词�
 const appSrc = read('web/app.js');
 assert.ok(appSrc.includes('versionedScriptSrc') && appSrc.includes("app-script-revision"), 'app.js 懒加载脚本要带资源版本号');
 assert.ok(/refreshDicts\(\)[\s\S]*?CORE_CACHE\.clear\(\)/.test(engine), '词典加载完成后要清空翻译缓存，避免词典到位前缓存的未翻译结果永久命中');
-assert.ok(engine.includes('if (translated === current && CJK_RE.test(current))'), '文本节点要支持「旧中文→新中文」归一化后继续翻到目标语言');
-assert.ok(engine.includes('if (translated === value && CJK_RE.test(value))'), '属性节点要支持「旧中文→新中文」归一化后继续翻到目标语言');
+assert.ok(engine.includes('if (translated === current && CJK_RE.test(current) && !KANA_RE.test(current))'), '文本节点要支持「旧中文→新中文」归一化，但不能把日文当作中文原文');
+assert.ok(engine.includes('if (translated === value && CJK_RE.test(value) && !KANA_RE.test(value))'), '属性节点要支持「旧中文→新中文」归一化，但不能把日文当作中文原文');
 assert.ok(engine.includes('function guardWrite(') && engine.includes('NODE_WRITE_GUARD'), '翻译写回必须有上限保护，避免 observer 来回写回卡死主线程');
 assert.ok(engine.includes('mixedKey'), '标点别名要覆盖「分隔符带空格、句号不带空格」的半角格式');
 

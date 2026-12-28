@@ -277,3 +277,16 @@ test('商品详情：新版工作台复用完整详情渲染器，不再读取�
   assert.match(detail, /广告表现/);
   assert.match(detail, /联盟成交明细/);
 });
+
+test('商品明细：动态列类名支持统一行高、吸顶表头与吸左商品列', () => {
+  const ui = read('web/product-management-workspace-v1.js');
+  const css = read('web/styles.css');
+  assert.match(ui, /function renderColumnCells\(cells, cols\)/);
+  assert.match(ui, /renderColumnCells\(parentCells, cols\)/);
+  assert.match(ui, /renderColumnCells\(cells, cols\)/);
+  assert.match(ui, /class="pm-col-\$\{key\}/);
+  assert.match(css, /#productsTable\.pm-table\{scrollbar-gutter:stable\}/);
+  assert.match(css, /tbody tr\.pm-item-row>td\{height:48px/);
+  assert.match(css, /tbody tr\.pm-sku-child>td\{height:40px/);
+  assert.match(css, /thead th\.pm-col-product,[\s\S]*?tbody td\.pm-col-product\{position:sticky;left:82px/);
+});

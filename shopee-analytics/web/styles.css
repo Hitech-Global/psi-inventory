@@ -3698,34 +3698,34 @@ details.apps-advanced>.apps-note-line{margin:8px 2px 0}
      于是 8 张卡竖排成左侧窄条、右侧大片留白。
    ★ 现在改为专用网格：订单量一行、营业额按币种一行，各自铺满；
      卡片按内容高度，不互相撑高。数据口径不变，只改呈现。 */
-#ordersSummary.orders-summary-grid,
-#ordersInsightsSummary.orders-summary-grid{display:flex;flex-direction:column;gap:10px;margin-bottom:14px}
+:is(#ordersSummary,#tiktokOrdersSummary).orders-summary-grid,
+:is(#ordersInsightsSummary,#tiktokOrdersInsightsSummary).orders-summary-grid{display:flex;flex-direction:column;gap:10px;margin-bottom:14px}
 /* 两组口径小标题：紧跟上一组，和下一组之间拉开距离 */
 .orders-kpi-group-title{font-size:12px;font-weight:650;color:var(--ink-2);margin:4px 2px -2px}
-#ordersSummary + .orders-kpi-group-title{margin-top:16px}
-#ordersSummary .kpi-count-row,
-#ordersInsightsSummary .kpi-count-row{
+:is(#ordersSummary,#tiktokOrdersSummary) + .orders-kpi-group-title{margin-top:16px}
+:is(#ordersSummary,#tiktokOrdersSummary) .kpi-count-row,
+:is(#ordersInsightsSummary,#tiktokOrdersInsightsSummary) .kpi-count-row{
   display:flex;flex-wrap:wrap;gap:10px;align-items:stretch;
 }
 /* ★ 等宽卡片：flex:1 1 0 + min-width:0，同一行按容器均分。
    旧写法 grid 的 1fr 最小值是 auto，金额 / 多币种长内容会把列撑得宽窄不一。 */
-#ordersSummary .kpi-count-row > .kpi,
-#ordersInsightsSummary .kpi-count-row > .kpi{flex:1 1 0;min-width:0}
-#ordersSummary .kpi-revenue-row,
-#ordersInsightsSummary .kpi-revenue-row{
+:is(#ordersSummary,#tiktokOrdersSummary) .kpi-count-row > .kpi,
+:is(#ordersInsightsSummary,#tiktokOrdersInsightsSummary) .kpi-count-row > .kpi{flex:1 1 0;min-width:0}
+:is(#ordersSummary,#tiktokOrdersSummary) .kpi-revenue-row,
+:is(#ordersInsightsSummary,#tiktokOrdersInsightsSummary) .kpi-revenue-row{
   display:flex;flex-wrap:wrap;gap:10px;align-items:stretch;
 }
-#ordersSummary .kpi-revenue-row > .kpi,
-#ordersInsightsSummary .kpi-revenue-row > .kpi{flex:1 1 170px;min-width:0}
+:is(#ordersSummary,#tiktokOrdersSummary) .kpi-revenue-row > .kpi,
+:is(#ordersInsightsSummary,#tiktokOrdersInsightsSummary) .kpi-revenue-row > .kpi{flex:1 1 170px;min-width:0}
 /* ★ 卡内纵向排布：标签/数值在上、副行沉底 —— 每张卡都有副行后，
    短卡底部不再留一截空框，同一行卡片高度、基线都对齐。 */
-#ordersSummary .kpi,
-#ordersInsightsSummary .kpi{display:flex;flex-direction:column}
-#ordersSummary .kpi .value,
-#ordersInsightsSummary .kpi .value{margin-bottom:auto}
+:is(#ordersSummary,#tiktokOrdersSummary) .kpi,
+:is(#ordersInsightsSummary,#tiktokOrdersInsightsSummary) .kpi{display:flex;flex-direction:column}
+:is(#ordersSummary,#tiktokOrdersSummary) .kpi .value,
+:is(#ordersInsightsSummary,#tiktokOrdersInsightsSummary) .kpi .value{margin-bottom:auto}
 /* 营业额卡：金额更醒目、细体副标题放客单价，避免主次不分 */
-#ordersSummary .kpi-revenue-row .kpi .value,
-#ordersInsightsSummary .kpi-revenue-row .kpi .value{font-size:24px}
+:is(#ordersSummary,#tiktokOrdersSummary) .kpi-revenue-row .kpi .value,
+:is(#ordersInsightsSummary,#tiktokOrdersInsightsSummary) .kpi-revenue-row .kpi .value{font-size:24px}
 /* ★ 双显示金额排版（作用域限定订单页，不碰 FxUi 全局、不影响其它页面）：
    FxUi 双显示把 ¥换算(<span class=fx-cny>)与原币(<span class=fx-original>)拼在同一行，
    窄卡片下币种掉行、两个金额挤作一团。这里让两者分行、各归其位：
@@ -3733,30 +3733,58 @@ details.apps-advanced>.apps-note-line{margin:8px 2px 0}
    - 单币种营业额卡(全量口径)：业务按币种分开，原币为主(上)、¥换算作副行(下)；
    - 多币种合计卡(有效口径)：¥合计为主(上)、原币明细作副行(下)。
    三种 FX 模式（原币/人民币/双显示）均兼容：单一 span 时 flex 布局无副作用。 */
-#ordersSummary .kpi .value,
-#ordersInsightsSummary .kpi .value{display:flex;flex-direction:column;align-items:flex-start;gap:2px}
-#ordersSummary .kpi .value .fx-original,
-#ordersInsightsSummary .kpi .value .fx-original{margin-left:0;font-size:15px;font-weight:600;color:var(--ink-2);line-height:1.3}
-#ordersSummary .kpi .value .fx-cny,
-#ordersInsightsSummary .kpi .value .fx-cny{font-size:14px;font-weight:600}
-#ordersSummary .kpi-revenue-row .kpi .value{flex-direction:column-reverse}
-#ordersSummary .kpi-revenue-row .kpi .value .fx-original{font-size:22px;font-weight:700;color:var(--ink)}
-#ordersSummary .kpi-revenue-row .kpi .value .fx-cny{font-size:13px}
+:is(#ordersSummary,#tiktokOrdersSummary) .kpi .value,
+:is(#ordersInsightsSummary,#tiktokOrdersInsightsSummary) .kpi .value{display:flex;flex-direction:column;align-items:flex-start;gap:2px}
+:is(#ordersSummary,#tiktokOrdersSummary) .kpi .value .fx-original,
+:is(#ordersInsightsSummary,#tiktokOrdersInsightsSummary) .kpi .value .fx-original{margin-left:0;font-size:15px;font-weight:600;color:var(--ink-2);line-height:1.3}
+:is(#ordersSummary,#tiktokOrdersSummary) .kpi .value .fx-cny,
+:is(#ordersInsightsSummary,#tiktokOrdersInsightsSummary) .kpi .value .fx-cny{font-size:14px;font-weight:600}
+:is(#ordersSummary,#tiktokOrdersSummary) .kpi-revenue-row .kpi .value{flex-direction:column-reverse}
+:is(#ordersSummary,#tiktokOrdersSummary) .kpi-revenue-row .kpi .value .fx-original{font-size:22px;font-weight:700;color:var(--ink)}
+:is(#ordersSummary,#tiktokOrdersSummary) .kpi-revenue-row .kpi .value .fx-cny{font-size:13px}
 /* 客单价副标题(kpi-sub)内的双显示：保持单行、缩小字号，避免撑高卡片 */
-#ordersSummary .kpi .kpi-sub .fx-original,
-#ordersInsightsSummary .kpi .kpi-sub .fx-original{margin-left:4px;font-size:.9em}
+:is(#ordersSummary,#tiktokOrdersSummary) .kpi .kpi-sub .fx-original,
+:is(#ordersInsightsSummary,#tiktokOrdersInsightsSummary) .kpi .kpi-sub .fx-original{margin-left:4px;font-size:.9em}
 @media(max-width:1100px){
-  #ordersSummary .kpi-count-row > .kpi,
-  #ordersInsightsSummary .kpi-count-row > .kpi{flex-basis:calc(50% - 5px)}
+  :is(#ordersSummary,#tiktokOrdersSummary) .kpi-count-row > .kpi,
+  :is(#ordersInsightsSummary,#tiktokOrdersInsightsSummary) .kpi-count-row > .kpi{flex-basis:calc(50% - 5px)}
 }
 @media(max-width:680px){
-  #ordersSummary .kpi-count-row > .kpi,
-  #ordersSummary .kpi-revenue-row > .kpi,
-  #ordersInsightsSummary .kpi-count-row > .kpi,
-  #ordersInsightsSummary .kpi-revenue-row > .kpi{flex-basis:calc(50% - 5px)}
-  #ordersSummary .kpi-revenue-row .kpi .value,
-  #ordersInsightsSummary .kpi-revenue-row .kpi .value{font-size:20px}
+  :is(#ordersSummary,#tiktokOrdersSummary) .kpi-count-row > .kpi,
+  :is(#ordersSummary,#tiktokOrdersSummary) .kpi-revenue-row > .kpi,
+  :is(#ordersInsightsSummary,#tiktokOrdersInsightsSummary) .kpi-count-row > .kpi,
+  :is(#ordersInsightsSummary,#tiktokOrdersInsightsSummary) .kpi-revenue-row > .kpi{flex-basis:calc(50% - 5px)}
+  :is(#ordersSummary,#tiktokOrdersSummary) .kpi-revenue-row .kpi .value,
+  :is(#ordersInsightsSummary,#tiktokOrdersInsightsSummary) .kpi-revenue-row .kpi .value{font-size:20px}
 }
+
+/* TikTok 订单统计与 Shopee 共用同一套 KPI 渲染结构，但容器不再重复撑高。
+   仅压缩该页的卡片内边距、分组间距与金额字号，保留双币种显示和数据口径。 */
+#view-tiktok-orders #tiktokOrdersStatsPanel .orders-layout-note{margin-bottom:8px;padding:8px 11px;font-size:11.5px}
+#view-tiktok-orders #tiktokOrdersStatsPanel .orders-kpi-group-title{margin:2px 2px 0;font-size:11.5px}
+#view-tiktok-orders #tiktokOrdersSummary.orders-summary-grid,
+#view-tiktok-orders #tiktokOrdersInsightsSummary.orders-summary-grid{gap:7px;margin-bottom:10px}
+#view-tiktok-orders #tiktokOrdersSummary .kpi-count-row,
+#view-tiktok-orders #tiktokOrdersInsightsSummary .kpi-count-row,
+#view-tiktok-orders #tiktokOrdersSummary .kpi-revenue-row,
+#view-tiktok-orders #tiktokOrdersInsightsSummary .kpi-revenue-row{gap:7px}
+#view-tiktok-orders #tiktokOrdersSummary .kpi,
+#view-tiktok-orders #tiktokOrdersInsightsSummary .kpi{padding:8px 10px;border-radius:10px}
+#view-tiktok-orders #tiktokOrdersSummary .kpi .label,
+#view-tiktok-orders #tiktokOrdersInsightsSummary .kpi .label{font-size:10.5px;line-height:1.3}
+#view-tiktok-orders #tiktokOrdersSummary .kpi .value,
+#view-tiktok-orders #tiktokOrdersInsightsSummary .kpi .value{font-size:20px;line-height:1.15;margin-top:2px}
+#view-tiktok-orders #tiktokOrdersSummary .kpi .kpi-sub,
+#view-tiktok-orders #tiktokOrdersInsightsSummary .kpi .kpi-sub{margin-top:4px;font-size:10px;line-height:1.35}
+#view-tiktok-orders #tiktokOrdersSummary .kpi-revenue-row .kpi .value,
+#view-tiktok-orders #tiktokOrdersInsightsSummary .kpi-revenue-row .kpi .value{font-size:21px}
+#view-tiktok-orders #tiktokOrdersSummary .kpi .value .fx-original,
+#view-tiktok-orders #tiktokOrdersInsightsSummary .kpi .value .fx-original{font-size:13px}
+#view-tiktok-orders #tiktokOrdersSummary .kpi-revenue-row .kpi .value .fx-original,
+#view-tiktok-orders #tiktokOrdersInsightsSummary .kpi-revenue-row .kpi .value .fx-original{font-size:19px}
+#view-tiktok-orders #tiktokOrdersSummary .kpi-revenue-row .kpi .value .fx-cny,
+#view-tiktok-orders #tiktokOrdersInsightsSummary .kpi-revenue-row .kpi .value .fx-cny{font-size:12px}
+#view-tiktok-orders #tiktokOrdersStatsPanel .orders-trend-panel{margin-top:10px}
 
 /* ── 联盟营销：达人头像 / 内容封面 / 历史合作记录弹窗 ────────────── */
 .affiliate-avatar{
@@ -4087,15 +4115,15 @@ body[data-density="comfortable"] .view-section .panel{margin-bottom:14px}
 
 /* ★ 订单页有效口径两张金额卡（有效销售额 / 客单价）：
    原币明细改成横向方格铺满卡片宽度，消除卡片右侧大片留白。 */
-#ordersInsightsSummary .kpi-revenue-row .kpi{min-width:0}
-#ordersInsightsSummary .kpi-revenue-row .kpi .value{width:100%}
-#ordersInsightsSummary .kpi-revenue-row .kpi .value > .fx-original{display:block;width:100%;margin-top:4px}
-#ordersInsightsSummary .orders-money-tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(92px,1fr));gap:6px 10px;width:100%}
-#ordersInsightsSummary .orders-money-tile{display:flex;flex-direction:column;gap:1px;min-width:0;padding:5px 8px;border:1px solid #eaecf0;border-radius:8px;background:#fafafa}
-#ordersInsightsSummary .orders-money-tile b{font-size:14px;font-weight:650;line-height:1.3;color:var(--ink);font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-#ordersInsightsSummary .orders-money-tile small{font-size:10px;font-weight:600;color:#6b7280;letter-spacing:.02em}
+:is(#ordersInsightsSummary,#tiktokOrdersInsightsSummary) .kpi-revenue-row .kpi{min-width:0}
+:is(#ordersInsightsSummary,#tiktokOrdersInsightsSummary) .kpi-revenue-row .kpi .value{width:100%}
+:is(#ordersInsightsSummary,#tiktokOrdersInsightsSummary) .kpi-revenue-row .kpi .value > .fx-original{display:block;width:100%;margin-top:4px}
+:is(#ordersInsightsSummary,#tiktokOrdersInsightsSummary) .orders-money-tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(92px,1fr));gap:6px 10px;width:100%}
+:is(#ordersInsightsSummary,#tiktokOrdersInsightsSummary) .orders-money-tile{display:flex;flex-direction:column;gap:1px;min-width:0;padding:5px 8px;border:1px solid #eaecf0;border-radius:8px;background:#fafafa}
+:is(#ordersInsightsSummary,#tiktokOrdersInsightsSummary) .orders-money-tile b{font-size:14px;font-weight:650;line-height:1.3;color:var(--ink);font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+:is(#ordersInsightsSummary,#tiktokOrdersInsightsSummary) .orders-money-tile small{font-size:10px;font-weight:600;color:#6b7280;letter-spacing:.02em}
 @media(max-width:680px){
-  #ordersInsightsSummary .orders-money-tiles{grid-template-columns:repeat(2,minmax(0,1fr))}
+  :is(#ordersInsightsSummary,#tiktokOrdersInsightsSummary) .orders-money-tiles{grid-template-columns:repeat(2,minmax(0,1fr))}
 }
 
 /* ★ ERP 数据页布局：页签分组 / 概览卡横排 / 说明区收敛 / 表格视口自适应
@@ -6107,6 +6135,34 @@ tbody td{padding:5px 9px;border-bottom-color:var(--ap-hairline-soft)}
 .pm-sku-child td:first-child{padding-left:18px!important}
 .pm-sku-child .pm-product-cell{color:#8a8a90}
 .pm-sku-child:hover td{background:#f6f6f8}
+/* 商品明细宽表：勾选、图片、商品名在横向滚动时保持可见。
+   表头始终吸顶，交叉单元格使用更高层级，避免滚动时被其他单元格覆盖。 */
+#productsTable.pm-table{scrollbar-gutter:stable}
+#productsTable tbody tr.pm-item-row>td{height:48px;vertical-align:middle}
+#productsTable tbody tr.pm-sku-child>td{height:40px;vertical-align:middle}
+#productsTable thead th.pm-check-cell,
+#productsTable tbody td.pm-check-cell{position:sticky;left:0;z-index:4}
+#productsTable thead th.pm-check-cell{z-index:8;background:#f7f7f9}
+#productsTable tbody td.pm-check-cell{background:#fff}
+#productsTable thead th.pm-col-image,
+#productsTable tbody td.pm-col-image{position:sticky;left:34px;z-index:3}
+#productsTable thead th.pm-col-image{z-index:7;background:#f7f7f9}
+#productsTable tbody td.pm-col-image{background:#fff}
+#productsTable thead th.pm-col-product,
+#productsTable tbody td.pm-col-product{position:sticky;left:82px;z-index:3;background:#fff}
+#productsTable thead th.pm-col-product{z-index:7;background:#f7f7f9}
+#productsTable:not(:has(.pm-col-image)) thead th.pm-col-product,
+#productsTable:not(:has(.pm-col-image)) tbody td.pm-col-product{left:34px}
+#productsTable tbody tr.pm-sku-child td.pm-check-cell,
+#productsTable tbody tr.pm-sku-child td.pm-col-image,
+#productsTable tbody tr.pm-sku-child td.pm-col-product{background:#fafafa}
+#productsTable tbody tr:hover td.pm-check-cell,
+#productsTable tbody tr:hover td.pm-col-image,
+#productsTable tbody tr:hover td.pm-col-product{background:#fffaf8}
+#productsTable tbody tr.pm-sku-child:hover td.pm-check-cell,
+#productsTable tbody tr.pm-sku-child:hover td.pm-col-image,
+#productsTable tbody tr.pm-sku-child:hover td.pm-col-product{background:#f6f6f8}
+#productsTable td.pm-col-product{box-shadow:1px 0 0 #ececef}
 .pm-sku-code{display:block;max-width:170px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:10px;color:#4b4b50}
 .pm-sku-cell{display:flex;align-items:center;gap:8px;min-width:0}
 .pm-sku-info{display:flex;flex-direction:column;gap:2px;min-width:0;flex:1 1 auto}

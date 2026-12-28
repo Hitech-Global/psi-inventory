@@ -264,6 +264,48 @@
   // 之前只做「中文 → 目标语言」单向映射，一旦文本节点已经是英文（而非中文原文），
   // 查目标语言词典找不到英文 key，就会原样保留英文 —— 这就是「切西语侧栏还是英文」的根因。
   const EN_TO_ZH = new Map();
+  // 所有语言译文 → 中文原文的反向索引。WeakMap 只认旧字符节点；业务模块用
+  // textContent / innerHTML 重建节点后，旧映射会丢失，切回中文就会残留日文/英文。
+  // 因此同时保留「已翻译节点」标记，并用反向索引把残留译文还原为中文。
+  const LOCALE_TO_ZH = new Map();
+  function addReverseEntry(map, zh, translated) {
+    if (typeof translated !== 'string' || !translated) return;
+    if (!map.has(translated)) map.set(translated, zh);
+    // 正向翻译会把日文全角标点统一成 ". " / ": " / ", "；反向索引必须收录同一形态。
+    const normalized = translated
+      .replace(/；\s*/g, '; ')
+      .replace(/。\s*/g, '. ')
+      .replace(/：\s*/g, ': ')
+      .replace(/，\s*/g, ', ')
+      .replace(/\.\.\s+/g, '. ')
+      .trim();
+    if (normalized && !map.has(normalized)) map.set(normalized, zh);
+    // 再存一份标点无关的键，兼容翻译器在不同代码路径下产生的 ". " / "。" 差异。
+    const canonical = translated
+      .replace(/\.\s+/g, '。')
+      .replace(/;\s+/g, '；')
+      .replace(/:\s+/g, '：')
+      .replace(/,\s+/g, '，')
+      .replace(/\s+/g, ' ')
+      .trim();
+    if (canonical && !map.has(canonical)) map.set(canonical, zh);
+  }
+  function buildLocaleToZhIndexes() {
+    for (const target of SUPPORTED) {
+      if (target === 'zh') continue;
+      const map = new Map();
+      if (target === 'en') {
+        for (const [zh, en] of EXACT) addReverseEntry(map, zh, en);
+      }
+      const table = target === 'pt' ? PTES?.EXACT_PT
+        : target === 'es' ? PTES?.EXACT_ES
+          : LANGS?.DICTS?.[target];
+      if (table) {
+        for (const [zh, translated] of table) addReverseEntry(map, zh, translated);
+      }
+      LOCALE_TO_ZH.set(target, map);
+    }
+  }
   function buildEnToZhIndex() {
     // 幂等：用 !EN_TO_ZH.has(en) 去重，重复调用只补充缺失项（成本很低，refreshDicts 本身就在遍历词典）。
     for (const [zh, en] of EXACT) {
@@ -283,6 +325,7 @@
     if (PTES && PTES.EXACT_PT) addPunctuationAliases(PTES.EXACT_PT);
     if (PTES && PTES.EXACT_ES) addPunctuationAliases(PTES.EXACT_ES);
     buildEnToZhIndex();
+    buildLocaleToZhIndexes();
     // ★ 词典到位后必须清掉翻译缓存：词典懒加载完成前页面已经渲染过一轮，
     //   那时查不到词条而缓存的「未翻译」结果如果继续命中，这些文案切到目标语言后
     //   会一直停在中文 / 英文（例如 24时段、展开 72商品）。
@@ -1469,6 +1512,7 @@
     [/^显示 (\d+) \/ (\d+) 条明细$/, "Showing $1 / $2 items"],
   ];
   const CJK_RE = /[\u3400-\u9fff]/;
+  const KANA_RE = /[\u3040-\u30ff]/;
   const PATTERNS_EN = PATTERNS.map(([, replacement]) => replacement);
 
   /**
@@ -1715,8 +1759,46 @@
     return joined;
   }
 
+  /** 把任一语言的界面译文反查回中文；先整句命中，再按标点拆开逐段还原。 */
+  function reverseToZh(text, depth = 0) {
+    const raw = typeof text === 'string' ? text : String(text ?? '');
+    const core = raw.trim();
+    if (!core) return raw;
+    const canonical = core
+      .replace(/\.\s+/g, '。')
+      .replace(/;\s+/g, '；')
+      .replace(/:\s+/g, '：')
+      .replace(/,\s+/g, '，')
+      .replace(/\s+/g, ' ')
+      .trim();
+    for (const target of SUPPORTED) {
+      if (target === 'zh') continue;
+      const map = LOCALE_TO_ZH.get(target);
+      const zh = map?.get(core) || map?.get(canonical);
+      if (zh) {
+        const start = raw.slice(0, raw.indexOf(core));
+        const end = raw.slice(raw.indexOf(core) + core.length);
+        return `${start}${zh}${end}`;
+      }
+    }
+    if (depth >= 2) return raw;
+    const parts = splitTopLevel(core, /[·；|：。]/);
+    let changed = false;
+    const restored = parts.map(part => {
+      if (/^[·；|：。]$/.test(part.trim())) return part;
+      const next = reverseToZh(part, depth + 1);
+      if (next !== part) changed = true;
+      return next;
+    });
+    if (!changed) return raw;
+    const joined = restored.join('');
+    const start = raw.slice(0, raw.indexOf(core));
+    const end = raw.slice(raw.indexOf(core) + core.length);
+    return `${start}${joined}${end}`;
+  }
+
   function translateCoreInner(text, target, depth) {
-    if (target === 'zh') return text;
+    if (target === 'zh') return reverseToZh(text, depth);
     const raw = typeof text === 'string' ? text : String(text ?? '');
     if (!raw) return raw;
     // 缓存必须带 depth：深层递归受 depth 预算限制，结果可能比浅层保守，
@@ -1815,8 +1897,13 @@
     const parent = node.parentElement;
     if (!parent || parent.closest('script,style,[data-i18n-skip]')) return;
     if (locale === 'zh') {
-      if (!originalText.has(node)) return;
-      const original = originalText.get(node);
+      let original = originalText.get(node);
+      if (original === undefined && parent.getAttribute('data-i18n-auto') === 'true') {
+        // 字符节点可能已被业务代码重建：用反向索引恢复，而不是把日文/英文留在中文界面。
+        const restored = translatedRaw(node.nodeValue, 'zh');
+        if (restored !== node.nodeValue) original = restored;
+      }
+      if (original === undefined) return;
       originalText.delete(node);
       if (node.nodeValue !== original) node.nodeValue = original;
       return;
@@ -1829,7 +1916,7 @@
         // 业务改过中文文案时，词典里会留「旧中文 → 新中文」的归一化词条；
         // 一次翻译只走到新中文（仍含中文）时，从当前文本继续翻到目标语言，
         // 并把原文同步为当前文本，避免 observer 再从旧中文归一化回去形成死循环。
-        if (translated === current && CJK_RE.test(current)) {
+        if (translated === current && CJK_RE.test(current) && !KANA_RE.test(current)) {
           const next = translatedRaw(current);
           if (next !== current) {
             originalText.set(node, current);
@@ -1848,6 +1935,8 @@
     const translated = translatedRaw(raw);
     if (translated === raw) return;
     originalText.set(node, raw);
+    // 标记该元素包含自动翻译文案；即使字符节点被重建，切回中文时仍可反向还原。
+    parent.setAttribute('data-i18n-auto', 'true');
     guardWrite(NODE_WRITE_GUARD, node, '', translated, () => { node.nodeValue = translated; });
   }
 
@@ -1873,7 +1962,7 @@
         const previous = saved.get(attr);
         if (renderedByAnyLocale(previous, value)) {
           const translated = translatedRaw(previous);
-          if (translated === value && CJK_RE.test(value)) {
+          if (translated === value && CJK_RE.test(value) && !KANA_RE.test(value)) {
             const next = translatedRaw(value);
             if (next !== value) {
               saved.set(attr, value);

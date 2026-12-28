@@ -10,6 +10,7 @@ const repositorySource = fs.readFileSync(path.join(root, 'src', 'tiktok-query-re
 const html = fs.readFileSync(path.join(root, 'web', 'index.html'), 'utf8');
 const appSource = fs.readFileSync(path.join(root, 'web', 'app.js'), 'utf8');
 const uiSource = fs.readFileSync(path.join(root, 'web', 'tiktok-ui-v1.js'), 'utf8');
+const cssSource = fs.readFileSync(path.join(root, 'web', 'styles.css'), 'utf8');
 
 /**
  * 提取模板字符串里的**顶层**插值（按花括号配对，跳过嵌套）。
@@ -249,6 +250,8 @@ Promise.resolve()
   .then(() => {
     testOrderRoutes();
     testOrderPage();
+    assert.match(cssSource, /#view-tiktok-orders #tiktokOrdersSummary \.kpi,[\s\S]*?#tiktokOrdersInsightsSummary \.kpi\{padding:8px 10px/, 'TikTok order KPI cards must use the compact layout');
+    assert.ok(cssSource.includes(':is(#ordersSummary,#tiktokOrdersSummary).orders-summary-grid'), 'TikTok order summary must share the Shopee KPI layout contract');
     console.log('TikTok orders page contract: ok');
   })
   .catch((error) => {

@@ -376,6 +376,14 @@
     input.indeterminate = selected > 0 && selected < rows.length;
   }
 
+  // 为动态列补充稳定 class，供粘性列与统一行高样式使用；保留单元格已有 class。
+  function renderColumnCells(cells, cols) {
+    return cols.map(column => String(cells[column] || '<td></td>').replace(
+      /^<td(?: class="([^"]*)")?/,
+      (_match, className = '') => `<td class="pm-col-${column}${className ? ` ${className}` : ''}"`,
+    )).join('');
+  }
+
   function renderGroupedItems(data) {
     const head = $('#productsHead');
     const body = $('#productsBody');
@@ -385,7 +393,7 @@
     head.innerHTML = `<tr><th class="pm-check-cell"><input type="checkbox" id="productsHeadCheck" aria-label="选择本页全部 SKU" /></th>${cols.map(key => {
       const sort = sortable[key];
       const active = state.sortBy === sort;
-      return `<th${sort ? ` class="pm-sortable" data-sort="${sort}" tabindex="0"` : ''}>${esc(labels[key] || COLUMN_LABELS[key] || key)}${sort ? `<span class="pm-sort${active ? ' is-active' : ''}">${active ? (state.sortDir === 'asc' ? '↑' : '↓') : '↕'}</span>` : ''}</th>`;
+      return `<th class="pm-col-${key}${sort ? ' pm-sortable' : ''}"${sort ? ` data-sort="${sort}" tabindex="0"` : ''}>${esc(labels[key] || COLUMN_LABELS[key] || key)}${sort ? `<span class="pm-sort${active ? ' is-active' : ''}">${active ? (state.sortDir === 'asc' ? '↑' : '↓') : '↕'}</span>` : ''}</th>`;
     }).join('')}</tr>`;
     const risksBySku = riskMap();
     const shopMap = new Map((data.shops || []).map(shop => [Number(shop.shopId), shop]));
@@ -409,7 +417,7 @@
       const lowRating = Number(rating.ratingStar) > 0 && Number(rating.ratingStar) < state.thresholds.lowRating;
       const variantNames = rows.map(row => row.modelName || row.modelSku).filter(Boolean).slice(0, 2).join(' / ');
       const parentCells = {
-        image: `<td class="pm-image-cell">${image ? `<img src="${esc(image)}" alt="" loading="lazy" data-preview="${esc(image)}">` : '<span class="pm-image-empty">无图</span>'}</td>`,
+        image: `<td class="pm-image-cell">${image ? `<img src="${esc(image)}" alt="" data-preview="${esc(image)}">` : '<span class="pm-image-empty">无图</span>'}</td>`,
         country: `<td class="pm-col-country">${esc(shop.countryName || shop.countryCode || '—')}</td>`,
         shop: `<td class="pm-col-shop"><b>${esc(shop.displayName || first.shopId)}</b></td>`,
         product: `<td class="pm-product-cell"><button type="button" class="pm-product-link" data-product-detail="${first.shopId}:${first.itemId}">${esc(first.itemName || `商品 ${first.itemId}`)}</button></td>`,
@@ -425,7 +433,7 @@
         updated: `<td class="pm-updated">${esc(day(first.syncedAt))}${risks.some(risk => risk.code === 'STALE') ? `<small class="pm-text-warning" data-tip="P2：同步时间早于 ${state.thresholds.staleDays} 天">同步陈旧</small>` : ''}</td>`,
         actions: `<td class="pm-actions"><button type="button" class="pm-link" data-product-detail="${first.shopId}:${first.itemId}">详情</button><button type="button" class="pm-link" data-cost-item="${first.shopId}:${first.itemId}" data-tip="维护该商品链接下全部 SKU 的成本">成本</button></td>`,
       };
-      const parent = `<tr class="pm-item-row ${rowClass(first, risks)}" data-item-row="${esc(key)}"><td class="pm-check-cell"><input type="checkbox" data-select-item="${esc(key)}" aria-label="选择该商品全部 SKU" ${selectedCount === rows.length ? 'checked' : ''}></td>${cols.map(column => parentCells[column]).join('')}</tr>`;
+      const parent = `<tr class="pm-item-row ${rowClass(first, risks)}" data-item-row="${esc(key)}"><td class="pm-check-cell"><input type="checkbox" data-select-item="${esc(key)}" aria-label="选择该商品全部 SKU" ${selectedCount === rows.length ? 'checked' : ''}></td>${renderColumnCells(parentCells, cols)}</tr>`;
       const children = expanded ? rows.map(row => {
         const rowRisks = risksBySku.get(skuKey(row)) || [];
         const scope = `sku:${skuKey(row)}`;
@@ -445,7 +453,7 @@
           sales: '<td></td>', ads: '<td></td>', rating: '<td></td>', updated: '<td></td>',
           actions: `<td class="pm-actions"><button type="button" class="pm-link" data-cost-key="${esc(skuKey(row))}">成本</button></td>`,
         };
-        return `<tr class="pm-sku-child ${rowClass(row, rowRisks)}" data-sku-row="${esc(skuKey(row))}"><td class="pm-check-cell"><input type="checkbox" data-select-sku="${esc(skuKey(row))}" ${state.selected.has(skuKey(row)) ? 'checked' : ''}></td>${cols.map(column => cells[column]).join('')}</tr>`;
+        return `<tr class="pm-sku-child ${rowClass(row, rowRisks)}" data-sku-row="${esc(skuKey(row))}"><td class="pm-check-cell"><input type="checkbox" data-select-sku="${esc(skuKey(row))}" ${state.selected.has(skuKey(row)) ? 'checked' : ''}></td>${renderColumnCells(cells, cols)}</tr>`;
       }).join('') : '';
       return parent + children;
     }).join('') || '<tr><td class="empty" colspan="99">当前筛选下没有商品。</td></tr>';
