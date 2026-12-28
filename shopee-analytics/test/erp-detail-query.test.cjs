@@ -203,6 +203,10 @@ test('券 / 折扣：state 过滤、分页、计数与全量汇总', async () =>
   assert.equal(discounts[0].status, 'ongoing');
   assert.match(discountPool.calls[0].sql, /LIMIT \$7 OFFSET \$8/);
   assert.match(discountPool.calls[0].sql, /ORDER BY s\.item_count ASC/);
+  assert.match(discountPool.calls[0].sql, /count\(DISTINCT x\.item_id\)::int AS item_count/,
+    'item_count 必须是去重商品数，对应表头「活动商品」');
+  assert.match(discountPool.calls[0].sql, /count\(\*\)::int AS sku_count/,
+    'sku_count 必须是明细规格行数，对应表头「规格数」');
   assert.equal(discountPool.calls[0].params[5], 'ongoing');
 
   assert.equal(await countDiscountsForErp(discountPool, { shopIds: [1], status: 'ongoing' }), 1);

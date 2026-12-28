@@ -486,6 +486,8 @@ async function listDiscountsForErp(pool, {
   order = 'desc',
 } = {}) {
   const orderBy = erpSortClause(sort, order, ERP_DISCOUNT_SORTS, 'endTime');
+  // 表头是「活动商品 / 规格数」：item_count 按 item_id 去重（商品数），sku_count 按明细行（规格数）。
+  // 两条 count 以前写反，导致 103 个商品 / 123 个规格显示成「123 / 103」，与表头口径相反。
   const result = await pool.query(
     `SELECT d.shop_id, d.discount_id, d.discount_name, d.status, d.start_time, d.end_time, d.source,
             d.synced_at,
@@ -496,8 +498,8 @@ async function listDiscountsForErp(pool, {
      LEFT JOIN shopee_shop_profiles p ON p.shop_id = d.shop_id
      LEFT JOIN (
        SELECT x.shop_id, x.discount_id,
-              count(*)::int AS item_count,
-              count(DISTINCT x.item_id)::int AS sku_count,
+              count(DISTINCT x.item_id)::int AS item_count,
+              count(*)::int AS sku_count,
               json_agg(x.sample_row ORDER BY x.item_id, x.model_id) FILTER (WHERE x.rn <= 3) AS sample
        FROM (
          SELECT i.shop_id, i.discount_id, i.item_id, i.model_id,

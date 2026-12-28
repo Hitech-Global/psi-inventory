@@ -220,6 +220,11 @@ test('ERP 折扣活动合并为可横向滚动的完整规格表格', () => {
   assert.match(css, /\.erp-discounts-table tbody td\.num\{[^}]*white-space:nowrap/, '价格与库存数字不应折行');
   assert.match(css, /\.erp-discounts-table tbody td\{[^}]*text-align:left!important/, '文字列应左对齐');
   assert.match(css, /\.erp-discounts-table tbody td\.num\{[^}]*text-align:right!important/, '数字列应右对齐');
+  assert.match(css, /\.erp-discounts-table tbody td\{[^}]*overflow:hidden/, '固定列宽单元格不得溢出压住相邻列');
+  assert.match(css, /\.erp-discounts-table tbody td:nth-child\(6\)\{display:flex;flex-direction:column/,
+    '活动商品/规格数与「查看全部」按钮应纵向堆叠，不能横向盖住商品 ID 列');
+  assert.match(css, /\.erp-discounts-table tbody td:nth-child\(6\) \.erp-expand-btn\{[^}]*max-width:100%;white-space:normal/,
+    '查看全部按钮应限制在列宽内并允许换行');
   assert.match(css, /#view-erp \.apps-head\{[^}]*padding:12px 14px 10px/, '折扣页标题区应紧凑');
   assert.match(css, /#view-erp \.erp-tab\.active\{[^}]*background:#fff/, '页签应使用轻量分段控件风格');
 });
