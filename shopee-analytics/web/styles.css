@@ -452,7 +452,18 @@ tbody td{font-weight:400}
    stay apart at a glance. Days scroll sideways rather than being squeezed,
    because a day column that has to hold a currency amount should not have
    to fight for width. */
-.funnel-table-wrap{max-height:min(56vh,680px);border:1px solid #eaecf0;border-radius:14px;overflow:auto}
+/* ★ 每日流量漏斗页：让两个板块（漏斗表 + 商品表现）撑满视口剩余高度，
+   消除页面底部的大片空白。做法是把 view-funnel 改成纵向 flex，固定撑满
+   一屏剩余高度，两个 panel 按比例分摊，表格占满 panel 剩余空间
+   （数据多时在表格内部滚动，数据少时空状态也占满，不再留大片空白）。 */
+#view-funnel{display:flex;flex-direction:column;gap:16px;height:calc(100vh - 274px);min-height:480px}
+#view-funnel .panel{display:flex;flex-direction:column;min-height:0}
+#view-funnel .funnel-panel{flex:1 1 60%}
+#view-funnel .funnel-products-panel{flex:1 1 40%;margin-top:0}
+#view-funnel .funnel-products-summary,
+#view-funnel .funnel-dropoffs,
+#view-funnel .funnel-products-empty{flex:0 0 auto}
+#view-funnel .funnel-table-wrap{flex:1 1 auto;min-height:0;border:1px solid #eaecf0;border-radius:14px;overflow:auto}
 .funnel-table{width:max-content;min-width:100%;border-collapse:separate;border-spacing:0}
 .funnel-table th,.funnel-table td{min-width:110px}
 .funnel-table .funnel-metric-head{position:sticky;left:0;z-index:3;width:190px;min-width:190px;text-align:left;background:#f7f7f8}
@@ -783,7 +794,7 @@ tbody td{font-weight:400}
 .funnel-products-empty{margin:14px 16px 16px;padding:22px 18px;border:1px dashed var(--line);border-radius:12px;text-align:center;color:var(--ink-2);font-size:12.5px;line-height:1.6;background:#fafbfc}
 .funnel-products-summary{grid-template-columns:repeat(7,minmax(110px,1fr));padding:14px 16px 0}
 .funnel-products-summary .kpi-value{font-size:18px}
-.funnel-products-table-wrap{max-height:min(56vh,680px);border:1px solid #eaecf0;border-radius:14px;overflow:auto}
+#view-funnel .funnel-products-table-wrap{flex:1 1 auto;min-height:0;border:1px solid #eaecf0;border-radius:14px;overflow:auto}
 .funnel-products-table{width:100%;border-collapse:separate;border-spacing:0;font-size:12px}
 .funnel-products-table th,.funnel-products-table td{
   padding:8px 12px;border-bottom:1px solid #f0f1f3;text-align:right;white-space:nowrap;
@@ -2484,6 +2495,11 @@ tbody tr[data-campaign]:hover,.item-table-wrap tbody tr[data-item]:hover,
   .shell{padding:10px 10px 22px}
   .topbar h1{font-size:21px}
   .kpi .value{font-size:20px}
+  /* 窄屏下侧栏折成横带，顶部占用更大，流量漏斗页恢复自然文档流，
+     不再用固定视口高度撑满（否则会叠出很长的滚动）。 */
+  #view-funnel{height:auto;min-height:0}
+  #view-funnel .funnel-panel,
+  #view-funnel .funnel-products-panel{flex:1 1 auto}
 }
 
 /* ── 11. 尊重系统「减少动态效果」 ────────────────────────────────── */
