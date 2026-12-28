@@ -177,14 +177,19 @@
 
 /* 订单分布 */
 .od-dist-body { display: grid; grid-template-columns: minmax(220px, .82fr) minmax(0, 1.18fr); gap: 14px; align-items: stretch; }
-.od-map-box { position: relative; min-height: 270px; border-radius: 8px; background: #f8fbff; overflow: hidden; }
-.od-map-svg { width: 100%; height: 100%; min-height: 270px; display: block; }
+.od-map-box { position: relative; min-height: 270px; height: 100%; max-height: 300px; align-self: center; border-radius: 8px; background: #f8fbff; overflow: hidden; }
+.od-map-fallback, .od-map-host { position: absolute; inset: 0; }
+.od-map-fallback .od-map-svg { width: 100%; height: 100%; min-height: 270px; display: block; }
+.od-map-host { opacity: 0; pointer-events: none; transition: opacity .2s ease; }
+.od-map-box.is-amap .od-map-host { opacity: 1; pointer-events: auto; }
+.od-map-box.is-amap .od-map-fallback { visibility: hidden; }
+.od-map-host .amap-container { border-radius: 8px; }
 .od-map-legend {
-  position: absolute; left: 10px; bottom: 12px;
+  position: absolute; left: 8px; bottom: 46px; z-index: 15;
   display: flex; flex-direction: column; align-items: center; gap: 4px;
-  font-size: 10px; color: #94a3b8;
+  font-size: 10px; color: #94a3b8; pointer-events: none;
 }
-.od-map-legend-bar { width: 8px; height: 96px; border-radius: 4px; background: linear-gradient(180deg, #ef4444, #fb923c, #fde68a, #e2e8f0); }
+.od-map-legend-bar { width: 8px; height: 96px; border-radius: 4px; background: linear-gradient(180deg, #e83e1c, #f58a2e, #f6d652, #7ec8e3); }
 .od-dist-table-wrap { min-width: 0; overflow-x: auto; }
 .od-dist-table { width: 100%; border-collapse: collapse; font-size: 12px; }
 .od-dist-table th {

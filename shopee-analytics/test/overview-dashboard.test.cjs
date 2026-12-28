@@ -86,3 +86,16 @@ test('日期边界工具', () => {
     startDate: '2026-12-15', endDate: '2026-12-21',
   });
 });
+
+test('经营总览订单分布地图：高德真实行政区图层 + 无 Key 时回退示意图', () => {
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const js = fs.readFileSync(path.join(__dirname, '..', 'web', 'overview-dashboard-v1.js'), 'utf8');
+  const css = fs.readFileSync(path.join(__dirname, '..', 'web', 'overview-dashboard.css'), 'utf8');
+  assert.match(js, /AMap\.DistrictLayer/);
+  assert.match(js, /odMapHost/);
+  assert.match(js, /renderMapFallback/);
+  assert.match(js, /fitSeaView/);
+  assert.match(css, /\.od-map-box\.is-amap \.od-map-host/);
+  assert.match(css, /\.od-map-box\.is-amap \.od-map-fallback/);
+});

@@ -28,6 +28,38 @@
     ID: '#f97316', MY: '#38bdf8', TH: '#a5d8f3', SG: '#a5d8f3',
     PH: '#e2e8f0', VN: '#e2e8f0',
   };
+  // 高德世界行政区图层用 SOC 代码识别国家；与订单洞察页同一套映射。
+  const AMAP_SOC = Object.freeze({
+    ID: 'IDN', MY: 'MYS', TH: 'THA', SG: 'SGP', PH: 'PHL', VN: 'VNM',
+    CN: 'CHN', BR: 'BRA', MX: 'MEX', RU: 'RUS', TW: 'TWN',
+  });
+  const SOC_TO_CODE = Object.freeze(Object.fromEntries(
+    Object.entries(AMAP_SOC).map(([code, soc]) => [soc, code]),
+  ));
+  const COUNTRY_FULL_LABEL = Object.freeze({
+    ID: '印度尼西亚', MY: '马来西亚', TH: '泰国', SG: '新加坡', PH: '菲律宾',
+    VN: '越南', CN: '中国', BR: '巴西', MX: '墨西哥', RU: '俄罗斯', TW: '中国台湾',
+  });
+  // 日文国名显式兜底：部分地名（如中国台湾）词典未收录时不让中文漏到日文画面。
+  const COUNTRY_LABEL_JA = Object.freeze({
+    ID: 'インドネシア', MY: 'マレーシア', TH: 'タイ', SG: 'シンガポール', PH: 'フィリピン',
+    VN: 'ベトナム', CN: '中国', BR: 'ブラジル', MX: 'メキシコ', RU: 'ロシア', TW: '台湾',
+  });
+  const MAP_CENTERS = Object.freeze({
+    ID: [111.5, -3.6], MY: [101.8, 4.8], TH: [99.0, 15.6], SG: [106.3, 0.0],
+    PH: [123.2, 12.6], VN: [108.8, 16.2], BR: [-51.9, -14.2], MX: [-102.5, 23.6],
+    RU: [95.0, 61.0],
+  });
+  const HEAT_STOPS = [
+    [0, [126, 200, 227]],
+    [0.35, [246, 214, 82]],
+    [0.7, [245, 138, 46]],
+    [1, [232, 62, 28]],
+  ];
+  let mapInstance = null;
+  let mapLayer = null;
+  let mapLabels = [];
+  let mapToken = 0;
 
   function esc(value) {
     return String(value === null || value === undefined ? '' : value)
@@ -59,6 +91,202 @@
   }
   function infoIcon(title) {
     return `<span class="od-info" title="${esc(title || '')}">i</span>`;
+  }
+
+  // ── 地图（高德世界行政区图层）──────────────────────────────
+  // ★ 延迟读取全局：defer 脚本按文档顺序执行，amap-key-runtime.js 排在本文件之后，
+  //   只有真正要画地图时才取 Key，避免加载那一刻读到还没注入的空串。
+  function amapKey() {
+    const key = typeof window !== 'undefined' && window.__AMAP_KEY__;
+    return typeof key === 'string' ? key.trim() : '';
+  }
+  function amapSecurityCode() {
+    const code = typeof window !== 'undefined' && window.__AMAP_SECURITY_CODE__;
+    return typeof code === 'string' ? code.trim() : '';
+  }
+  function currentLocale() {
+    try {
+      const i18n = window.ShopeeI18n;
+      return (i18n && typeof i18n.locale === 'function' && i18n.locale()) || 'zh';
+    } catch (error) { return 'zh'; }
+  }
+  function amapLanguageCode() {
+    return { zh: 'zh', ja: 'ja', en: 'en', id: 'id', th: 'th', vi: 'vi', pt: 'pt', es: 'es' }[currentLocale()] || 'en';
+  }
+  /** 地图标签的国家名跟随界面语言：优先走词典翻译，拿不到再回落中文全称。 */
+  function localizedCountryName(code) {
+    const zh = COUNTRY_FULL_LABEL[code] || code;
+    const locale = currentLocale();
+    if (locale === 'ja' && COUNTRY_LABEL_JA[code]) return COUNTRY_LABEL_JA[code];
+    try {
+      const i18n = window.ShopeeI18n;
+      if (locale !== 'zh' && i18n && typeof i18n.translate === 'function') {
+        const translated = i18n.translate(zh, locale);
+        if (translated && translated !== zh) return translated;
+      }
+    } catch (error) { /* 翻译失败回落中文 */ }
+    return zh;
+  }
+  /** 0~1 比例 → 色阶颜色（与订单洞察地图一致：低浅蓝 → 高橙红）。 */
+  function heatColor(ratio) {
+    const r = Math.max(0, Math.min(1, Number(ratio) || 0));
+    for (let i = 1; i < HEAT_STOPS.length; i += 1) {
+      const [r1, c1] = HEAT_STOPS[i];
+      if (r <= r1) {
+        const [r0, c0] = HEAT_STOPS[i - 1];
+        const t = (r - r0) / ((r1 - r0) || 1);
+        const mix = c0.map((v, idx) => Math.round(v + (c1[idx] - v) * t));
+        return `rgb(${mix[0]},${mix[1]},${mix[2]})`;
+      }
+    }
+    const last = HEAT_STOPS[HEAT_STOPS.length - 1][1];
+    return `rgb(${last[0]},${last[1]},${last[2]})`;
+  }
+  function ensureAmapSdk(callback) {
+    if (window.AMap) { callback(); return; }
+    const key = amapKey();
+    if (!key) return;
+    const securityCode = amapSecurityCode();
+    if (securityCode) {
+      window._AMapSecurityConfig = Object.assign({}, window._AMapSecurityConfig, { securityJsCode: securityCode });
+    }
+    const existing = document.querySelector('script[src*="webapi.amap.com/maps"]');
+    if (existing) {
+      if (window.AMap) { callback(); return; }
+      existing.addEventListener('load', () => { if (window.AMap) callback(); });
+      return;
+    }
+    const script = document.createElement('script');
+    script.src = `https://webapi.amap.com/maps?v=2.0&key=${encodeURIComponent(key)}`;
+    script.async = true;
+    script.onload = () => { if (window.AMap) callback(); };
+    document.head.appendChild(script);
+  }
+  function disposeMap() {
+    mapToken += 1;
+    if (mapInstance) {
+      try { mapInstance.destroy(); } catch (error) { /* ignore */ }
+    }
+    mapInstance = null;
+    mapLayer = null;
+    mapLabels = [];
+  }
+  /** 按国家订单量给高德世界行政区图层上色，并给有数据的国家加药丸标签。 */
+  function applyChoroplethMap(regions) {
+    const countries = (regions && regions.countries) || [];
+    const valueOf = row => Number(row.revenueOrders || row.orders) || 0;
+    const max = Math.max(1, ...countries.map(valueOf));
+    const heat = new Map();
+    for (const row of countries) {
+      const soc = AMAP_SOC[String(row.countryCode || '').toUpperCase()];
+      const value = valueOf(row);
+      if (soc && value > 0) heat.set(soc, { ratio: value / max, value });
+    }
+    const draw = () => {
+      if (!mapInstance) return;
+      const World = window.AMap && window.AMap.DistrictLayer && window.AMap.DistrictLayer.World;
+      if (!World) return;
+      try {
+        mapLayer = new World({ zIndex: 10, zooms: [2, 15] });
+        if (typeof mapLayer.setStyles === 'function') {
+          mapLayer.setStyles({
+            fill: props => {
+              const soc = String((props && props.SOC) || '').toUpperCase();
+              const hit = heat.get(soc);
+              return hit ? heatColor(hit.ratio) : '#e9eef5';
+            },
+            'nation-stroke': '#ffffff',
+            'coastline-stroke': '#ffffff',
+          });
+        }
+        mapInstance.add(mapLayer);
+        for (const [soc, hit] of heat) {
+          const code = SOC_TO_CODE[soc];
+          const center = MAP_CENTERS[code];
+          if (!center) continue;
+          const label = new window.AMap.Text({
+            map: mapInstance,
+            text: `${localizedCountryName(code)} ${num(hit.value)}`,
+            position: center,
+            anchor: 'center',
+            zIndex: 120,
+            style: {
+              'background-color': 'rgba(255,255,255,.92)',
+              border: '1px solid rgba(15,23,42,.08)',
+              'border-radius': '999px',
+              padding: '2px 7px',
+              'font-size': '11px',
+              'font-weight': '700',
+              'line-height': '1.4',
+              color: '#0f172a',
+              'white-space': 'nowrap',
+              'box-shadow': '0 1px 3px rgba(15,23,42,.12)',
+            },
+          });
+          mapLabels.push(label);
+        }
+      } catch (error) { /* 图层失败时至少保留高德底图 */ }
+    };
+    if (window.AMap && window.AMap.DistrictLayer && window.AMap.DistrictLayer.World) draw();
+    else if (window.AMap && typeof window.AMap.plugin === 'function') window.AMap.plugin(['AMap.DistrictLayer.World'], draw);
+  }
+  /**
+   * 按容器宽高自动取景：保证印尼全境（东经 94°~142°）与泰马新菲越都在视野内。
+   * AMap 2.0 每缩放级瓦片 256px，经度跨度 = 360 / 2^zoom 度。
+   */
+  function fitSeaView() {
+    const host = document.getElementById('odMapHost');
+    if (!mapInstance || !host || typeof mapInstance.setZoomAndCenter !== 'function') return;
+    const width = host.clientWidth || 300;
+    const height = host.clientHeight || 270;
+    const lonSpan = 50; // 94~144°E 留边
+    const latSpan = 36; // -12~24°N 留边
+    const degPerPx = Math.max(lonSpan / width, latSpan / height);
+    const zoom = Math.max(2.6, Math.min(5, Math.log2(360 / (256 * degPerPx))));
+    try { mapInstance.setZoomAndCenter(zoom, [117, 1], true); } catch (error) { /* ignore */ }
+  }
+  function initAmap() {
+    const host = document.getElementById('odMapHost');
+    const box = document.getElementById('odMapBox');
+    if (!host || !box) return;
+    if (!amapKey()) return; // 未配置 Key 时保留内置示意图
+    const token = mapToken;
+    ensureAmapSdk(() => {
+      if (token !== mapToken) return;
+      const liveHost = document.getElementById('odMapHost');
+      const liveBox = document.getElementById('odMapBox');
+      if (!liveHost || !liveBox) return;
+      try {
+        liveHost.innerHTML = '';
+        mapInstance = new window.AMap.Map(liveHost, {
+          zoom: 3.1,
+          center: [117, 1],
+          viewMode: '2D',
+          mapStyle: 'amap://styles/whitesmoke',
+          showLabel: false,
+          features: ['bg', 'road'],
+          dragEnable: true,
+          zoomEnable: true,
+          scrollWheel: false,
+          doubleClickZoom: false,
+          resizeEnable: true,
+          languageCode: amapLanguageCode(),
+          logoLanguage: currentLocale() === 'zh' ? 'zh' : 'en',
+        });
+        liveBox.classList.add('is-amap');
+        applyChoroplethMap(state.regions || {});
+        if (typeof mapInstance.on === 'function') {
+          mapInstance.on('complete', () => {
+            try { mapInstance.resize(); } catch (error) { /* ignore */ }
+            fitSeaView();
+          });
+        }
+        fitSeaView();
+      } catch (error) {
+        disposeMap();
+        liveBox.classList.remove('is-amap');
+      }
+    });
   }
 
   function filters() {
@@ -259,7 +487,11 @@
     </article>`;
   }
 
-  function renderMap(regions) {
+  /**
+   * 无高德 Key / SDK 加载失败时的内联示意图（只画主要站点轮廓）。
+   * 配置了 Key 时由 initAmap() 用真实行政区图层替换它。
+   */
+  function renderMapFallback(regions) {
     const countries = (regions && regions.countries) || [];
     const byCode = new Map(countries.map(row => [(row.countryCode || '').toUpperCase(), row]));
     const total = countries.reduce((sum, row) => sum + (row.revenueOrders || row.orders || 0), 0);
@@ -292,8 +524,7 @@
       <!-- 印尼 -->
       <path d="M126 168 L154 172 L184 168 L214 176 L244 184 L258 200 L246 212 L222 208 L206 222 L184 216 L164 232 L142 220 L128 200 L118 184 Z" fill="${intensity('ID')}" stroke="#fff" stroke-width="1.5"></path>
       ${label('ID', 190, 200, 'Indonesia')}
-    </svg>
-    <div class="od-map-legend"><span>高</span><div class="od-map-legend-bar"></div><span>低</span></div>`;
+    </svg>`;
   }
 
   function renderDist(regions) {
@@ -328,7 +559,11 @@
         <div class="od-card-tools"><span>订单</span><span class="od-gear">⌄</span></div>
       </div>
       <div class="od-dist-body">
-        <div class="od-map-box">${renderMap(regions)}</div>
+        <div class="od-map-box" id="odMapBox">
+          <div class="od-map-fallback">${renderMapFallback(regions)}</div>
+          <div class="od-map-host" id="odMapHost" role="img" aria-label="东南亚订单分布"></div>
+          <div class="od-map-legend"><span>高</span><div class="od-map-legend-bar"></div><span>低</span></div>
+        </div>
         <div class="od-dist-table-wrap">
         <table class="od-dist-table">
           <thead><tr><th>排名</th><th>城市</th><th>有效销量</th><th>有效订单量</th><th>有效订单量占比</th></tr></thead>
@@ -449,6 +684,7 @@
   function render() {
     const host = document.getElementById('overviewDashboard');
     if (!host || !state.data) return;
+    disposeMap();
     host.innerHTML = `<div class="od-root">
       <div class="od-row-top">
         <div class="od-col">${renderRealtime(state.data)}${renderComposite(state.data)}</div>
@@ -461,6 +697,7 @@
       ${renderLeaderboard(state.data)}
     </div>`;
     bindEvents(host);
+    initAmap();
   }
 
   async function load() {
