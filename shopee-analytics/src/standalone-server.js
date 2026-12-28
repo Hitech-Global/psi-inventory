@@ -35,6 +35,7 @@ const { TikTokMarketingTokenRepository } = require('./tiktok-marketing-token-rep
 const { TikTokAdsRepository } = require('./tiktok-ads-repository');
 const { TikTokMarketingOAuthService } = require('./tiktok-marketing-oauth-service');
 const { TikTokMarketingSyncRunner } = require('./tiktok-marketing-sync-runner');
+const { TikTokMarketingExtrasService } = require('./tiktok-marketing-extras-service');
 const { TikTokBusinessOAuthStateRepository } = require('./tiktok-business-oauth-state-repository');
 const { TikTokAccountTokenRepository } = require('./tiktok-account-token-repository');
 const { TikTokAccountOAuthService } = require('./tiktok-account-oauth-service');
@@ -110,6 +111,7 @@ const LOCAL_ASSETS = [
   '/shop-traffic-import-ui.js', '/shop-livestream-import-ui.js',
   '/funnel-ui-v1.js', '/shop-health-ui-v1.js', '/shop-health-dashboard-ui-v1.js', '/shop-connections-ui-v1.js',
   '/platform-connections-ui-v1.js', '/tiktok-ui-v1.js', '/tiktok-openapi-ui-v1.js',
+  '/tiktok-marketing-extras-ui-v1.js',
 ];
 
 /**
@@ -208,9 +210,25 @@ function createApp({ pool, skillProvider = null, importJobPool = null }) {
     tokenRepository: tiktokAccountTokenRepository,
     stateRepository: tiktokBusinessOAuthStateRepository,
   });
+  const tiktokMarketingExtrasService = new TikTokMarketingExtrasService({
+    pool,
+    client: tiktokMarketingOAuthService.client,
+    env: process.env,
+    accessTokenProvider: async ({ advertiserId }) => {
+      if (typeof tiktokMarketingOAuthService._validAccessToken === 'function') {
+        return tiktokMarketingOAuthService._validAccessToken({ advertiserId });
+      }
+      const appId = String(process.env.TIKTOK_MARKETING_APP_ID || '').trim();
+      const credential = await tiktokMarketingTokenRepository.load({ appId, advertiserId });
+      if (!credential) throw new Error(`No marketing credential for advertiser ${advertiserId}`);
+      return credential.accessToken;
+    },
+  });
   const tiktokMarketingSyncRunner = new TikTokMarketingSyncRunner({
     pool,
     tokenRepository: tiktokMarketingTokenRepository,
+    client: tiktokMarketingOAuthService.client,
+    extrasService: tiktokMarketingExtrasService,
   });
 
   // TikTok Shop Open API 侧的服务：健康（SPS）与达人（Affiliate）。
@@ -381,6 +399,7 @@ function createApp({ pool, skillProvider = null, importJobPool = null }) {
     tiktokAccountOAuthService,
     tiktokMarketingTokenRepository,
     tiktokMarketingSyncRunner,
+    tiktokMarketingExtrasService,
     tiktokHealthService,
     tiktokCreatorRepository,
     tiktokTokenRepository,

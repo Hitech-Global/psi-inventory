@@ -588,6 +588,7 @@ function createShopeeAnalyticsRouter({
   tiktokAccountOAuthService = null,
   tiktokMarketingTokenRepository = null,
   tiktokMarketingSyncRunner = null,
+  tiktokMarketingExtrasService = null,
   tiktokCreatorRepository = null,
   tiktokTokenRepository = null,
   tiktokCreatorSyncRunner = null,
@@ -2350,7 +2351,24 @@ function createShopeeAnalyticsRouter({
       const advertiserId = String(req.query.advertiser_id || '').trim();
       const storeId = String(req.query.store_id || '').trim();
       if (!advertiserId || !storeId) throw scopeError('TIKTOK_STORE_ID_REQUIRED', 'advertiser_id and store_id are required', 400);
-      res.json(await tiktokMarketingOAuthService.storeProducts({ advertiserId, storeId }));
+      // ★ bc_id 是平台必填参数；未显式传入时从 GMV Max 绑定店铺或账户信息自动解析。
+      let bcId = String(req.query.bc_id || '').trim();
+      if (!bcId) {
+        try {
+          const stores = await tiktokMarketingOAuthService.gmvMaxStores({ advertiserId });
+          const list = stores && (stores.store_list || stores.stores || stores.list || []);
+          const matched = list.find(item => String(item.store_id || item.store_code) === storeId) || list[0];
+          bcId = String((matched && (matched.store_authorized_bc_id || (matched.store_authorized_bc_info && matched.store_authorized_bc_info.bc_id))) || '');
+        } catch { /* 回退到广告账户所属 BC */ }
+      }
+      if (!bcId) {
+        try {
+          const info = await tiktokMarketingOAuthService.advertiserInfo({ advertiserId });
+          const first = info && Array.isArray(info.list) ? info.list[0] : null;
+          bcId = String((first && first.owner_bc_id) || '');
+        } catch { /* 让平台返回明确的错误原因 */ }
+      }
+      res.json(await tiktokMarketingOAuthService.storeProducts({ advertiserId, storeId, bcId: bcId || undefined }));
     } catch (error) { next(error); }
   });
 
@@ -2360,6 +2378,27 @@ function createShopeeAnalyticsRouter({
       const advertiserId = String(req.query.advertiser_id || '').trim();
       if (!advertiserId) throw scopeError('TIKTOK_ADVERTISER_ID_REQUIRED', 'advertiser_id is required', 400);
       res.json(await tiktokMarketingOAuthService.sparkAdsVideos({ advertiserId }));
+    } catch (error) { next(error); }
+  });
+
+  /**
+   * Marketing API 扩展数据查询：返回已落库的全部只读数据集、报表行、同步状态
+   * 以及账户/计划表的全量原始字段。只读数据库，不打平台接口。
+   */
+  router.get('/tiktok/marketing/extras', async (req, res, next) => {
+    try {
+      if (!req.auth || req.auth.role !== ROLE_SUPER_ADMIN) throw scopeError('SUPER_ADMIN_REQUIRED', 'Super admin required', 403);
+      if (!tiktokMarketingExtrasService) {
+        throw scopeError('TIKTOK_MARKETING_EXTRAS_UNAVAILABLE', 'TikTok Marketing extras service is unavailable', 503);
+      }
+      const { startDate, endDate } = resolveTikTokDateRange(req.query);
+      const advertiserIds = String(req.query.advertiser_ids || '')
+        .split(',').map(item => item.trim()).filter(Boolean);
+      res.json(await tiktokMarketingExtrasService.query({
+        advertiserIds,
+        startDate: startDate || null,
+        endDate: endDate || null,
+      }));
     } catch (error) { next(error); }
   });
 

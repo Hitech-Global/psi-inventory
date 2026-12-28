@@ -2169,6 +2169,24 @@
         <div id="tiktokAdsDetailsSummary" class="tiktok-ads-details-summary"></div>
         <div id="tiktokAdsDetailsBody" class="tiktok-ads-details-body"></div>
       </section>
+      <section class="panel" id="tiktokMarketingExtrasPanel">
+        <div class="panel-head">
+          <div>
+            <h2>Marketing API 全量数据</h2>
+            <details class="tk-caliber-note"><summary>覆盖范围与口径</summary>
+              <p>补齐当前授权实测可获取的全部只读数据：账户与计划原始全字段、GMV Max 绑定店铺与可投商品、广告组与广告创意、身份主页、授权账户清单、素材库、视频表现，以及广告组级 / 广告级 / 受众画像报表。所有数据来自 Marketing API 并原样保存，不参与经营口径推导；受限端点如实显示平台原因。</p>
+            </details>
+          </div>
+          <div class="panel-actions">
+            <button id="tiktokMarketingExtrasSyncBtn" class="ghost" type="button">同步扩展数据</button>
+            <button id="tiktokMarketingExtrasExportBtn" class="ghost" type="button">导出 CSV</button>
+            <span id="tiktokMarketingExtrasMeta" class="muted"></span>
+          </div>
+        </div>
+        <div id="tiktokMarketingExtrasNotice" class="tiktok-notice-wrap hidden"></div>
+        <div id="tiktokMarketingExtrasTabs" class="tk-mkt-tabs"></div>
+        <div id="tiktokMarketingExtrasBody" class="tk-mkt-body"></div>
+      </section>
     </section>
 
     <section id="view-tiktok-health" class="view-section hidden">

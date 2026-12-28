@@ -6461,3 +6461,33 @@ tbody td{padding:5px 9px;border-bottom-color:var(--ap-hairline-soft)}
 .tk-oa-sub{margin-top:8px;font-size:10.5px;color:var(--ink-2,#667085)}
 .tk-oa-videos{margin-top:6px;font-size:10.5px;color:var(--ink-2,#475467);line-height:1.6}
 #tiktokOpenApiPlatformOnly .tk-oa-table-wrap .tiktok-table{min-width:640px}
+
+/* ===== TikTok Marketing API 全量数据面板 ===== */
+#tiktokMarketingExtrasPanel{min-width:0;max-width:100%}
+.tk-mkt-tabs{display:flex;flex-wrap:wrap;gap:6px;padding:0 0 12px}
+.tk-mkt-tab{display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 11px;border:1px solid var(--line,#e4e7ec);border-radius:999px;background:var(--surface,#fff);color:var(--ink-2,#475467);font:inherit;font-size:11.5px;cursor:pointer;white-space:nowrap}
+.tk-mkt-tab:hover{border-color:#c7d7fe;color:var(--ink,#101828)}
+.tk-mkt-tab.active{background:#eef4ff;border-color:#98b9ff;color:#1849a9;font-weight:600}
+.tk-mkt-tab-count{display:inline-flex;align-items:center;justify-content:center;min-width:18px;height:16px;padding:0 5px;border-radius:999px;background:rgba(16,24,40,.07);font-size:10px}
+.tk-mkt-tab.active .tk-mkt-tab-count{background:rgba(24,73,169,.12)}
+.tk-mkt-body{min-width:0;max-width:100%}
+.tk-mkt-cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:10px}
+.tk-mkt-card{padding:10px 12px;border:1px solid var(--line,#e4e7ec);border-radius:9px;min-width:0;background:var(--surface,#fff)}
+.tk-mkt-card.ok{border-left:3px solid #12b76a}
+.tk-mkt-card.warn{border-left:3px solid #f79009}
+.tk-mkt-card.error{border-left:3px solid #f04438}
+.tk-mkt-card.muted{border-left:3px solid #98a2b3}
+.tk-mkt-card-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px}
+.tk-mkt-card-head strong{font-size:12px;color:var(--ink,#101828)}
+.tk-mkt-card p{margin:0 0 6px;font-size:11px;color:var(--ink-2,#667085);line-height:1.5;word-break:break-word}
+.tk-mkt-card code{font-size:10px;color:var(--ink-2,#98a2b3)}
+.tk-mkt-sub{margin:14px 0 7px;font-size:12px;font-weight:700;color:var(--ink,#101828)}
+.tk-mkt-hint{margin:6px 0 0;font-size:11px;color:var(--ink-2,#667085)}
+.tk-mkt-table-wrap{max-width:100%;overflow-x:auto}
+.tk-mkt-table{min-width:760px}
+.tk-mkt-table th,.tk-mkt-table td{padding:6px 8px;text-align:center;vertical-align:middle;white-space:nowrap}
+.tk-mkt-table th:first-child,.tk-mkt-table td:first-child{text-align:left}
+.tk-mkt-table td{font-size:11.5px}
+.tk-mkt-raw{display:inline-block;text-align:left}
+.tk-mkt-raw summary{cursor:pointer;font-size:10.5px;color:#1849a9;white-space:nowrap}
+.tk-mkt-raw pre{margin:6px 0 0;padding:8px 10px;max-width:420px;max-height:220px;overflow:auto;background:#0f172a;color:#e2e8f0;border-radius:6px;font-size:10px;line-height:1.45;white-space:pre-wrap;word-break:break-all}

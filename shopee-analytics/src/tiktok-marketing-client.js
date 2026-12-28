@@ -331,15 +331,99 @@ class TikTokMarketingClient {
     });
   }
 
-  /** GMV Max 商品 SPU 列表。 */
-  async storeProducts({ accessToken, advertiserId, storeId, page = 1, pageSize = 100 }) {
+  /**
+   * GMV Max 商品 SPU 列表。
+   *
+   * ★ bc_id 是平台必填参数（实测缺了会回 40002 "bc_id: value is required but missing"），
+   *   从 /gmv_max/store/list/ 的 store_authorized_bc_id 或 /advertiser/info/ 的
+   *   owner_bc_id 取得后由调用方传入。
+   */
+  async storeProducts({ accessToken, advertiserId, storeId, bcId, page = 1, pageSize = 100 }) {
     if (!advertiserId || !storeId) throw new Error('advertiserId and storeId are required');
     return this.request({
       path: '/store/product/get/', accessToken, method: 'GET',
       query: {
-        advertiser_id: advertiserId, store_id: storeId, ad_creation_eligible: 'GMV_MAX',
+        advertiser_id: advertiserId, store_id: storeId,
+        ...(bcId ? { bc_id: bcId } : {}),
+        ad_creation_eligible: 'GMV_MAX',
         page, page_size: pageSize,
       },
+    });
+  }
+
+  /** 广告组元数据（/adgroup/get/）：定向、版位、出价、预算、排期等。 */
+  async adgroups({ accessToken, advertiserId, page = 1, pageSize = 100, filtering }) {
+    if (!advertiserId) throw new Error('advertiserId is required');
+    return this.request({
+      path: '/adgroup/get/', accessToken, method: 'GET',
+      query: { advertiser_id: advertiserId, page, page_size: pageSize, ...(filtering ? { filtering } : {}) },
+    });
+  }
+
+  /** 广告元数据（/ad/get/）：创意视频/图片、广告文案、身份等。 */
+  async ads({ accessToken, advertiserId, page = 1, pageSize = 100, filtering }) {
+    if (!advertiserId) throw new Error('advertiserId is required');
+    return this.request({
+      path: '/ad/get/', accessToken, method: 'GET',
+      query: { advertiser_id: advertiserId, page, page_size: pageSize, ...(filtering ? { filtering } : {}) },
+    });
+  }
+
+  /** 身份 / 主页列表（/identity/get/）。 */
+  async identities({ accessToken, advertiserId, page = 1, pageSize = 100 }) {
+    if (!advertiserId) throw new Error('advertiserId is required');
+    return this.request({
+      path: '/identity/get/', accessToken, method: 'GET',
+      query: { advertiser_id: advertiserId, page, page_size: pageSize },
+    });
+  }
+
+  /** 应用授权下的广告账户清单（/oauth2/advertiser/get/）。 */
+  async advertiserList({ accessToken, appId, secret }) {
+    if (!appId || !secret) throw new Error('appId and secret are required');
+    return this.request({
+      path: '/oauth2/advertiser/get/', accessToken, method: 'GET',
+      query: { app_id: appId, secret },
+    });
+  }
+
+  /** 素材库视频检索（/file/video/ad/search/）。 */
+  async assetVideosSearch({ accessToken, advertiserId, page = 1, pageSize = 100, filtering }) {
+    if (!advertiserId) throw new Error('advertiserId is required');
+    return this.request({
+      path: '/file/video/ad/search/', accessToken, method: 'GET',
+      query: { advertiser_id: advertiserId, page, page_size: pageSize, ...(filtering ? { filtering } : {}) },
+    });
+  }
+
+  /** 素材库图片检索（/file/image/ad/search/）。 */
+  async assetImagesSearch({ accessToken, advertiserId, page = 1, pageSize = 100, filtering }) {
+    if (!advertiserId) throw new Error('advertiserId is required');
+    return this.request({
+      path: '/file/image/ad/search/', accessToken, method: 'GET',
+      query: { advertiser_id: advertiserId, page, page_size: pageSize, ...(filtering ? { filtering } : {}) },
+    });
+  }
+
+  /** 素材库视频详情（/file/video/ad/info/）。 */
+  async assetVideoInfo({ accessToken, advertiserId, videoIds }) {
+    if (!advertiserId || !Array.isArray(videoIds) || !videoIds.length) {
+      throw new Error('advertiserId and non-empty videoIds are required');
+    }
+    return this.request({
+      path: '/file/video/ad/info/', accessToken, method: 'GET',
+      query: { advertiser_id: advertiserId, video_ids: videoIds },
+    });
+  }
+
+  /** 素材库图片详情（/file/image/ad/info/）。 */
+  async assetImageInfo({ accessToken, advertiserId, imageIds }) {
+    if (!advertiserId || !Array.isArray(imageIds) || !imageIds.length) {
+      throw new Error('advertiserId and non-empty imageIds are required');
+    }
+    return this.request({
+      path: '/file/image/ad/info/', accessToken, method: 'GET',
+      query: { advertiser_id: advertiserId, image_ids: imageIds },
     });
   }
 
@@ -352,13 +436,18 @@ class TikTokMarketingClient {
     });
   }
 
-  /** 广告视频表现；dimensions/metrics 由调用方按已批准权限显式指定。 */
-  async videoPerformance({ accessToken, advertiserId, dimensions, metrics, startDate, endDate, page = 1, pageSize = 100 }) {
+  /**
+   * 广告视频表现；dimensions/metrics 由调用方按已批准权限显式指定。
+   *
+   * ★ filtering 必填且须为对象，至少包含 campaign_ids / adgroup_ids / ad_ids 之一。
+   */
+  async videoPerformance({ accessToken, advertiserId, dimensions, metrics, filtering, startDate, endDate, page = 1, pageSize = 100 }) {
     if (!advertiserId || !startDate || !endDate) throw new Error('advertiserId, startDate and endDate are required');
     return this.request({
       path: '/report/video_performance/get/', accessToken, method: 'GET',
       query: {
         advertiser_id: advertiserId, dimensions, metrics,
+        ...(filtering ? { filtering } : {}),
         start_date: startDate, end_date: endDate, page, page_size: pageSize,
       },
     });

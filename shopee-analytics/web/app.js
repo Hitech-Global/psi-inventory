@@ -112,7 +112,8 @@ const VIEW_MODULES = Object.freeze({
   'tiktok-orders': ['/tiktok-ui-v1.js'],
   'tiktok-products': ['/tiktok-ui-v1.js'],
   'tiktok-store': ['/tiktok-ui-v1.js'],
-  'tiktok-ads': ['/tiktok-ui-v1.js'],
+  // 改 tiktok-marketing-extras-ui-v1.js 时必须同步 bump 这里的 ?v=（懒加载不吃 versionLocalAssets）
+  'tiktok-ads': ['/tiktok-ui-v1.js', '/tiktok-marketing-extras-ui-v1.js?v=20261228-marketing-extras-v1'],
   'tiktok-health': ['/tiktok-ui-v1.js'],
   'tiktok-creators': ['/tiktok-ui-v1.js'],
   'tiktok-funnel': ['/tiktok-ui-v1.js'],
@@ -5426,6 +5427,7 @@ async function loadCurrentView({ manageButton = true } = {}) {
     else if (state.view === 'tiktok-ads') {
       await loadTikTokShopList();
       await loadTikTokAdsDiagnosis();
+      window.TikTokMarketingExtrasUI?.load();
     }
     else if (state.view === 'tiktok-health') {
       await loadTikTokShopList();
@@ -6443,6 +6445,7 @@ function reloadTikTokViewForFx() {
     loadTikTokStoreDiagnosis().catch(() => {});
   } else if (state.view === 'tiktok-ads') {
     loadTikTokAdsDiagnosis().catch(() => {});
+    window.TikTokMarketingExtrasUI?.load();
   } else if (state.view === 'tiktok-health') {
     loadTikTokHealth().catch(() => {});
   } else if (state.view === 'tiktok-creators') {

@@ -397,6 +397,7 @@ class TikTokMarketingSyncRunner {
     dataRepository = null,
     adsRepository = null,
     client = null,
+    extrasService = null,
     env = process.env,
     fetchImpl = global.fetch,
     now = () => new Date(),
@@ -421,6 +422,9 @@ class TikTokMarketingSyncRunner {
     } else {
       this.adsRepository = adsRepository;
     }
+    // Marketing API 扩展数据集（店铺/商品/广告组/广告/身份/素材/细粒度报表），
+    // 可选注入 —— 未注入时原有同步行为完全不变。
+    this.extrasService = extrasService;
   }
 
   /**
@@ -475,12 +479,32 @@ class TikTokMarketingSyncRunner {
       };
     });
     const result = await this.syncAdvertisers({ entries, startDate, endDate });
+    // 扩展数据集与主报表独立：单项受限（例如某账户无 Spark Ads 权限）只记原因，
+    // 不影响经营口径与主报表的同步结果。
+    let extras = null;
+    if (this.extrasService) {
+      try {
+        extras = await this.extrasService.syncAll({
+          advertiserIds: advertisers.map(item => item.advertiserId),
+          startDate,
+          endDate,
+        });
+      } catch (error) {
+        extras = {
+          advertiserCount: advertisers.length,
+          written: 0,
+          failedCount: 1,
+          error: error && error.message ? error.message : String(error),
+        };
+      }
+    }
     return {
       advertiserCount: advertisers.length,
       okCount: result.summaries.filter(item => !item.error).length,
-      failedCount: result.summaries.filter(item => item.error).length,
-      written: result.written,
+      failedCount: result.summaries.filter(item => item.error).length + (extras ? Number(extras.failedCount || 0) : 0),
+      written: result.written + (extras ? Number(extras.written || 0) : 0),
       summaries: result.summaries,
+      ...(extras ? { extras } : {}),
     };
   }
 

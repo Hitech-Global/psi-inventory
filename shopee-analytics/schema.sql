@@ -1683,6 +1683,50 @@ CREATE TABLE IF NOT EXISTS tiktok_ads_advertisers (
   synced_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
+-- Marketing API 扩展元数据：GMV Max 绑定店铺 / 可投商品 / 广告组 / 广告 /
+-- 身份主页 / 授权账户清单 / 素材库 / 视频表现。
+-- 统一按 (advertiser_id, dataset, item_id) 存全量 payload 与原始响应，
+-- 避免每新增一个只读端点就改表结构；不参与经营口径推导。
+CREATE TABLE IF NOT EXISTS tiktok_marketing_extras (
+  advertiser_id TEXT NOT NULL,
+  dataset TEXT NOT NULL,
+  item_id TEXT NOT NULL,
+  payload JSONB NOT NULL DEFAULT '{}'::jsonb,
+  raw_json JSONB NOT NULL DEFAULT '{}'::jsonb,
+  synced_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  PRIMARY KEY (advertiser_id, dataset, item_id)
+);
+CREATE INDEX IF NOT EXISTS idx_tiktok_marketing_extras_lookup
+  ON tiktok_marketing_extras(dataset, advertiser_id, synced_at DESC);
+
+-- Marketing API 扩展报表行：广告组级 / 广告级整合报表、受众画像报表。
+-- 维度与指标按原始 JSONB 保存，支持任意维度组合与 21 项指标全量展示。
+CREATE TABLE IF NOT EXISTS tiktok_marketing_report_rows (
+  advertiser_id TEXT NOT NULL,
+  dataset TEXT NOT NULL,
+  event_date DATE NOT NULL,
+  dimension_key TEXT NOT NULL,
+  dimensions JSONB NOT NULL DEFAULT '{}'::jsonb,
+  metrics JSONB NOT NULL DEFAULT '{}'::jsonb,
+  raw_json JSONB NOT NULL DEFAULT '{}'::jsonb,
+  synced_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  PRIMARY KEY (advertiser_id, dataset, event_date, dimension_key)
+);
+CREATE INDEX IF NOT EXISTS idx_tiktok_marketing_report_rows_lookup
+  ON tiktok_marketing_report_rows(dataset, advertiser_id, event_date DESC);
+
+-- 每个广告账户每个扩展数据集的最近一次同步结果（含失败原因，便于页面如实展示）。
+CREATE TABLE IF NOT EXISTS tiktok_marketing_sync_status (
+  advertiser_id TEXT NOT NULL,
+  dataset TEXT NOT NULL,
+  ok BOOLEAN NOT NULL,
+  row_count INTEGER NOT NULL DEFAULT 0,
+  code TEXT,
+  message TEXT,
+  synced_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  PRIMARY KEY (advertiser_id, dataset)
+);
+
 -- 同步游标：TikTok 是 page_token 游标分页，不是时间戳增量。
 -- 因此这里存的是"下一次要用的 page_token"以及它所属的窗口，
 -- 断点续传时按 (region_group, endpoint_key, shop_id) 取回游标继续翻页。

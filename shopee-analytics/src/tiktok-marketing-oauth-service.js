@@ -316,8 +316,8 @@ class TikTokMarketingOAuthService {
     return this.client.campaigns({ accessToken: await this._validAccessToken({ advertiserId }), advertiserId, page, pageSize, filtering });
   }
 
-  async storeProducts({ advertiserId, storeId, page, pageSize }) {
-    return this.client.storeProducts({ accessToken: await this._validAccessToken({ advertiserId }), advertiserId, storeId, page, pageSize });
+  async storeProducts({ advertiserId, storeId, bcId, page, pageSize }) {
+    return this.client.storeProducts({ accessToken: await this._validAccessToken({ advertiserId }), advertiserId, storeId, bcId, page, pageSize });
   }
 
   async sparkAdsVideos({ advertiserId, page, pageSize }) {
