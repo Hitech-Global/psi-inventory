@@ -921,6 +921,30 @@ function contributionList(title, rows, currency, tone) {
   return `<article class="store-contribution-card ${tone}"><h3>${title}</h3><div class="store-contribution-list">${rows.slice(0,3).map(item => `<div><span class="store-contribution-item">${productThumbHtml(item)}<span><strong>${escapeHtml(item.itemSku || ('#' + item.itemId))}</strong><small>${escapeHtml(item.itemName || '')}</small></span></span><b class="${Number(item.salesDelta) >= 0 ? 'positive' : 'negative'}">${Number(item.salesDelta) >= 0 ? '+' : ''}${formatMoney(item.salesDelta, currency)}</b></div>`).join('')}</div></article>`;
 }
 
+/**
+ * 补经营结果那五项的入口 —— 卖家中心「店铺数据」报表导入。
+ *
+ * ★ 原来这个徽标点进「平台接入」的 OAuth 授权，
+ *   但缺的不是授权，是那份导出的报表。点下去要能真的把数补上。
+ */
+function openShopTrafficImport() {
+  const opener = window.ShopeeTrafficImport?.open;
+  if (opener) {
+    opener(state.shops);
+    return;
+  }
+  // 模块按 defer 加载；万一没就绪，带读者去数据状态页，那里有同一个入口。
+  switchView('status');
+  $('#openShopTrafficImportBtn')?.focus();
+}
+
+/** 已导入但周期对不上的 Product Card 区间，摆出来给读者核对。 */
+function productCardPeriodText(periods) {
+  const list = Array.isArray(periods) ? periods.slice(0, 4) : [];
+  if (!list.length) return '库里暂无该店已导入的 Product Card 周期。';
+  return `库里已导入的周期：${list.map(p => `${p.startDate} → ${p.endDate}（${num(p.rows)} 行）`).join('、')}。`;
+}
+
 function renderStoreDetail(data) {
   const shop = data.shop;
   const current = data.current || {};
@@ -929,6 +953,20 @@ function renderStoreDetail(data) {
   const changes = diagnosis.changes || {};
   const availability = data.dataAvailability || {};
   const primarySignal = diagnosis.primarySignal || null;
+  const biMissing = !availability.shopBi;
+  const pcMissing = !data.productCardExactPeriod;
+  // 后端若还没升级到会返回 expectedDays 的版本，前端按所选周期自己算，
+  // 否则会显示「缺 0 天 / 已覆盖 0/0 天」这种比不显示更糟的结论。
+  const expectedDays = Number(availability.expectedDays || 0)
+    || Math.round((Date.parse(`${data.endDate}T00:00:00Z`) - Date.parse(`${data.startDate}T00:00:00Z`)) / 86400000) + 1;
+  const biDays = Number(availability.shopBiDays || 0);
+  const periods = Array.isArray(data.productCardPeriods) ? data.productCardPeriods : [];
+  const storeDetail = $('#storeDetail');
+  if (storeDetail) {
+    // 空列收起而不是铺满「—」：缺哪份报表由引导块说清，不占屏。
+    storeDetail.classList.toggle('bi-missing', biMissing);
+    storeDetail.classList.toggle('pc-missing', pcMissing);
+  }
 
   $('#storeTitle').textContent = `${countryLabel(shop.countryCode, shop.countryName)} · ${shop.brandName || shop.brandCode} · ${shop.displayName}`;
   const storeContext = data.comparisonContext || {};
@@ -938,20 +976,23 @@ function renderStoreDetail(data) {
 
   const biStatus = $('#storeBiStatus');
   if (biStatus) {
-    biStatus.textContent = availability.shopBi ? `BI 已覆盖 ${num(availability.shopBiDays)} 天` : '店铺 BI 未同步';
-    biStatus.className = `pill ${availability.shopBi ? 'good' : 'warn'}`;
-    // The label says the shop's figures are incomplete. Clicking it takes
-    // the reader to where that can be put right, rather than leaving them
-    // to look for it.
+    biStatus.textContent = availability.shopBi
+      ? `店铺 BI 已覆盖 ${num(biDays)}/${num(expectedDays)} 天`
+      : '店铺 BI 未同步';
+    // 只有 1 天 BI 也算「已覆盖」，但拿它跟整周期广告比会低估，标成提醒色。
+    const partialBi = availability.shopBi && expectedDays > 0 && biDays < expectedDays;
+    biStatus.className = `pill ${availability.shopBi ? (partialBi ? 'warn' : 'good') : 'warn'}`;
     biStatus.classList.add('is-actionable');
     biStatus.setAttribute('role', 'button');
     biStatus.setAttribute('tabindex', '0');
-    biStatus.title = '打开平台接入设置';
-    biStatus.onclick = () => goToPlatformConnections();
+    biStatus.title = partialBi
+      ? `店铺 BI 只覆盖 ${num(biDays)}/${num(expectedDays)} 天 · 点击导入店铺数据报表`
+      : '打开卖家中心店铺数据报表导入';
+    biStatus.onclick = () => openShopTrafficImport();
     biStatus.onkeydown = event => {
       if (event.key === 'Enter' || event.key === ' ') {
         event.preventDefault();
-        goToPlatformConnections();
+        openShopTrafficImport();
       }
     };
   }
@@ -987,24 +1028,59 @@ function renderStoreDetail(data) {
   const metricSrc = data.metricSources || {};
   const src = key => metricSrc[key] || 'none';
 
-  $('#storeSummary').innerHTML = [
-    portfolioKpi('销售额', moneyOrDash(metrics.sales, shop.currency), `较上期 ${changePct(changes.sales)}`, src('sales'), labelWithHint),
-    portfolioKpi('订单', numOrDash(metrics.orders), `较上期 ${changePct(changes.orders)}`, src('orders'), labelWithHint),
-    portfolioKpi('流量 · 商品点击', numOrDash(metrics.productClicks), `较上期 ${changePct(changes.productClicks)}`, src('productClicks'), labelWithHint),
-    portfolioKpi('点击→订单', pctOrDash(metrics.clickToOrder), `较上期 ${changePct(changes.clickToOrder)}`, src('clickToOrder'), labelWithHint),
-    portfolioKpi('客单价', moneyOrDash(metrics.aov, shop.currency), `较上期 ${changePct(changes.aov)}`, src('aov'), labelWithHint),
-  ].join('');
+  const summaryHost = $('#storeSummary');
+  if (biMissing) {
+    // 五项都来自同一份报表，整份没导入时不铺五个「—」，改由引导块说明怎么补。
+    summaryHost.innerHTML = '';
+    summaryHost.classList.add('hidden');
+  } else {
+    summaryHost.classList.remove('hidden');
+    summaryHost.innerHTML = [
+      portfolioKpi('销售额', moneyOrDash(metrics.sales, shop.currency), `较上期 ${changePct(changes.sales)}`, src('sales'), labelWithHint),
+      portfolioKpi('订单', numOrDash(metrics.orders), `较上期 ${changePct(changes.orders)}`, src('orders'), labelWithHint),
+      portfolioKpi('流量 · 商品点击', numOrDash(metrics.productClicks), `较上期 ${changePct(changes.productClicks)}`, src('productClicks'), labelWithHint),
+      portfolioKpi('点击→订单', pctOrDash(metrics.clickToOrder), `较上期 ${changePct(changes.clickToOrder)}`, src('clickToOrder'), labelWithHint),
+      portfolioKpi('客单价', moneyOrDash(metrics.aov, shop.currency), `较上期 ${changePct(changes.aov)}`, src('aov'), labelWithHint),
+    ].join('');
+  }
+
+  // ★ 缺数时要给的是可执行的下一步，不是一个静态的「导出导入」标签。
+  const guide = $('#storeDataGuide');
+  if (guide) {
+    if (biMissing) {
+      const pcNote = pcMissing
+        ? `<div class="store-guide-sub"><strong>SKU 贡献还缺精确周期</strong> —— 需要 ${escapeHtml(data.startDate)} → ${escapeHtml(data.endDate)} 与 ${escapeHtml(data.previousStartDate)} → ${escapeHtml(data.previousEndDate)} 两份起止日完全一致的 Product Card 报表。${escapeHtml(productCardPeriodText(periods))}</div>`
+        : '';
+      guide.innerHTML = `<div class="store-guide-head"><strong>经营结果待补数</strong><span class="metric-source pending" title="${escapeHtml(srcHints.pending || '')}">${escapeHtml(srcLabels.pending || '待导入')}</span><span class="pill warn">5 项指标待导入</span></div>'`
+        + `<p>销售额、订单、流量 · 商品点击、点击→订单、客单价这 5 项来自<b>卖家中心「店铺数据（Shop Statistics）」报表</b>，开放平台接口取不到；当前周期 ${escapeHtml(data.startDate)} → ${escapeHtml(data.endDate)} 缺 ${escapeHtml(String(expectedDays))} 天。导入后这 5 项、「增长来源」与「广告 vs 非广告」拆分会自动补齐。</p>`
+        + '<div class="store-guide-actions"><button type="button" class="primary" id="storeGuideImportBtn">导入店铺数据报表</button><span>支持 XLSX / CSV，可一次选多份；文件名需含店铺名以便自动认店</span></div>'
+        + pcNote;
+      guide.classList.remove('hidden');
+      $('#storeGuideImportBtn')?.addEventListener('click', openShopTrafficImport);
+    } else {
+      guide.classList.add('hidden');
+      guide.innerHTML = '';
+    }
+  }
 
   const driverRows = [
     { label:'流量 · 商品点击', value:numOrDash(metrics.productClicks), change:changes.productClicks, explanation:'判断是否先发生在进店/进商品流量端。' },
     { label:'转化 · 点击→订单', value:pctOrDash(metrics.clickToOrder), change:changes.clickToOrder, explanation:'有流量后，判断商品是否能把点击转成订单。' },
     { label:'价值 · 客单价', value:moneyOrDash(metrics.aov, shop.currency), change:changes.aov, explanation:'判断 GMV 变化是否来自产品结构、价格或优惠变化。' },
   ];
-  $('#storeGrowthDrivers').innerHTML = driverRows.map(row => driverCard(row.label,row.value,row.change,row.explanation)).join('');
+  const growthHost = $('#storeGrowthDrivers');
+  if (biMissing) {
+    // 三张「数据不足」卡压成一行，不再占掉半屏。
+    growthHost.classList.add('is-inline-note');
+    growthHost.innerHTML = '<div class="store-inline-note">经营数据未同步，暂无法判断增长来源；导入店铺数据报表后这里会自动恢复三项拆分。</div>';
+  } else {
+    growthHost.classList.remove('is-inline-note');
+    growthHost.innerHTML = driverRows.map(row => driverCard(row.label,row.value,row.change,row.explanation)).join('');
+  }
   const finiteDrivers = driverRows.filter(row => hasMetric(row.change)).sort((a,b) => Math.abs(Number(b.change)) - Math.abs(Number(a.change)));
   const growthVerdict = $('#storeGrowthVerdict');
   if (growthVerdict) {
-    growthVerdict.textContent = finiteDrivers.length ? `同步变化最大：${finiteDrivers[0].label} ${changePct(finiteDrivers[0].change)}` : '缺少经营数据';
+    growthVerdict.textContent = finiteDrivers.length ? `同步变化最大：${finiteDrivers[0].label} ${changePct(finiteDrivers[0].change)}` : '经营数据未同步';
     growthVerdict.className = `pill ${finiteDrivers.length ? driverState(finiteDrivers[0].change).cls : 'warn'}`;
   }
 
@@ -1012,16 +1088,19 @@ function renderStoreDetail(data) {
     portfolioKpi('广告花费', moneyOrDash(metrics.adExpense, shop.currency), `较上期 ${changePct(changes.adExpense)}`),
     portfolioKpi('广告 GMV', moneyOrDash(metrics.broadGmv, shop.currency), `较上期 ${changePct(changes.broadGmv)}`),
     portfolioKpi('广告 ROAS', hasMetric(metrics.adExpense) && Number(metrics.adExpense) > 0 ? roas(Number(metrics.broadGmv || 0) / Number(metrics.adExpense)) : '—'),
-    portfolioKpi('广告花费占比', pctOrDash(metrics.adSpendRatio), hasMetric(current.adSpendRatioLimit) ? `经营约束 ≤ ${pct(current.adSpendRatioLimit)}` : ''),
-    portfolioKpi('广告归因销售占比', pctOrDash(metrics.adGmvShare)),
-    portfolioKpi('估算非广告归因销售', moneyOrDash(metrics.estimatedNaturalSales, shop.currency), `较上期 ${changePct(changes.estimatedNaturalSales)}`),
+    // 这三项依赖总销售额，BI 缺失时整列不可用：收起而不是显示三个「—」。
+    ...(biMissing ? [] : [
+      portfolioKpi('广告花费占比', pctOrDash(metrics.adSpendRatio), hasMetric(current.adSpendRatioLimit) ? `经营约束 ≤ ${pct(current.adSpendRatioLimit)}` : ''),
+      portfolioKpi('广告归因销售占比', pctOrDash(metrics.adGmvShare)),
+      portfolioKpi('估算非广告归因销售', moneyOrDash(metrics.estimatedNaturalSales, shop.currency), `较上期 ${changePct(changes.estimatedNaturalSales)}`),
+    ]),
   ].join('');
   const mixStatus = $('#storeAdMixStatus');
   const mixNote = $('#storeAdMixNote');
   if (!availability.shopBi) {
     mixStatus.textContent = '缺少 BI，暂停拆分';
     mixStatus.className = 'pill warn';
-    mixNote.textContent = '广告花费、广告 GMV 和 ROAS 可用；但总销售额缺失，因此不计算广告占比和非广告销售。';
+    mixNote.textContent = '广告花费、广告 GMV 和 ROAS 可用；但总销售额缺失，因此不计算广告占比和非广告销售。导入卖家中心店铺数据报表后自动补齐这三项。';
     mixNote.classList.remove('hidden');
   } else if (metrics.adAttributionExceedsSales === true) {
     mixStatus.textContent = '口径不一致';
@@ -1039,18 +1118,21 @@ function renderStoreDetail(data) {
   if (contribution.available && data.productCardExactPeriod && data.previousProductCardExactPeriod) {
     contributionHost.innerHTML = contributionList('增长贡献 TOP', contribution.growth || [], shop.currency, 'positive') + contributionList('拖累 TOP', contribution.drag || [], shop.currency, 'negative');
   } else {
-    contributionHost.innerHTML = '<div class="store-contribution-unavailable">需要当前周期和上一等长周期的 Product Card 数据，才能计算 SKU 对店铺销售增长/下降的真实贡献。</div>';
+    contributionHost.innerHTML = `<div class="store-contribution-unavailable">需要当前周期（${escapeHtml(data.startDate)} → ${escapeHtml(data.endDate)}）和上一等长周期（${escapeHtml(data.previousStartDate)} → ${escapeHtml(data.previousEndDate)}）的 Product Card 数据，起止日必须与所选周期完全一致，才能计算 SKU 对店铺销售增长/下降的真实贡献。${escapeHtml(productCardPeriodText(periods))}</div>`;
   }
 
   const skus = data.skus || [];
-  $('#storeSkuCount').textContent = `${num(skus.length)} SKU`;
+  // ★ 没有精确 Product Card 时，这里列的是本期有广告数据的商品，不是全店 SKU 数。
+  $('#storeSkuCount').textContent = pcMissing
+    ? `${num(skus.length)} 个有广告数据的商品`
+    : `${num(skus.length)} SKU`;
   const skuDiagnosis = data.skuDiagnosis || {};
   $('#storeSkuSubtitle').textContent = data.productCardExactPeriod
     ? `本期 Product Card 已匹配；店铺 CVR 中位数 ${skuDiagnosis.cvrMedian == null ? '—' : pct(skuDiagnosis.cvrMedian)}，${num(skuDiagnosis.attentionCount)} 个商品需要优先关注。`
-    : `当前周期没有精确 Product Card；先使用广告信号定位异常，不做 SKU 销售贡献结论。`;
+    : `以下 ${num(skus.length)} 个商品来自本周期广告数据，不等于全店 SKU 数；当前周期没有精确 Product Card，先使用广告信号定位异常，不做 SKU 销售贡献结论。${productCardPeriodText(periods)}`;
   $('#storeSkuRows').innerHTML = skus.length
-    ? skus.map(item => `<tr data-store-item="${item.itemId}"><td>${productCellHtml(item, `<div class="item-name"><strong>${escapeHtml(item.itemSku || ('#' + item.itemId))}</strong><small>${escapeHtml(item.itemName || '')}</small></div>`)}</td><td>${moneyOrDash(item.totalSales, shop.currency)}</td><td class="${hasMetric(item.salesDelta) ? (Number(item.salesDelta) >= 0 ? 'positive' : 'negative') : ''}">${hasMetric(item.salesDelta) ? ((Number(item.salesDelta) >= 0 ? '+' : '') + formatMoney(item.salesDelta, shop.currency)) : '—'}</td><td>${pctOrDash(item.totalConversionRate)}</td><td>${moneyOrDash(item.adExpense, shop.currency)}</td><td>${moneyOrDash(item.broadGmv, shop.currency)}</td><td>${hasMetric(item.broadRoas) ? roas(item.broadRoas) : '—'}</td><td title="${escapeHtml([item.primarySignal && item.primarySignal.detail,item.primarySignal && item.primarySignal.action].filter(Boolean).join(' '))}"><span class="pill ${signalClass(item.primarySignal)}">${escapeHtml(item.primarySignal && item.primarySignal.title || '—')}</span></td></tr>`).join('')
-    : '<tr><td colspan="8" class="empty">当前周期没有商品层数据。</td></tr>';
+    ? skus.map(item => `<tr data-store-item="${item.itemId}"><td>${productCellHtml(item, `<div class="item-name"><strong>${escapeHtml(item.itemSku || ('#' + item.itemId))}</strong><small>${escapeHtml(item.itemName || '')}</small></div>`)}</td><td data-store-pc-col>${moneyOrDash(item.totalSales, shop.currency)}</td><td data-store-pc-col class="${hasMetric(item.salesDelta) ? (Number(item.salesDelta) >= 0 ? 'positive' : 'negative') : ''}">${hasMetric(item.salesDelta) ? ((Number(item.salesDelta) >= 0 ? '+' : '') + formatMoney(item.salesDelta, shop.currency)) : '—'}</td><td data-store-pc-col>${pctOrDash(item.totalConversionRate)}</td><td>${moneyOrDash(item.adExpense, shop.currency)}</td><td>${moneyOrDash(item.broadGmv, shop.currency)}</td><td>${hasMetric(item.broadRoas) ? roas(item.broadRoas) : '—'}</td><td title="${escapeHtml([item.primarySignal && item.primarySignal.detail,item.primarySignal && item.primarySignal.action].filter(Boolean).join(' '))}"><span class="pill ${signalClass(item.primarySignal)}">${escapeHtml(item.primarySignal && item.primarySignal.title || '—')}</span></td></tr>`).join('')
+    : `<tr><td colspan="${pcMissing ? 5 : 8}" class="empty">当前周期没有商品层数据。</td></tr>`;
 
   const signals = diagnosis.signals || [];
   $('#storeSignalList').innerHTML = signals.map((signal,index) => `<article class="store-signal ${signal.severity || 'neutral'}"><div class="store-signal-rank">${String(index + 1).padStart(2,'0')}</div><div><span class="pill ${signalClass(signal)}">${escapeHtml(signal.title)}</span><p>${escapeHtml(signal.detail || '')}</p>${signal.action ? `<div class="signal-action"><strong>下一步</strong> ${escapeHtml(signal.action)}</div>` : ''}</div></article>`).join('') || '<div class="empty-inline">暂无可用诊断信号。</div>';
@@ -1058,9 +1140,9 @@ function renderStoreDetail(data) {
   $('#storeTrendRows').innerHTML = (data.daily || []).length
     ? data.daily.map(row => {
         const eventText = row.event ? (row.event.eventType === 'DOUBLE_DAY' ? '双日' : row.event.eventType === 'PAYDAY_25' ? '25日' : row.event.eventType) : '普通日';
-        return `<tr><td>${escapeHtml(row.eventDate)}</td><td><span class="event-tag ${row.event ? 'special' : ''}">${escapeHtml(eventText)}</span></td><td>${moneyOrDash(row.sales, shop.currency)}</td><td>${numOrDash(row.orders)}</td><td>${numOrDash(row.productClicks)}</td><td>${pctOrDash(row.clickToOrder)}</td><td>${moneyOrDash(row.aov, shop.currency)}</td><td>${moneyOrDash(row.adExpense, shop.currency)}</td><td>${moneyOrDash(row.broadGmv, shop.currency)}</td><td>${hasMetric(row.broadRoas) && Number(row.adExpense) > 0 ? roas(row.broadRoas) : '—'}</td></tr>`;
+        return `<tr><td>${escapeHtml(row.eventDate)}</td><td><span class="event-tag ${row.event ? 'special' : ''}">${escapeHtml(eventText)}</span></td><td data-store-bi-col>${moneyOrDash(row.sales, shop.currency)}</td><td data-store-bi-col>${numOrDash(row.orders)}</td><td data-store-bi-col>${numOrDash(row.productClicks)}</td><td data-store-bi-col>${pctOrDash(row.clickToOrder)}</td><td data-store-bi-col>${moneyOrDash(row.aov, shop.currency)}</td><td>${moneyOrDash(row.adExpense, shop.currency)}</td><td>${moneyOrDash(row.broadGmv, shop.currency)}</td><td>${hasMetric(row.broadRoas) && Number(row.adExpense) > 0 ? roas(row.broadRoas) : '—'}</td></tr>`;
       }).join('')
-    : '<tr><td colspan="10" class="empty">当前周期没有每日数据。</td></tr>';
+    : `<tr><td colspan="${biMissing ? 5 : 10}" class="empty">当前周期没有每日数据。</td></tr>`;
 
   $$('[data-store-item]').forEach(row => {
     row.addEventListener('click', () => {

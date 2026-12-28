@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="google" content="notranslate">
   <title>电商运营系统</title>
-  <link rel="stylesheet" href="/styles.css?v=20261228-frontend-density-v1">
+  <link rel="stylesheet" href="/styles.css?v=20261228-store-diagnosis-clarity-v1">
   <link rel="stylesheet" href="/platform-connections-console.css?v=20261225-topbar-bell-v17">
   <link rel="stylesheet" href="/overview-dashboard.css?v=20261228-overview-dashboard-v1">
 </head>
@@ -279,7 +279,7 @@
               <h2 id="storeTitle">店铺诊断</h2>
               <p id="storeCompareSubtitle">与上一等长周期比较。</p>
             </div>
-            <div class="store-context-actions"><span id="storeBiStatus" class="pill neutral">数据检查中</span></div>
+            <div class="store-context-actions"><span id="storeBiStatus" class="pill neutral" data-i18n-skip>数据检查中</span></div>
           </div>
         </section>
 
@@ -287,6 +287,8 @@
           <div class="store-stage-heading"><div><span class="store-stage-index">01</span><h2>经营结果</h2><p>先看店铺结果：销售、订单、流量、转化和客单价。</p></div></div>
           <section id="storeSummary" class="kpi-grid store-outcome-grid"></section>
           <div id="storeSourceNote" class="store-data-note hidden"></div>
+          <!-- 经营结果整块缺数时，不再铺五个「—」：直接说清缺哪份报表、怎么补。 -->
+          <div id="storeDataGuide" class="store-data-guide hidden" data-i18n-skip></div>
         </section>
 
         <section class="panel store-driver-panel">
@@ -308,14 +310,14 @@
 
         <section class="panel store-sku-panel">
           <div class="panel-head">
-            <div><span class="store-stage-index">04</span><h2>SKU 贡献与异常</h2><p id="storeSkuSubtitle">优先看哪些 SKU 拉动增长、哪些 SKU 正在拖累，再下钻广告诊断。</p></div>
-            <span id="storeSkuCount" class="pill">0 SKU</span>
+            <div><span class="store-stage-index">04</span><h2>SKU 贡献与异常</h2><p id="storeSkuSubtitle" data-i18n-skip>优先看哪些 SKU 拉动增长、哪些 SKU 正在拖累，再下钻广告诊断。</p></div>
+            <span id="storeSkuCount" class="pill" data-i18n-skip>0 SKU</span>
           </div>
           <div id="storeSkuContribution" class="store-contribution-grid"></div>
           <div class="table-wrap store-sku-table-wrap">
             <table>
               <thead><tr>
-                <th>商品</th><th>本期销售额</th><th>较上期贡献</th><th>CVR</th><th data-shopee-metric="expense">广告花费</th><th data-shopee-metric="gmv">广告GMV</th><th data-shopee-metric="roas">ROAS</th><th>优先信号</th>
+                <th>商品</th><th data-store-pc-col>本期销售额</th><th data-store-pc-col>较上期贡献</th><th data-store-pc-col>CVR</th><th data-shopee-metric="expense">广告花费</th><th data-shopee-metric="gmv">广告GMV</th><th data-shopee-metric="roas">ROAS</th><th>优先信号</th>
               </tr></thead>
               <tbody id="storeSkuRows"><tr><td colspan="8" class="empty">等待商品数据。</td></tr></tbody>
             </table>
@@ -334,7 +336,7 @@
           <div class="panel-head"><div><h2>验证明细 · 每日经营趋势</h2><p>用于验证上面的诊断；双日和每月25日会单独标记。</p></div></div>
           <div class="table-wrap store-trend-table-wrap">
             <table>
-              <thead><tr><th>日期</th><th>活动</th><th>销售额</th><th>订单</th><th>商品点击</th><th>点击→订单</th><th>客单价</th><th data-shopee-metric="expense">广告花费</th><th data-shopee-metric="gmv">广告GMV</th><th data-shopee-metric="roas">ROAS</th></tr></thead>
+              <thead><tr><th>日期</th><th>活动</th><th data-store-bi-col>销售额</th><th data-store-bi-col>订单</th><th data-store-bi-col>商品点击</th><th data-store-bi-col>点击→订单</th><th data-store-bi-col>客单价</th><th data-shopee-metric="expense">广告花费</th><th data-shopee-metric="gmv">广告GMV</th><th data-shopee-metric="roas">ROAS</th></tr></thead>
               <tbody id="storeTrendRows"><tr><td colspan="10" class="empty">等待加载数据。</td></tr></tbody>
             </table>
           </div>
@@ -2657,7 +2659,7 @@
   <script src="/country-names-v1.js" defer></script>
   <script src="/shop-tag-v1.js" defer></script>
   <script src="/page-size-ui-v1.js" defer></script>
-  <script src="/app.js?v=20261228-tiktok-orders-fx-v2" defer></script>
+  <script src="/app.js?v=20261228-store-diagnosis-clarity-v1" defer></script>
   <script src="/overview-dashboard-v1.js?v=20261228-overview-dashboard-v1" defer></script>
   <script src="/shop-select-ui-v2.js" defer></script>
   <script src="/funnel-ui-v1.js?v=20261228-funnel-products-empty-v1" defer></script>

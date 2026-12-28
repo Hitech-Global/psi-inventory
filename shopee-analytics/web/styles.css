@@ -6668,3 +6668,20 @@ tbody td{padding:5px 9px;border-bottom-color:var(--ap-hairline-soft)}
 .tk-acct-state{display:inline-flex;align-items:center;padding:1px 7px;border-radius:999px;font-size:10.5px;white-space:nowrap}
 .tk-acct-state.is-ok{background:#ecfdf3;color:#027a48}
 .tk-acct-state.is-missing{background:#fef3f2;color:#b42318}
+
+/* ── 店铺诊断：缺数时收起不可用列，并给出可执行的补数入口 ────────────
+   五项经营结果同属一份卖家中心店铺数据报表；整份没导入时，
+   不再铺满「—」，而是把空列收起、把缺的报表与导入入口说清。 */
+#storeDetail.bi-missing [data-store-bi-col],
+#storeDetail.pc-missing [data-store-pc-col]{display:none}
+.metric-source.pending{background:#fff1e6;color:#a45a12}
+.store-data-guide{margin:12px 2px 0;padding:14px 16px;border:1px solid #f0d9a1;border-radius:14px;background:#fffaf0;color:#805b12;font-size:12px;line-height:1.6}
+.store-guide-head{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.store-guide-head strong{font-size:13px;color:#6b4710}
+.store-data-guide p{margin:8px 0 0}
+.store-guide-actions{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-top:11px}
+.store-guide-actions button{font-size:12px}
+.store-guide-actions span{color:#8a6a24;font-size:11px}
+.store-guide-sub{margin-top:11px;padding-top:10px;border-top:1px dashed #e8cd98;color:#6b4710}
+.store-inline-note{padding:10px 12px;border-radius:12px;background:#f7f7f8;color:#6e6e73;font-size:12px;line-height:1.55}
+.store-driver-grid.is-inline-note{display:block}

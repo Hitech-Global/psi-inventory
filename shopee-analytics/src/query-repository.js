@@ -2263,6 +2263,31 @@ class ShopeeQueryRepository {
     });
   }
 
+  /**
+   * 这家店已经导进来的 Product Card 周期有哪些。
+   *
+   * ★ 商品层数据要求 start_date / end_date 与所选周期**完全相等**才算命中，
+   *   差一天就整份用不上。库里明明有数据、页面却说「没有精确 Product Card」，
+   *   看起来就像信息丢了。把这些已存在的区间摆出来，读者能自己核对差在哪。
+   */
+  async getShopProductCardPeriods({ shopId, limit = 12 }) {
+    const safeLimit = Math.max(1, Math.min(50, Number(limit) || 12));
+    const result = await this.pool.query(
+      `SELECT start_date, end_date, COUNT(*)::int AS rows
+       FROM shopee_product_card_period
+       WHERE shop_id=$1
+       GROUP BY start_date, end_date
+       ORDER BY start_date DESC, end_date DESC
+       LIMIT $2`,
+      [shopId, safeLimit],
+    );
+    return result.rows.map(row => ({
+      startDate: String(row.start_date).slice(0, 10),
+      endDate: String(row.end_date).slice(0, 10),
+      rows: Number(row.rows || 0),
+    }));
+  }
+
   async getShopSkuOverview({ shopId, startDate, endDate, limit = 100 }) {
     const safeLimit = Math.max(1, Math.min(500, Number(limit) || 100));
     const result = await this.pool.query(

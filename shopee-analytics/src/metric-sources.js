@@ -23,6 +23,7 @@
  *   'api'      —— 应用同步来的，会自己更新
  *   'import'   —— 卖家中心导出后导入的，只到导入那天
  *   'mixed'    —— 两种都有，用了其中一种（要说是哪一种）
+ *   'pending'  —— 同一份报表还没导入，缺的是导入动作，不是这个值本身
  *   'none'     —— 没有数
  */
 
@@ -30,6 +31,7 @@ const SOURCE_LABELS = Object.freeze({
   api: 'API 同步',
   import: '导出导入',
   mixed: '部分导出',
+  pending: '待导入',
   none: '没有数据',
 });
 
@@ -37,6 +39,7 @@ const SOURCE_HINTS = Object.freeze({
   api: '由应用同步取得，会自己更新',
   import: '由卖家中心导出后导入，只到导入那天为止',
   mixed: '一部分来自导出，一部分来自同步',
+  pending: '来自卖家中心的店铺数据报表，需导入该报表后才有数',
   none: '这一项现在没有数',
 });
 
@@ -50,6 +53,20 @@ function metricSources(row = {}, options = {}) {
   const shopBiAvailable = Boolean(row.shopBiAvailable);
   const hasBi = shopBiAvailable && row.sales !== null && row.sales !== undefined;
   const hasOrders = options.orderFallback !== false;
+
+  // ★ 这五项其实来自同一份卖家中心「店铺数据」报表 ——
+  //   报表整份没导进来时，不能把其中两项说成「导出导入」（像只差导入），
+  //   另三项说成「没有数据」。缺的是同一个导入动作，标成同一个「待导入」。
+  //   ★ 只在店铺诊断页明确传入时使用；总览页沿用原来的细分口径。
+  if (options.shopBiMissing) {
+    return {
+      sales: 'pending',
+      orders: 'pending',
+      productClicks: 'pending',
+      clickToOrder: 'pending',
+      aov: 'pending',
+    };
+  }
 
   const sources = {
     // 销售额：BI 报表里有就用 BI 的，否则用订单金额。
@@ -147,10 +164,14 @@ function sourceSummary(sources = {}) {
   if (!values.length) return { kind: 'none', apiCount: 0, importCount: 0 };
   const apiCount = values.filter(value => value === 'api').length;
   const importCount = values.filter(value => value === 'import' || value === 'mixed').length;
-  if (apiCount && importCount) return { kind: 'mixed', apiCount, importCount };
-  if (apiCount) return { kind: 'api', apiCount, importCount: 0 };
-  if (importCount) return { kind: 'import', apiCount: 0, importCount };
-  return { kind: 'none', apiCount: 0, importCount: 0 };
+  const pendingCount = values.filter(value => value === 'pending').length;
+  if (!apiCount && !importCount && pendingCount) {
+    return { kind: 'pending', apiCount: 0, importCount: 0, pendingCount };
+  }
+  if (apiCount && importCount) return { kind: 'mixed', apiCount, importCount, pendingCount };
+  if (apiCount) return { kind: 'api', apiCount, importCount: 0, pendingCount };
+  if (importCount) return { kind: 'import', apiCount: 0, importCount, pendingCount };
+  return { kind: 'none', apiCount: 0, importCount: 0, pendingCount };
 }
 
 function sourceLabel(kind) {

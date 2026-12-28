@@ -2935,7 +2935,7 @@ function createShopeeAnalyticsRouter({
       }
 
       const previous = previousPeriod(startDate, endDate);
-      const [currentOverview, previousOverview, daily, skus, previousSkus] = await Promise.all([
+      const [currentOverview, previousOverview, daily, skus, previousSkus, productCardPeriods] = await Promise.all([
         queryRepository.getPortfolioOverview({
           startDate,
           endDate,
@@ -2949,9 +2949,16 @@ function createShopeeAnalyticsRouter({
         queryRepository.getShopDailyTrend({ shopId, startDate, endDate }),
         queryRepository.getShopSkuOverview({ shopId, startDate, endDate, limit: 200 }),
         queryRepository.getShopSkuOverview({ shopId, startDate: previous.startDate, endDate: previous.endDate, limit: 200 }),
+        // 已导入但周期对不上的 Product Card 也要看得见，别让人以为数据凭空消失。
+        typeof queryRepository.getShopProductCardPeriods === 'function'
+          ? queryRepository.getShopProductCardPeriods({ shopId }).catch(() => [])
+          : Promise.resolve([]),
       ]);
 
       const current = storeDetailMetrics(currentOverview.shops[0] || null);
+      const expectedDays = Math.round(
+        (Date.parse(`${endDate}T00:00:00Z`) - Date.parse(`${startDate}T00:00:00Z`)) / 86400000,
+      ) + 1;
 
       // ★ 这家店的 BI 报表是同步来的，还是导进来的 ——
       //   页面上要标出来：导进来的只到导入那天，
@@ -2960,7 +2967,12 @@ function createShopeeAnalyticsRouter({
         ? await shopBiRepository.importFacts({ shopId, startDate, endDate })
         : null;
       const biImported = biFacts ? biIsImported(biFacts) : false;
-      const sources = metricSources(current || {}, { biIsImported: biImported });
+      const sources = metricSources(current || {}, {
+        biIsImported: biImported,
+        // 这五项同属一份卖家中心店铺数据报表：整份没导入时统一标「待导入」，
+        // 不再出现两项「导出导入」+ 三项「没有数据」的自相矛盾标注。
+        shopBiMissing: !Boolean(current && current.shopBiAvailable),
+      });
       const summary = sourceSummary(sources);
       const prior = storeDetailMetrics(previousOverview.shops[0] || null);
 
@@ -3025,9 +3037,14 @@ function createShopeeAnalyticsRouter({
         },
         productCardExactPeriod: skus.some(row => row.hasProductCard),
         previousProductCardExactPeriod: previousSkus.some(row => row.hasProductCard),
+        // 已导入的 Product Card 周期（哪怕与所选周期对不上），用于说明「数据其实在，只是周期不匹配」。
+        productCardPeriods: Array.isArray(productCardPeriods) ? productCardPeriods : [],
         dataAvailability: {
           shopBi: Boolean(current && current.shopBiAvailable),
           shopBiDays: Number(current && current.shopBiDays || 0),
+          // 只要有 1 天 BI 就拿它跟广告整周期比，会低估：把覆盖天数明写出来。
+          expectedDays,
+          biCoverage: expectedDays > 0 ? Math.min(1, Number(current && current.shopBiDays || 0) / expectedDays) : 0,
           ads: Boolean(current && current.adDataAvailable),
           adDays: Number(current && current.adDays || 0),
           productCard: skus.some(row => row.hasProductCard),
@@ -3049,12 +3066,14 @@ function createShopeeAnalyticsRouter({
           api: sourceLabel('api'),
           import: sourceLabel('import'),
           mixed: sourceLabel('mixed'),
+          pending: sourceLabel('pending'),
           none: sourceLabel('none'),
         },
         metricSourceHints: {
           api: sourceHint('api'),
           import: sourceHint('import'),
           mixed: sourceHint('mixed'),
+          pending: sourceHint('pending'),
           none: sourceHint('none'),
         },
       });
