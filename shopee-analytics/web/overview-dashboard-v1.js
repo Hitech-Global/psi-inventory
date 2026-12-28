@@ -329,10 +329,12 @@
       </div>
       <div class="od-dist-body">
         <div class="od-map-box">${renderMap(regions)}</div>
+        <div class="od-dist-table-wrap">
         <table class="od-dist-table">
           <thead><tr><th>排名</th><th>城市</th><th>有效销量</th><th>有效订单量</th><th>有效订单量占比</th></tr></thead>
           <tbody>${body || '<tr><td colspan="5" class="od-empty-inline">当前范围暂无地区分布数据</td></tr>'}</tbody>
         </table>
+        </div>
       </div>
     </article>`;
   }
