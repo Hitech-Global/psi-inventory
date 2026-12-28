@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="google" content="notranslate">
   <title>电商运营系统</title>
-  <link rel="stylesheet" href="/styles.css?v=20261228-store-diagnosis-clarity-v1">
+  <link rel="stylesheet" href="/styles.css?v=20261228-store-diagnosis-traffic-tab-v2">
   <link rel="stylesheet" href="/platform-connections-console.css?v=20261225-topbar-bell-v17">
   <link rel="stylesheet" href="/overview-dashboard.css?v=20261228-overview-dashboard-v1">
 </head>
@@ -33,7 +33,8 @@
         <div class="side-group">
           <div class="side-group-title">Shopee</div>
           <button class="side-item active" data-view="overview" type="button">经营总览</button>
-          <button class="side-item" data-view="store" type="button">店铺诊断</button>
+          <!-- 「店铺诊断」已并入「流量诊断」的第三个页签；一级导航不再单列，
+               从经营总览的店铺行下钻仍会直接落到该页签。 -->
           <button class="side-item" data-view="traffic" type="button">流量诊断</button>
           <button class="side-item" data-view="orders" type="button">Shopee订单</button>
           <button class="side-item" data-view="erp" type="button">店铺活动</button>
@@ -145,6 +146,14 @@
     </section>
     <div id="dataSyncNotice" class="data-sync-notice hidden" role="status"></div>
     <div id="tiktokFreshnessBar" class="tk-freshness-bar hidden" role="status" aria-live="polite"></div>
+
+    <!-- ★ 流量诊断页签栏：广告诊断 / 流量漏斗 / 店铺诊断。
+         原侧边栏「店铺诊断」一级入口并入此处，三个页签共用侧边栏高亮与店铺筛选。 -->
+    <div id="trafficTabs" class="traffic-tabs hidden" role="tablist" aria-label="流量诊断">
+      <button class="content-tab active" type="button" role="tab" id="trafficTabAds" aria-selected="true" data-traffic-tab="ads">广告诊断</button>
+      <button class="content-tab" type="button" role="tab" id="trafficTabFunnel" aria-selected="false" tabindex="-1" data-traffic-tab="funnel">流量漏斗</button>
+      <button class="content-tab" type="button" role="tab" id="trafficTabStore" aria-selected="false" tabindex="-1" data-traffic-tab="store">店铺诊断</button>
+    </div>
 
     <section id="view-overview" class="view-section">
       <div id="overviewDashboard" class="hidden"></div>
@@ -343,11 +352,6 @@
         </section>
       </div>
     </section>
-
-    <div id="trafficTabs" class="traffic-tabs hidden" role="tablist" aria-label="流量诊断">
-      <button class="content-tab active" type="button" role="tab" id="trafficTabAds" aria-selected="true" data-traffic-tab="ads">广告诊断</button>
-      <button class="content-tab" type="button" role="tab" id="trafficTabFunnel" aria-selected="false" tabindex="-1" data-traffic-tab="funnel">流量漏斗</button>
-    </div>
 
     <section id="view-ads" class="view-section hidden">
       <div id="adsShopPrompt" class="selection-prompt hidden">
@@ -2659,7 +2663,7 @@
   <script src="/country-names-v1.js" defer></script>
   <script src="/shop-tag-v1.js" defer></script>
   <script src="/page-size-ui-v1.js" defer></script>
-  <script src="/app.js?v=20261228-store-diagnosis-clarity-v1" defer></script>
+  <script src="/app.js?v=20261228-store-diagnosis-traffic-tab-v2" defer></script>
   <script src="/overview-dashboard-v1.js?v=20261228-overview-dashboard-v1" defer></script>
   <script src="/shop-select-ui-v2.js" defer></script>
   <script src="/funnel-ui-v1.js?v=20261228-funnel-products-empty-v1" defer></script>

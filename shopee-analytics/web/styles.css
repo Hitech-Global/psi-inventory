@@ -3169,8 +3169,9 @@ details.apps-advanced>.apps-note-line{margin:8px 2px 0}
   background:#fff;color:var(--ink);font-weight:600;
   box-shadow:0 1px 3px rgba(0,0,0,.12),0 0 0 .5px rgba(0,0,0,.04);
 }
-/* ── 流量诊断页签栏（广告诊断 / 流量漏斗）────────────────────────────
-   复用 .content-tab 的交互，仅加一个顶部间距与下边距，让页签与下方内容分开。 */
+/* ── 流量诊断页签栏（广告诊断 / 流量漏斗 / 店铺诊断）──────────────────
+   复用 .content-tab 的交互，仅加一个顶部间距与下边距，让页签与下方内容分开；
+   三个页签共用一行，窄屏下不换行挤压。 */
 .traffic-tabs{display:inline-flex;gap:2px;padding:3px;border-radius:10px;background:rgba(0,0,0,.055);margin-bottom:14px}
 /* ── 联盟营销 · 下级板块页签 ──────────────────────────────────────────
    18 张表按信息类型分 8 块（总览 / 达人 / 内容 / 转化订单 / 开放推广 / 定向活动 / 优化建议 / 结算账单），
