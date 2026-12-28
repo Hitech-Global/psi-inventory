@@ -316,6 +316,7 @@
     ['店铺活动', 'Store Activities'],
     ['店铺健康', 'Store Health'],
     ['视频与直播', 'Video & Livestream'],
+    ['内容营销', 'Content Marketing'],
     ['经营数据', 'Business Data'],
     ['达人概览', 'Creator Overview'],
     ['用户管理', 'User Management'],

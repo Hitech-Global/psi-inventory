@@ -55,6 +55,7 @@
     ['店铺活动', 'Atividades da Loja', 'Actividades de la Tienda'],
     ['店铺健康', 'Saúde da loja', 'Salud de la tienda'],
     ['视频与直播', 'Vídeos e lives', 'Vídeos y directos'],
+    ['内容营销', 'Marketing de Conteúdo', 'Marketing de Contenidos'],
     ['经营数据', 'Dados de desempenho', 'Datos de rendimiento'],
     ['达人概览', 'Visão geral de criadores', 'Resumen de creadores'],
     ['用户管理', 'Gerenciamento de usuários', 'Gestión de usuarios'],

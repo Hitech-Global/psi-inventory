@@ -84,3 +84,22 @@ console.log('Shopee English UI and export-field mapping contract: ok');
   assert.ok(i18n.includes('/i18n-langs-v1.js'), 'i18n-v1.js must lazy-load i18n-langs-v1.js on demand');
   assert.ok(i18n.includes('/i18n-pt-es-v1.js'), 'i18n-v1.js must lazy-load i18n-pt-es-v1.js on demand');
 }
+
+// 侧栏内容入口统一叫「内容营销」（原「视频与直播」）：主站文案与全部语种词典同步。
+{
+  assert.match(index, /<button[^>]*data-view="content"[^>]*>内容营销<\/button>/,
+    'sidebar content entry must read 内容营销');
+  assert.ok(i18n.includes("['内容营销', 'Content Marketing']"), 'en dictionary missing 内容营销');
+  const ptEs = read('web/i18n-pt-es-v1.js');
+  assert.ok(ptEs.includes("['内容营销', 'Marketing de Conteúdo', 'Marketing de Contenidos']"),
+    'pt/es dictionaries missing 内容营销');
+  const langs = read('web/i18n-langs-v1.js');
+  for (const entry of [
+    "['内容营销', 'Pemasaran Konten']",
+    "['内容营销', 'การตลาดเนื้อหา']",
+    "['内容营销', 'Tiếp thị Nội dung']",
+    '["内容营销", "コンテンツマーケティング"]',
+  ]) {
+    assert.ok(langs.includes(entry), `i18n-langs-v1.js missing ${entry}`);
+  }
+}
