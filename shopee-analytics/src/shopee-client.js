@@ -87,7 +87,10 @@ class ShopeeClient {
         err.status = response.status;
         err.code = payload.error || null;
         err.requestId = payload.request_id || null;
-        err.kind = err.code === 'ads_rate_limit_shop_api' ? 'RATE_LIMIT' : 'SHOPEE_API_ERROR';
+        // Shopee 广告接口既会返回店铺级限流 ads_rate_limit_shop_api，
+        // 也会返回总接口限流 ads_rate_limit_total_api。两者都必须归入 RATE_LIMIT
+        // 走退避重试；漏掉 total_api 会被当成普通业务错误直接中断整店同步。
+        err.kind = /^ads_rate_limit_/.test(String(err.code || '')) ? 'RATE_LIMIT' : 'SHOPEE_API_ERROR';
         const retryAfter = response.headers && response.headers.get('retry-after');
         if (/^\d+$/.test(String(retryAfter || ''))) err.retryAfterSeconds = Number(retryAfter);
         throw err;

@@ -3,9 +3,9 @@
 /**
  * Shopee Open Platform 限流退避策略
  * ============================================================================================
- * 背景：Shopee 广告类接口对单店铺有 QPS 限制，超限返回
+ * 背景：Shopee 广告类接口对单店铺与总接口都有 QPS 限制，超限返回
  *   - HTTP 429，或
- *   - error code `ads_rate_limit_shop_api`
+ *   - error code `ads_rate_limit_shop_api` / `ads_rate_limit_total_api`
  * src/shopee-client.js 已把这类错误标记为 `err.kind === 'RATE_LIMIT'`，
  * 并在响应带 `Retry-After` 时解析出 `err.retryAfterSeconds`，但此前没有任何消费方，
  * 限流会直接冒泡为一次同步失败。

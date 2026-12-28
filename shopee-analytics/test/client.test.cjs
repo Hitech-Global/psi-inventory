@@ -83,6 +83,21 @@ const client = new ShopeeClient({
     () => rateLimited.shopRequest({ path: '/api/v2/ads/get_gms_item_performance', shopId: 456, accessToken: 'token' }),
     error => error.kind === 'RATE_LIMIT' && error.code === 'ads_rate_limit_shop_api' && error.retryAfterSeconds === 12,
   );
+
+  // ★ Shopee 广告总接口限流（线上 GMS_WINDOW 实际返回的错误码）：
+  //   必须与店铺级限流一样归入 RATE_LIMIT，否则退避重试不会触发。
+  const totalRateLimited = new ShopeeClient({
+    partnerId: '123', partnerKey: 'secret',
+    retryOptions: { sleep: async () => {} },
+    fetchImpl: async () => ({
+      ok: false, status: 429, text: async () => '{"error":"ads_rate_limit_total_api"}',
+      headers: { get: () => null },
+    }),
+  });
+  await assert.rejects(
+    () => totalRateLimited.shopRequest({ path: '/api/v2/ads/get_gms_item_performance', shopId: 456, accessToken: 'token' }),
+    error => error.kind === 'RATE_LIMIT' && error.code === 'ads_rate_limit_total_api',
+  );
   console.log('shopee client tests: ok');
 })().catch(error => {
   console.error(error);
