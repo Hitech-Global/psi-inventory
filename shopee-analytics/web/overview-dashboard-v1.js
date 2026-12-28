@@ -105,7 +105,7 @@
         <div class="od-card-tools"><span>更新时间：${esc(data.displayTime || '')}</span><span class="od-gear">⚙</span></div>
       </div>
       <div class="od-rt-grid">
-        ${item('有效销售额 (CNY)', money(rt.sales), money(rt.prevSales), '有效订单的实付金额合计（CNY）')}
+        ${item('有效销售额(CNY)', money(rt.sales), money(rt.prevSales), '有效订单的实付金额合计（CNY）')}
         ${item('有效订单量', num(rt.orders), num(rt.prevOrders), '已付款且在履约 / 完成的订单笔数')}
         ${item('有效销量', num(rt.units), num(rt.prevUnits), '有效订单中的商品件数')}
       </div>
@@ -163,8 +163,8 @@
       ['today', '今日'], ['7d', '近7天'], ['30d', '近30天'], ['lastMonth', '上月'],
     ].map(([key, label]) => `<button type="button" class="od-period-tab ${state.period === key ? 'active' : ''}" data-od-period="${key}">${label}</button>`).join('');
     const tiles = [
-      { label: '销售额 (CNY)', value: money(cur.sales), change: cur.change?.sales, focus: false },
-      { label: '有效销售额 (CNY)', value: money(cur.validSales), change: cur.change?.validSales, focus: true },
+      { label: '销售额(CNY)', value: money(cur.sales), change: cur.change?.sales, focus: false },
+      { label: '有效销售额(CNY)', value: money(cur.validSales), change: cur.change?.validSales, focus: true },
       { label: '订单量', value: num(cur.orders), change: cur.change?.orders, focus: false },
       { label: '有效订单量', value: num(cur.validOrders), change: cur.change?.validOrders, focus: false },
     ].map(tile => `<div class="od-kpi-tile ${tile.focus ? 'is-focus' : ''}">
