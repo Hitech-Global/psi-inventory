@@ -437,13 +437,31 @@
     const byParent = Boolean(payload && payload.byParent);
 
     if (!rows.length) {
-      panel.classList.add('hidden');
+      // ★ 无数据时不再整个隐藏面板留下大片空白，而是保留标题、给出明确的空状态，
+      //   让「每日流量漏斗」页面下方不显得没做完、半截是空的。
+      panel.classList.remove('hidden');
       const summary = document.querySelector('#funnelProductsSummary');
+      const dropoffs = document.querySelector('#funnelDropoffs');
+      const tableWrap = panel.querySelector('.funnel-products-table-wrap');
       if (summary) summary.classList.add('hidden');
+      if (dropoffs) dropoffs.classList.add('hidden');
+      if (tableWrap) tableWrap.classList.add('hidden');
+      body.innerHTML = '';
+      let empty = panel.querySelector('.funnel-products-empty');
+      if (!empty) {
+        empty = document.createElement('div');
+        empty.className = 'funnel-products-empty';
+        panel.appendChild(empty);
+      }
+      empty.textContent = '当前区间没有商品级流量数据。访客、浏览、收藏与加购这些数需要从卖家中心导出报表导入后才有。';
       return;
     }
 
     panel.classList.remove('hidden');
+    const prevEmpty = panel.querySelector('.funnel-products-empty');
+    if (prevEmpty) prevEmpty.remove();
+    const tableWrap = panel.querySelector('.funnel-products-table-wrap');
+    if (tableWrap) tableWrap.classList.remove('hidden');
     head.innerHTML = renderProductHead();
     body.innerHTML = sortProducts(rows).map(row => renderProductRow(row, currency)).join('');
     renderProductSummary(totals, currency);

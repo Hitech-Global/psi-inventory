@@ -780,6 +780,7 @@ tbody td{font-weight:400}
    这些数是卖家中心导出的，期间合计，不是逐日。表头下面写明了这一点，
    免得被拿去和上面的逐日数字对照。 */
 .funnel-products-panel{margin-top:16px}
+.funnel-products-empty{margin:14px 16px 16px;padding:22px 18px;border:1px dashed var(--line);border-radius:12px;text-align:center;color:var(--ink-2);font-size:12.5px;line-height:1.6;background:#fafbfc}
 .funnel-products-summary{grid-template-columns:repeat(7,minmax(110px,1fr));padding:14px 16px 0}
 .funnel-products-summary .kpi-value{font-size:18px}
 .funnel-products-table-wrap{max-height:620px;border:1px solid #eaecf0;border-radius:14px;overflow:auto}
