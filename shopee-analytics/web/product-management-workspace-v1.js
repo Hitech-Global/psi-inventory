@@ -705,12 +705,12 @@
     $('#productsThresholdModal').classList.remove('hidden');
   }
 
-  function openDetail(shopId, itemId) {
+  function openDetail(shopId, itemId, initialTab) {
     if (!window.ShopeeProductDetail?.open) {
       toast('商品详情组件未加载，请刷新页面重试', 'error');
       return;
     }
-    return window.ShopeeProductDetail.open(shopId, itemId);
+    return window.ShopeeProductDetail.open(shopId, itemId, initialTab);
   }
 
   function switchTab(tab) {
@@ -823,7 +823,7 @@
       const riskCard = event.target.closest('[data-risk-filter]'); if (riskCard) { state.riskTypeFilter = state.riskTypeFilter === riskCard.dataset.riskFilter ? '' : riskCard.dataset.riskFilter; state.riskPage = 1; switchTab('risks'); return; }
       const sort = event.target.closest('[data-sort]'); if (sort) { const key = sort.dataset.sort; state.sortDir = state.sortBy === key && state.sortDir === 'desc' ? 'asc' : 'desc'; state.sortBy = key; state.page = 1; load().catch(() => {}); return; }
       const toggle = event.target.closest('[data-toggle-item]'); if (toggle) { const key = toggle.dataset.toggleItem; state.expandedItems.has(key) ? state.expandedItems.delete(key) : state.expandedItems.add(key); if (state.data) renderGroupedItems(state.data); return; }
-      const detail = event.target.closest('[data-product-detail]'); if (detail) { const [shopId, itemId] = detail.dataset.productDetail.split(':'); return openDetail(shopId, itemId); }
+      const detail = event.target.closest('[data-product-detail]'); if (detail) { const [shopId, itemId] = detail.dataset.productDetail.split(':'); const initialTab = detail.classList.contains('pm-item-toggle') ? 'specs' : undefined; return openDetail(shopId, itemId, initialTab); }
       const discountHistory = event.target.closest('[data-discount-history]'); if (discountHistory) return openDiscountHistory(discountHistory.dataset.discountHistory);
       const shopDetail = event.target.closest('[data-shop-detail]'); if (shopDetail) { const [sid, rtype] = shopDetail.dataset.shopDetail.split(':'); return openShopDetail(sid, rtype); }
       const maxDialog = event.target.closest('[data-max-dialog]'); if (maxDialog) { const dialog = document.getElementById(maxDialog.dataset.maxDialog); if (dialog) dialog.classList.toggle('pm-dialog-maximized'); return; }

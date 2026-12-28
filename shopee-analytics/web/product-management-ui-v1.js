@@ -2211,8 +2211,11 @@
     });
   }
 
-  async function openProductDetail(shopId, itemId) {
+  async function openProductDetail(shopId, itemId, initialTab) {
     bindDetailControls();
+    // ★ 「展开 SKU」等入口可指定初始页签（如 specs），打开后直接落在该页签；
+    //   普通入口（商品标题 / 详情按钮）则回到「概览」，避免沿用上次的页签位置。
+    detailActiveTab = initialTab || 'overview';
     const modal = document.getElementById('productDetailModal');
     if (!modal) return;
     const body = document.getElementById('productDetailBody');
