@@ -717,11 +717,23 @@ class ShopeeSyncService {
       throw new Error('A user number is required to read the videos');
     }
     const { client, accessToken } = await resolveRole(this.roleClients, 'VIDEO', person);
-    // ★ 概览接口一次只给一天（period_type=Day），
-    //   而且 end_date 必须**早于当天** —— 平台的数据至少晚一天。
+    // ★ 概览接口一次只给一天（period_type=Day），漏抓一天就永久缺一天。
+    //   所以从库里已有的最新一天续上（最多回补 7 天），再叠加调用方给的
+    //   startDate（通常是昨天），令牌过期或调度暂停恢复后能自己把洞补上。
+    let effectiveStart = startDate;
+    if (this.videoRepository && typeof this.videoRepository.latestEventDate === 'function') {
+      const latest = await this.videoRepository.latestEventDate({ shopId: this.shopId });
+      if (latest) {
+        const floor = addDaysIso(endDate, -8);
+        const next = addDaysIso(latest, 1);
+        const resume = next > floor ? next : floor;
+        if (resume < effectiveStart) effectiveStart = resume;
+      }
+    }
+    // ★ end_date 必须**早于当天** —— 平台的数据至少晚一天。
     //   所以这里一天一天地问：endDate 不含（它就是「今天」那一头）。
     const days = [];
-    for (let day = startDate; day < endDate && days.length < 93; day = addDaysIso(day, 1)) {
+    for (let day = effectiveStart; day < endDate && days.length < 93; day = addDaysIso(day, 1)) {
       days.push(day);
     }
     let dayCount = 0;
@@ -757,7 +769,7 @@ class ShopeeSyncService {
       appRole: 'VIDEO',
       endpointKey: 'videoPerformanceList',
       shopId: this.shopId,
-      eventDateFrom: startDate,
+      eventDateFrom: effectiveStart,
       eventDateTo: endDate,
       requestJson: {
         period_type: 'Last30d',

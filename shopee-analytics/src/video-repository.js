@@ -53,6 +53,24 @@ class ShopeeVideoRepository {
   }
 
   /**
+   * The newest day this shop already has, across daily overview and video items.
+   *
+   * Used to heal gaps after a paused sync: the platform answers the overview
+   * one day at a time, so a day that was skipped is otherwise lost forever.
+   */
+  async latestEventDate({ shopId }) {
+    const result = await this.pool.query(
+      `SELECT max(day)::text AS latest FROM (
+         SELECT max(event_date) AS day FROM shopee_video_daily WHERE shop_id = $1
+         UNION ALL SELECT max(event_date) AS day FROM shopee_video_item WHERE shop_id = $1
+       ) t`,
+      [shopId],
+    );
+    const latest = result.rows[0] && result.rows[0].latest;
+    return latest ? String(latest).slice(0, 10) : null;
+  }
+
+  /**
    * One video, on one day.
    */
   async upsertItem({ shopId, videoId, eventDate, title, status, publishedAt, detail }) {

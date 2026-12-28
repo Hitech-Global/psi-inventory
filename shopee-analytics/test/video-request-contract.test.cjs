@@ -19,6 +19,7 @@ const assert = require('assert');
 const test = require('node:test');
 
 const { fetchVideoOverview, fetchVideoList } = require('../src/sync-video');
+const { ShopeeSyncService } = require('../src/sync-service');
 
 function recorder() {
   const calls = [];
@@ -65,4 +66,31 @@ test('the page size never goes above what the platform allows', async () => {
     startDate: '2026-12-04', endDate: '2026-12-04', pageNo: 1, pageSize: 500,
   });
   assert.strictEqual(calls[0].query.page_size, 20);
+});
+
+test('video sync heals missed days from the latest stored date', async () => {
+  const calls = [];
+  const client = {
+    async userRequest({ path, query }) {
+      calls.push({ path, query });
+      return { response: { key_metric: {}, engagement: {}, fetched_date_range: query.end_date, list: [] } };
+    },
+  };
+  const daily = [];
+  const videoRepository = {
+    async latestEventDate() { return '2026-12-22'; },
+    async upsertDaily({ eventDate }) { daily.push(eventDate); },
+    async upsertItem() {},
+  };
+  const service = new ShopeeSyncService({
+    shopId: 1520133690,
+    roleClients: {
+      VIDEO: { client, async getAccessToken() { return 'token'; } },
+    },
+    videoRepository,
+  });
+  await service.syncVideos({ userId: 1520943469, startDate: '2026-12-27', endDate: '2026-12-28' });
+  assert.deepStrictEqual(daily, ['2026-12-23', '2026-12-24', '2026-12-25', '2026-12-26', '2026-12-27']);
+  const listCall = calls.find(c => c.path.includes('get_video_performance_list'));
+  assert.strictEqual(listCall.query.end_date, '2026-12-27');
 });
