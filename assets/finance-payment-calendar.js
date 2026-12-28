@@ -422,38 +422,23 @@ function fcYearMonthLabel(year, monthIndex) {
   return fcParseISO(iso).toLocaleDateString(locale, { month: 'long' });
 }
 function fcRenderYearGrid(items) {
-  const state = _financeCalendarState;
-  const summary = fcYearlySummary(items, state.currentDate, state.today);
-  const year = summary.yearKey;
-  const selectedMonth = Number(String(state.currentDate).slice(5, 7)) - 1;
-  let html = '<section class="fcal-year-view"><div class="fcal-year-view-note">' +
-    fcEsc(fcText('全年付款分布 · 点击月份进入月视图 · 各币种独立汇总，不跨币种相加', 'Annual payment overview · Select a month to open its calendar · Currencies are kept separate', 'Ringkasan pembayaran tahunan · Pilih bulan untuk membuka kalender · Mata uang ditampilkan terpisah')) +
-    '</div><div class="fcal-year-grid">';
-  summary.months.forEach((month, index) => {
-    const currencies = Object.keys(month.totals || {}).sort();
-    let detail = '';
-    currencies.forEach(currency => {
-      const values = month.totals[currency];
-      const pct = values.gross > 0 ? Math.max(0, Math.min(100, Math.round(values.settled / values.gross * 100))) : 0;
-      const overdueAmount = Number(month.overdue[currency] || 0);
-      detail += '<div class="fcal-year-currency"><div class="fcal-year-currency-head"><strong>' + fcEsc(currency) +
-        '</strong><span>' + values.count + ' ' + fcEsc(fcText('笔', 'items', 'item')) + '</span></div>' +
-        '<div class="fcal-year-currency-line"><span>' + fcEsc(fcText('应付', 'Payable', 'Tagihan')) + '</span><strong>' + fcEsc(fcMoney(values.gross)) + '</strong></div>' +
-        '<div class="fcal-year-currency-line"><span>' + fcEsc(fcText('已结清', 'Settled', 'Lunas')) + '</span><strong>' + fcEsc(fcMoney(values.settled)) + '</strong></div>' +
-        '<div class="fcal-year-currency-line is-outstanding"><span>' + fcEsc(fcText('待付款', 'Outstanding', 'Belum dibayar')) + '</span><strong>' + fcEsc(fcMoney(values.outstanding)) + '</strong></div>' +
-        '<div class="fcal-year-progress"><i style="width:' + pct + '%"></i></div>' +
-        (overdueAmount > 0.000001 ? '<div class="fcal-year-overdue">' + fcEsc(fcText('逾期未付', 'Overdue', 'Terlambat')) + ' · ' + fcEsc(fcMoney(overdueAmount)) + '</div>' : '') +
-        '</div>';
-    });
-    if (!detail) detail = '<div class="fcal-year-empty">' + fcEsc(fcText('暂无应付安排', 'No scheduled payables', 'Tidak ada jadwal pembayaran')) + '</div>';
-    html += '<button type="button" class="fcal-year-month-card ' + (index === selectedMonth ? 'is-selected' : '') +
-      '" onclick="fcSetYearMonth(' + index + ')"><div class="fcal-year-month-head"><strong>' +
-      fcEsc(fcYearMonthLabel(year, index)) + '</strong><span>' + month.count + ' ' + fcEsc(fcText('笔', 'items', 'item')) +
-      '</span></div>' + detail + '<div class="fcal-year-open-hint">' +
-      fcEsc(fcText('查看本月日历', 'Open monthly calendar', 'Buka kalender bulanan')) + ' →</div></button>';
+  const state=_financeCalendarState;
+  const summary=fcYearlySummary(items,state.currentDate,state.today);
+  const headers=[fcText('月份','Month','Bulan'),fcText('币种','Currency','Mata uang'),fcText('笔数','Items','Jumlah'),fcText('应付','Payable','Tagihan'),fcText('已结清','Settled','Lunas'),fcText('待付款','Outstanding','Belum dibayar'),fcText('逾期未付','Overdue','Terlambat'),fcText('结清进度','Settled %','Progres')];
+  let html='<div class="fy-wrap"><table><thead><tr>'+headers.map(h=>'<th>'+h+'</th>').join('')+'</tr></thead><tbody>';
+  summary.months.forEach((m,i)=>{
+    const codes=Object.keys(m.totals).sort();
+    if(!codes.length)codes.push('');
+    for(const code of codes){
+      const v=m.totals[code], overdue=m.overdue[code];
+      const pct=v&&v.gross>0?Math.min(100,Math.max(0,100*v.settled/v.gross)):0;
+      html+='<tr class="'+(!v?'empty':i===Number(state.currentDate.slice(5,7))-1?'current':'')+'"><td><button type="button" onclick="fcSetYearMonth('+i+')">'+fcEsc(fcYearMonthLabel(summary.yearKey,i))+'</button></td>';
+      html+=v?'<td>'+fcEsc(code)+'</td><td>'+v.count+'</td>'+[v.gross,v.settled,v.outstanding].map(n=>'<td>'+fcEsc(fcMoney(n))+'</td>').join('')+
+        '<td>'+(overdue>0?'<b style="color:#b73530">'+fcEsc(fcMoney(overdue))+'</b>':'—')+'</td><td><progress max="100" value="'+pct+'"></progress> '+Math.floor(pct)+'%</td>':'<td colspan="7">—</td>';
+      html+='</tr>';
+    }
   });
-  html += '</div></section>';
-  return html;
+  return html+'</tbody></table></div>';
 }
 function fcRenderCalendar(items) {
   if (_financeCalendarState.view === 'day') return fcRenderDayView(items);
@@ -501,6 +486,24 @@ function fcRenderStats(items) {
     fcSummaryCard(fcText('本月待付款', 'Outstanding this month', 'Belum dibayar bulan ini'), fcSummaryMap(summary, 'outstanding'), fcText('本月应付项剩余未结金额', 'Remaining balance for this month', 'Sisa tagihan bulan ini'), 'is-blue') +
     fcSummaryCard(fcText('逾期未付', 'Overdue outstanding', 'Tunggakan'), overdueMap, fcText('所有已逾期且尚未结清的应付项', 'All past-due items with an outstanding balance', 'Semua item lewat jatuh tempo yang belum lunas'), 'is-red') +
     '</div><div class="fcal-summary-note">' + fcEsc(fcText('金额按原币种分别汇总，不跨币种直接相加。已结清包含现金支付、抵扣和抹零。', 'Amounts are grouped by original currency. Settled includes cash payments, deductions and rounding.', 'Jumlah dikelompokkan menurut mata uang asli. Lunas mencakup pembayaran, potongan, dan pembulatan.')) + '</div>';
+}
+function fcUpcoming(items){
+  const today=_financeCalendarState.today||fcTodayISO();
+  const days=[7,14,30,90];
+  const limits=days.map(d=>fcAddDays(today,d));
+  const totals=new Map();
+  for(const row of items){
+    const date=String(row.payable_date||'').slice(0,10), amount=fcRemainingAmount(row);
+    if(!date||date<today||date>=limits[3]||!(amount>0))continue;
+    const code=String(row.currency||'—').toUpperCase();
+    if(!totals.has(code))totals.set(code,[0,0,0,0]);
+    limits.forEach((end,i)=>{if(date<end)totals.get(code)[i]+=Math.round(amount*100)});
+  }
+  if(!totals.size)return '';
+  return '<div class="fy-wrap" style="background:white;border-radius:10px"><table><thead><tr><th>'+
+    fcText('到期待付 · 从今天累计','Due from today','Jatuh tempo mulai hari ini')+'</th>'+
+    days.map(n=>'<th>'+n+fcText(' 天',' days',' hari')+'</th>').join('')+'</tr></thead><tbody>'+
+    [...totals].map(([code,values])=>'<tr><td>'+fcEsc(code)+'</td>'+values.map(v=>'<td>'+fcEsc(fcMoney(v/100))+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>';
 }
 function fcRenderMain(items) {
   return '<main class="fcal-main"><div class="fcal-main-toolbar">' + fcRenderToolbar() + '</div>' +
@@ -735,7 +738,7 @@ function fcRenderPage() {
   const root = typeof document !== 'undefined' ? document.getElementById('content-inner') : null;
   if (!root) return;
   const items = fcFilteredItems();
-  const title = fcText('财务付款总览', 'Finance Payment Overview', 'Ringkasan Pembayaran');
+  const title = fcText('付款总览', 'Payment overview', 'Ringkasan Pembayaran');
   const createButton = fcCanCreate() ? '<button type="button" class="fcal-primary-button" onclick="fcOpenCreate(_financeCalendarState.selectedDate || _financeCalendarState.today)">＋ ' +
     fcEsc(fcText('创建应付项', 'Create payable', 'Buat hutang')) + '</button>' : '';
   root.innerHTML = fcCalendarStyles() + '<div class="fcal-page">' +
@@ -743,7 +746,7 @@ function fcRenderPage() {
     fcEsc(fcText('按应付日期查看应付安排 · 点击日期即可创建应付项', 'View payables by due date · Select a date to create a payable', 'Lihat tagihan berdasarkan tanggal jatuh tempo · Pilih tanggal untuk membuat item')) +
     '</div></div>' + createButton + '</div>' +
     fcRenderFilterBar() +
-    fcRenderStats(items) +
+    fcRenderStats(items) + fcUpcoming(items) +
     fcRenderMain(items) + '</div>';
   fcBindOutside();
 }

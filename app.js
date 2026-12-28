@@ -459,10 +459,10 @@ const NAV_MODULES=[
     {id:'approval-center',key:'nav.approval_center',icon:'✅',label:t("nav.approval_center", "\u5ba1\u6279\u4e2d\u5fc3"),perm:'approval_view'},
   ]},
   {id:'finance',key:'nav.finance',label:t("nav.finance","财务"),items:[
-    {id:'payable-cockpit',key:'nav.payable_cockpit',icon:'🧭',label:t("nav.payable_cockpit","财务付款总览"),perm:'payment_view'},
-    {id:'payment',key:'nav.payment',icon:'💳',label:t("nav.payment", "\u4ed8\u6b3e\u7ba1\u7406"),perm:'payment_view'},
-    {id:'cost',key:'nav.cost',icon:'💰',label:t("nav.cost", "\u6210\u672c\u7ba1\u7406"),perm:'cost_view'},
-    {id:'payable-list',key:'nav.payable_list',icon:'📋',label:t("nav.payable_list", "\u5e94\u4ed8\u8d39\u7528\u5217\u8868"),perm:'payment_view'},
+    {id:'payable-cockpit',key:'nav.payable_cockpit',icon:'◷',label:t("nav.payable_cockpit","财务付款总览"),perm:'payment_view'},
+    {id:'payable-list',key:'nav.payable_list',icon:'≡',label:t("nav.payable_list", "\u5e94\u4ed8\u8d39\u7528\u5217\u8868"),perm:'payment_view'},
+
+    {id:'payment',key:'nav.payment',icon:'▤',label:t("nav.payment", "\u4ed8\u6b3e\u7ba1\u7406"),perm:'payment_view'},
   ]},
   {id:'system',key:'nav.system',label:t("nav.system", "\u7cfb\u7edf\u7ba1\u7406"),items:[
     {id:'users',key:'nav.users',icon:'👤',label:t("nav.users", "\u7528\u6237\u7ba1\u7406"),perm:'user_manage'},
@@ -561,7 +561,7 @@ function renderSidebar(){
   if(titleEl)titleEl.textContent=t('nav.app_title','进销存系统');
   const vis=mod.items.filter(integrationNavVisible);
   let html='';
-  vis.forEach(i=>{html+='<div class="sidebar-item" data-page="'+i.id+'" onclick="showPage(\''+i.id+'\')" title="'+t(i.key,NAV_ZH[i.key]||i.label)+'"><span class="icon">'+i.icon+'</span><span>'+t(i.key,NAV_ZH[i.key]||i.label)+'</span></div>'});
+  vis.forEach(i=>{html+='<div class="sidebar-item" data-page="'+i.id+'" onclick="showPage(\''+i.id+'\')" title="'+financeNavTitle(i.key,t(i.key,NAV_ZH[i.key]||i.label))+'"><span class="icon">'+i.icon+'</span><span>'+financeNavTitle(i.key,t(i.key,NAV_ZH[i.key]||i.label))+'</span></div>'});
   document.getElementById('sidebar-nav').innerHTML=html;
 }
 // --- 侧边栏折叠/展开（状态持久化到 localStorage）---
@@ -20654,6 +20654,11 @@ function mergedPayablePrStatus(r){
   return best;
 }
 let _payableListSel=new Set();
+function financeNavTitle(key,fallback){
+  if(key==='nav.payable_list')return fcText('应付账款','Accounts payable','Utang usaha');
+  if(key==='nav.payable_cockpit')return fcText('付款总览','Payment overview','Ringkasan pembayaran');
+  return fallback;
+}
 let _payableListData=[];
 let _payablePrStatusMap={};
 // 合并行选择展开：mergedKey(CI号) → 底层 payable_item 数组。getSelectedPayableItems 据此展开。
@@ -20802,7 +20807,7 @@ async function renderPayableList(){
     const ex=document.getElementById(id); if(ex)prevSel[id]=paylMsSelected(id).map(function(cb){return cb.value;});
   });
   const prevInputs={};
-  ['payl-pfd','payl-pft','payl-fk'].forEach(function(id){
+  ['payl-pfd','payl-pft','payl-fk','payl-cur'].forEach(function(id){
     const ex=document.getElementById(id); if(ex)prevInputs[id]=ex.value;
   });
   // PAYABLE-LIST-UI-01：轻量 macOS 风格 + 横向滚动结构修复。
@@ -20900,10 +20905,11 @@ async function renderPayableList(){
       '</div></div>'+
       '<div class="filter-group"><label>'+t('payable_list.filter_paydate_from','付款日期开始')+'</label><input type="date" id="payl-pfd" oninput="paylMsUpdateQuickActive();paylScheduleFilterLoad(350)" onchange="paylMsUpdateQuickActive();paylScheduleFilterLoad(0)"></div>'+
       '<div class="filter-group"><label>'+t('payable_list.filter_paydate_to','付款日期结束')+'</label><input type="date" id="payl-pft" oninput="paylMsUpdateQuickActive();paylScheduleFilterLoad(350)" onchange="paylMsUpdateQuickActive();paylScheduleFilterLoad(0)"></div>'+
-      '<div class="filter-group"><label>'+t('payable_list.filter_keyword','关键词')+'</label><input type="text" id="payl-fk" placeholder="'+t('payable_list.filter_keyword_ph','费用号/来源单号/收款方/供应商')+'" oninput="paylScheduleFilterLoad(450)" onkeydown="if(event.key===\'Enter\'){event.preventDefault();paylScheduleFilterLoad(0)}"></div>'+
+      '<div class="filter-group"><label for="payl-cur">'+fcText('币种','Currency','Mata uang')+'</label><select id="payl-cur" onchange="_payableListSel.clear();loadPayableList()"><option value="">'+fcText('全部','All','Semua')+'</option></select></div>'+
+      '<div class="filter-group"><label>'+t('payable_list.filter_keyword','关键词')+'</label><input type="text" id="payl-fk" placeholder="'+fcText('PI / CI / 费用号 / 收款方 / 供应商','PI / CI / Fee / Payee / Supplier','PI / CI / Biaya / Penerima / Pemasok')+'" oninput="paylScheduleFilterLoad(450)" onkeydown="if(event.key===\'Enter\'){event.preventDefault();paylScheduleFilterLoad(0)}"></div>'+
       '<div class="filter-actions"><button class="btn btn-primary btn-sm" onclick="loadPayableList()">'+t('common.search','搜索')+'</button></div>'+
     '</div></div>'+
-    '<div class="table-section"><div class="table-section-title"><div class="table-section-title-left">📋 '+t('nav.payable_list','应付费用列表')+'</div><div class="table-section-title-right" id="payl-selinfo"></div></div>'+
+    '<div class="table-section"><div class="table-section-title"><div class="table-section-title-left">'+financeNavTitle('nav.payable_list')+'</div><div class="table-section-title-right" id="payl-selinfo"></div></div>'+
     '<div id="payl-toolbar" class="payl-toolbar"></div>'+
     '<div id="payl-hint" class="payl-hint"></div>'+
     // 唯一横向滚动层：table 可宽于视口，但不能把 page / card / main / body 撑宽
@@ -20917,7 +20923,9 @@ async function renderPayableList(){
     paylMsChange(id,false);
   });
   Object.keys(prevInputs).forEach(function(id){
-    const el=document.getElementById(id); if(el&&prevInputs[id])el.value=prevInputs[id];
+    const el=document.getElementById(id);
+    if(id==='payl-cur'&&el&&prevInputs[id])el.add(new Option(prevInputs[id],prevInputs[id]));
+    if(el&&prevInputs[id])el.value=prevInputs[id];
   });
   paylMsUpdateQuickActive();
   bindPaylMsOutside();
@@ -20967,7 +20975,17 @@ async function loadPayableList(){
     if(window.AppStore) AppStore.page.set('payable-list',_paylUrl,data,{ttl:30000});
   }
   if(requestId!==_paylListRequestSeq)return;
-  _payableListData=(data&&data.items)||[];
+  const cur=document.getElementById('payl-cur');
+  const selected=cur?.value||'';
+  const ledger=data?.items||[];
+  if(cur){
+    const codes=new Set(ledger.map(r=>r.currency).filter(Boolean));
+    if(selected)codes.add(selected);
+    cur.options.length=1;
+    [...codes].sort().forEach(code=>cur.add(new Option(code,code)));
+    cur.value=selected;
+  }
+  _payableListData=selected?ledger.filter(r=>r.currency===selected):ledger;
   const nextPrStatusMap=await loadPayablePrStatusMap(_payableListData);
   if(requestId!==_paylListRequestSeq)return;
   _payablePrStatusMap=nextPrStatusMap;
@@ -20989,26 +21007,29 @@ function renderPayableTable(){
   }
   let html='<table class="data-table"><thead><tr>'+
     '<th style="width:36px"><input type="checkbox" id="payl-selall" onchange="togglePayableSelAll(this.checked)"></th>'+
-    '<th>'+t('payable_list.col_feeno','费用号')+'</th>'+
     '<th>'+t('payable_list.col_source','来源')+'</th>'+
     '<th>'+t('payable_list.col_brand','品牌')+'</th>'+
-    '<th>'+t('payable_list.col_country','国家')+'</th>'+
-    '<th>'+t('payable_list.col_supplier','供应商')+'</th>'+
     '<th>'+t('payable_list.col_feetype','费用类型')+'</th>'+
-    '<th>'+t('payable_list.col_payee','收款方')+'</th>'+
     '<th class="muted-col">'+t('payable_list.col_currency','币种')+'</th>'+
     '<th style="text-align:right">'+t('payable_list.col_amount','应付金额')+'</th>'+
+    '<th style="text-align:right" title="'+fcText('已从CI货款扣除，不重复扣减','Already applied to CI','Sudah dipotong dari CI')+'">'+fcText('定金抵扣','Deposit applied','DP terpakai')+'</th>'+
+    '<th style="text-align:right">'+fcText('其他抵扣','Other offsets','Potongan lain')+'</th>'+
     '<th style="text-align:right">'+t('payable_list.col_paid','已付款')+'</th>'+
-    '<th style="text-align:right" class="muted-col">'+t('payable_list.col_deduction','抵扣')+'</th>'+
     '<th style="text-align:right" class="muted-col">'+t('payable_list.col_rounding','抹零')+'</th>'+
     '<th style="text-align:right">'+t('payable_list.col_remaining','剩余未付')+'</th>'+
     '<th>'+t('payable_list.col_paystate','付款状态')+'</th>'+
-    '<th class="col-paydate">'+t('payable_list.col_paydate','应付日期')+' ⭐</th>'+
+    '<th class="col-paydate">'+t('payable_list.col_paydate','应付日期')+'</th>'+
+    '<th>'+t('payable_list.col_country','国家')+'</th>'+
+    '<th>'+t('payable_list.col_supplier','供应商')+'</th>'+
+    '<th>'+t('payable_list.col_payee','收款方')+'</th>'+
+    '<th>'+t('payable_list.col_feeno','费用号')+'</th>'+
     '<th>'+t('payable_list.col_lastpaydate','最近付款日期')+'</th>'+
     '<th>'+t('payable_list.col_status','状态')+'</th>'+
     '<th>'+t('payable_list.col_pr_status','付款申请状态')+'</th>'+
     '<th class="muted-col">'+t('payable_list.col_created','创建时间')+'</th>'+
     '</tr></thead><tbody>';
+  const totals=new Map();
+  const money=v=>Number(v).toLocaleString('zh-CN',{minimumFractionDigits:2,maximumFractionDigits:2});
   rows.forEach(function(r){
     const rKey=r.id;
     const checked=_payableListSel.has(rKey)?'checked':'';
@@ -21037,30 +21058,42 @@ function renderPayableTable(){
     const remainTxt=remainNum.toLocaleString('zh-CN',{minimumFractionDigits:2,maximumFractionDigits:2});
     const srcTxt=esc(cockpitSourceNo(r));
     const rowClick=r.merged?('openMergedBalanceSummary(\''+esc(r.ids.join(','))+'\')'):('openPayableDetailModal(\''+esc(r.id)+'\')');
+    const deposit=_mSub(r)==='balance'?r.ci_deposit_applied:null;
+    const code=r.currency||'—';
+    if(!totals.has(code))totals.set(code,{sums:[0,0,0,0,0,0],hasDeposit:false});
+    const group=totals.get(code);
+    if(deposit!=null)group.hasDeposit=true;
+    [payableNum,deposit,deductionNum,paidNum,roundingNum,remainNum].forEach((v,i)=>group.sums[i]+=Math.round(Number(v)*100));
     html+='<tr class="pay-row" onclick="'+rowClick+'">'+
       '<td onclick="event.stopPropagation()"><input type="checkbox" class="payl-cb" data-id="'+esc(rKey)+'" onchange="togglePayableSel(\''+esc(rKey)+'\',this.checked)"></td>'+
-      '<td>'+esc(r.fee_no||'')+'</td>'+
       '<td>'+srcTxt+'</td>'+
       '<td>'+esc(brandVal||'—')+'</td>'+
-      '<td>'+esc(r.country_display||r.country||'—')+'</td>'+
-      '<td>'+esc(r.supplier_name||r.payee_name_snapshot||'—')+'</td>'+
       '<td>'+esc(PAY_FEE_TYPE_LABELS[r.fee_type]||r.fee_type||'')+'</td>'+
-      '<td>'+esc(r.payee_name_snapshot||'')+'</td>'+
       '<td class="muted-col">'+esc(r.currency||'')+'</td>'+
       '<td style="text-align:right">'+amt+'</td>'+
-      '<td style="text-align:right"'+(paidNum>0?'':' class="muted"')+'>'+paidTxt+'</td>'+
+      '<td style="text-align:right">'+(deposit==null?'—':money(deposit))+'</td>'+
       '<td style="text-align:right" class="muted-col'+(deductionNum>0?'':' muted')+'">'+deductionTxt+'</td>'+
+      '<td style="text-align:right"'+(paidNum>0?'':' class="muted"')+'>'+paidTxt+'</td>'+
       '<td style="text-align:right" class="muted-col'+(roundingNum>0?'':' muted')+'">'+roundingTxt+'</td>'+
       '<td style="text-align:right"><b>'+remainTxt+'</b></td>'+
       '<td>'+paylPayStatePill(payState)+'</td>'+
       '<td class="col-paydate'+(r.payable_date?'':' muted')+'">'+ (r.payable_date?esc(fmtDate(r.payable_date)):'—') +'</td>'+
+      '<td>'+esc(r.country_display||r.country||'—')+'</td>'+
+      '<td>'+esc(r.supplier_name||r.payee_name_snapshot||'—')+'</td>'+
+      '<td>'+esc(r.payee_name_snapshot||'')+'</td>'+
+      '<td>'+esc(r.fee_no||'')+'</td>'+
       '<td'+(lastPayVal?'':' class="muted"')+'>'+ (lastPayVal?esc(lastPayVal):'—') +'</td>'+
       '<td>'+paylPill(PAY_LIFECYCLE_PILL[r.lifecycle_status]||'neutral', PAY_LIFECYCLE_LABELS[r.lifecycle_status]||r.lifecycle_status||'')+'</td>'+
       '<td>'+paylPrStatusPill(r)+'</td>'+
       '<td class="muted-col muted">'+esc((r.created_at||'').slice(0,19))+'</td>'+
       '</tr>';
   });
-  html+='</tbody></table>';
+  html+='</tbody><tfoot>';
+  for(const [code,g] of totals){
+    html+='<tr><td colspan="4">'+fcText('合计','Total','Total')+'</td><td>'+esc(code)+'</td>'+
+      g.sums.map((v,i)=>'<td style="text-align:right">'+(i===1&&!g.hasDeposit?'—':money(v/100))+'</td>').join('')+'<td colspan="10"></td></tr>';
+  }
+  html+='</tfoot></table>';
   tb.innerHTML=html;
   const all=document.getElementById('payl-selall');
   if(all){const cbs=document.querySelectorAll('.payl-cb');const sel=rows.filter(function(r){return _payableListSel.has(r.id);}).length;all.checked=(cbs.length>0&&sel===cbs.length);}
@@ -21125,6 +21158,22 @@ function updatePayableMenu(){
 }
 
 // 单行点击查看详情（独立于多选状态，不影响付款申请多选）
+function showLedgerPayments(prs){
+  const box=document.getElementById('ledger-history');
+  if(!box)return;
+  const requests=new Map(prs.filter(p=>p.id).map(p=>[p.id,p]));
+  if(!requests.size)return;
+  box.innerHTML='<h4>'+fcText('付款流水（按整张付款申请展示）','Payments per entire request','Pembayaran per permintaan')+'</h4>';
+  for(const [id,pr] of requests){
+    const line=document.createElement('p');
+    line.textContent=pr.request_no+' …';
+    box.append(line);
+    api('/api/payment-requests/'+encodeURIComponent(id)).then(p=>{
+      const events=(p.settlement_logs||[]).filter(l=>l.event_type==='payment'&&l.status==='applied');
+      line.textContent=pr.request_no+' · '+(events.map(l=>[l.paid_date||'—',l.original_currency||p.currency||'',Number(l.amount).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2})].join(' ')).join(' / ')||fcText('暂无有效付款流水','No active payments','Belum ada pembayaran aktif'));
+    }).catch(()=>line.textContent=pr.request_no+' · '+fcText('流水读取失败','Failed to load payments','Gagal memuat pembayaran'));
+  }
+}
 async function openPayableDetailModal(id){
   let detail,rels;
   try{
@@ -21133,7 +21182,8 @@ async function openPayableDetailModal(id){
   }catch(e){showFlash(t('payable_list.view_fail','加载失败：{v1}',{v1:e.message}),'danger');return;}
   const it=detail.item||{};
   const prs=(rels&&rels.payment_requests)||[];
-  openModal(t('payable_list.detail_title','应付费用明细'),buildPayableDetailHtml(it,prs));
+  openModal(t('payable_list.detail_title','应付费用明细'),buildPayableDetailHtml(it,prs)+'<div id="ledger-history"></div>');
+  showLedgerPayments(prs);
 }
 // 构建应付费用明细 HTML（单选行点击与「查看」按钮共用，避免重复逻辑）
 function buildPayableDetailHtml(it,prs){
@@ -21233,7 +21283,8 @@ async function openMergedBalanceSummary(idsCsv){
   });
   html+='<tr style="font-weight:700;background:#f5f7fa"><td>'+t('common.total','合计')+'</td><td></td><td style="text-align:right">'+f2(sp)+'</td><td style="text-align:right">'+f2(spa)+'</td><td style="text-align:right">'+f2(sd)+'</td><td style="text-align:right">'+f2(sr)+'</td><td style="text-align:right">'+f2(sre)+'</td><td></td></tr>';
   html+='</tbody></table>';
-  openModal(t('payable_list.merged_balance_title','合并尾款明细'),html);
+  openModal(t('payable_list.merged_balance_title','合并尾款明细'),html+'<div id="ledger-history"></div>');
+  showLedgerPayments(rows.flatMap(o=>o.prs));
 }
 
 async function createPaymentFromSelected(){

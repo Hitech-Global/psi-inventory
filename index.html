@@ -1215,6 +1215,32 @@ body:has(.sidebar.collapsed) .drawer-overlay{left:var(--sidebar-collapsed-width)
   #content-inner>.payl-page .payl-table-scroll{max-height:55vh}
 }
 </style>
+<style>
+#payl-table tfoot{position:sticky;bottom:0;z-index:1}
+#payl-table tfoot td{background:#f1f6f3;font-weight:600;box-shadow:inset 0 1px #dae4de}
+#payl-table table,#pay-table table,.fy-wrap,.fcal-page{font-variant-numeric:tabular-nums}
+#pay-table .table-container{max-height:65vh;overflow:auto}
+#pay-table .data-table{border-collapse:separate;border-spacing:0}
+#pay-table .data-table th{position:sticky;top:0;background:#f6f7f8;z-index:2}
+#pay-table .data-table :is(td,th):is(:nth-child(n+8):nth-child(-n+11),:nth-child(13)){text-align:right!important}
+#pay-table .data-table td{height:42px;white-space:nowrap}
+#pay-table .data-table tbody tr:hover td{background:#f3f8f5}
+.fy-wrap{overflow:auto}
+.fy-wrap table{width:100%;border-collapse:collapse;font-size:13px;white-space:nowrap}
+.fy-wrap :is(td,th){text-align:right;padding:8px 13px;border-bottom:1px solid #eceef0}
+.fy-wrap th{background:#f7f8fa;color:#646971;font-weight:500}
+.fy-wrap :is(td,th):first-child{text-align:left}
+.fy-wrap .current,.fy-wrap tr:hover{background:#eff8f2}
+.fy-wrap button{cursor:pointer;color:#17693d;background:none;border:0;font:inherit;font-weight:600;padding:3px 6px}
+.fy-wrap button:hover{text-decoration:underline}
+.fy-wrap .empty button{color:#777}
+.fy-wrap progress{accent-color:#298354;width:72px;height:8px;margin-right:8px}
+#content-inner .fcal-stats-grid{gap:0;background:white;border:1px solid #e3e5e8;border-radius:12px;overflow:hidden}
+#content-inner .fcal-stat-card{border:0;border-right:1px solid #eceef0;border-radius:0;box-shadow:none;padding:13px 16px;min-height:0}
+#content-inner .fcal-stat-card:last-child strong{color:#ae352a}
+#content-inner .fcal-stat-values strong{font-size:17px}
+#content-inner .fcal-filter-trigger{min-height:34px;padding:6px 10px}
+</style>
 </head>
 <body>
 <div id="auth-boot" class="auth-boot" role="status" aria-live="polite"><div class="auth-boot-inner"><img class="auth-boot-logo" src="/assets/brand/hnm-logo.png" alt="PSI"><span class="auth-boot-spinner" aria-hidden="true"></span><span data-i18n="auth.boot_loading">正在进入 PSI…</span></div></div>
@@ -1295,11 +1321,11 @@ body:has(.sidebar.collapsed) .drawer-overlay{left:var(--sidebar-collapsed-width)
 <script src="assets/multi-file-import-rules.js?v=20261208-1"></script>
 <script src="assets/rp-review-report.js"></script>
 <script src="app-perf.js?v=20261215-background-dedupe-1-foreground-20261215-cache-budget-20261215-browser-diagnostics-20261215"></script>
-<script src="assets/finance-payment-calendar.js"></script>
+<script src="assets/finance-payment-calendar.js?v=finance1228"></script>
 <script src="assets/pi-multi-po-ui.js"></script>
 <script src="assets/rp-sales-period.js?v=20261201-1-daily-average-20261214"></script>
 <script src="assets/integration-navigation.js?v=20261217-mcp-create-2"></script>
-<script src="app.js"></script>
+<script src="app.js?v=finance1228"></script>
 <script src="price-system-smart-bands.js?v=20261218-suggestions-2"></script>
 <script src="assets/price-system.js?v=20261205-calc-breakdown-7-daily-average-20261214-country-i18n-1-entry-ref-perf-20261215-field-catalog-20261215-preview-queue-20261215-table-format-20261215-field-save-refresh-20261215-resource-lifecycle-20261215-view-cell-budget-20261215-sales-period-cache-20261215-formula-cell-diff-20261215-freeze-node-diff-20261215-sales-cell-patch-20261215-visible-render-20261215-category-plan-20261215-detail-lifecycle-20261215-modal-listeners-20261215-editor-preview-lifecycle-20261215"></script>
 <script src="assets/pl-import-parser.js?v=20261125-2"></script>

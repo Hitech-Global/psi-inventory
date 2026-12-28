@@ -18687,6 +18687,7 @@ app.get('/api/payable-items', requireApiPermission('payment_view'), asyncHandler
   }
   // 关联来源单据取供应商名称（仅用于列表展示「供应商」列，不改任何业务规则/金额/状态）
   let sql = `SELECT pi.*,
+      CASE WHEN pi.subcategory_code='balance' THEN ci.actual_deducted_deposit END AS ci_deposit_applied,
       COALESCE(ci.supplier_name, hci.supplier_name, pii.supplier_name) AS supplier_name
     FROM payable_items pi
     LEFT JOIN commercial_invoices ci ON pi.source_ci_id = ci.id
@@ -18727,7 +18728,7 @@ app.get('/api/payable-items', requireApiPermission('payment_view'), asyncHandler
     sql += ' )';
   }
   // 关键词：费用号 / 来源单号 / 收款方快照 / 供应商（JOIN 派生列，PG WHERE 不支持别名，写完整 COALESCE 表达式）
-  if (keyword) { sql += ' AND (fee_no LIKE ? OR source_no LIKE ? OR payee_name_snapshot LIKE ? OR COALESCE(ci.supplier_name, hci.supplier_name, pii.supplier_name) LIKE ?)'; params.push(`%${keyword}%`, `%${keyword}%`, `%${keyword}%`, `%${keyword}%`); }
+  if (keyword) { sql += ' AND (fee_no LIKE ? OR source_no LIKE ? OR ci.ci_no LIKE ? OR hci.historical_ci_no LIKE ? OR pii.pi_no LIKE ? OR ci.related_pi_no LIKE ? OR payee_name_snapshot LIKE ? OR COALESCE(ci.supplier_name, hci.supplier_name, pii.supplier_name) LIKE ?)'; params.push(`%${keyword}%`, `%${keyword}%`, `%${keyword}%`, `%${keyword}%`, `%${keyword}%`, `%${keyword}%`, `%${keyword}%`, `%${keyword}%`); }
   sql += ' ORDER BY created_at DESC';
   const rows = query(sql, params).rows;
   // PAY-CORE 多次付款：附加「已付款 / 抵扣 / 抹零 / 剩余未付」拆分（应付事实不变，金额动态推导）
