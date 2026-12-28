@@ -452,13 +452,10 @@ tbody td{font-weight:400}
    stay apart at a glance. Days scroll sideways rather than being squeezed,
    because a day column that has to hold a currency amount should not have
    to fight for width. */
-/* ★ 每日流量漏斗页：漏斗表独占一整屏（撑满视口剩余高度），商品表现
-   自然排在它下方（向下滚动才能看到）。做法是把漏斗 panel 改成纵向 flex，
-   给它 min-height = 一屏剩余高度，表格占满 panel 剩余空间
-   （数据多时在表格内部滚动，数据少时空状态也占满，不留大片空白）。 */
-#view-funnel .funnel-panel{display:flex;flex-direction:column;min-height:calc(100vh - 274px)}
-#view-funnel .funnel-panel .panel-head{flex:0 0 auto}
-#view-funnel .funnel-table-wrap{flex:1 1 auto;min-height:0;border:1px solid #eaecf0;border-radius:14px;overflow:auto}
+/* ★ 每日流量漏斗页：内容自然铺开，不留撑出来的空白。
+   漏斗表表格高度随内容（数据少时紧贴内容、数据多时在表格内部滚动），
+   商品表现紧跟其后，中间只留正常间距，页面紧凑无大块空白。 */
+#view-funnel .funnel-table-wrap{border:1px solid #eaecf0;border-radius:14px;overflow:auto;max-height:min(72vh,860px)}
 .funnel-table{width:max-content;min-width:100%;border-collapse:separate;border-spacing:0}
 .funnel-table th,.funnel-table td{min-width:110px}
 .funnel-table .funnel-metric-head{position:sticky;left:0;z-index:3;width:190px;min-width:190px;text-align:left;background:#f7f7f8}
@@ -2490,9 +2487,6 @@ tbody tr[data-campaign]:hover,.item-table-wrap tbody tr[data-item]:hover,
   .shell{padding:10px 10px 22px}
   .topbar h1{font-size:21px}
   .kpi .value{font-size:20px}
-  /* 窄屏下侧栏折成横带，顶部占用更大，漏斗表不再强制撑满一屏，
-     恢复按内容自然高度（否则会叠出很长的滚动）。 */
-  #view-funnel .funnel-panel{min-height:0}
 }
 
 /* ── 11. 尊重系统「减少动态效果」 ────────────────────────────────── */
