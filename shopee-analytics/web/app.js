@@ -566,15 +566,22 @@ function releaseHiddenHeavyViews(nextView) {
 }
 
 function switchView(view) {
+  // ★ 侧边栏「流量诊断」是「广告诊断 / 流量漏斗」两个页签的入口。
+  //   点击它默认打开「广告诊断」页签；真正的 state.view 仍是 ads / funnel。
+  if (view === 'traffic') view = 'ads';
   releaseHiddenHeavyViews(view);
   state.view = view;
   const globalFilter = document.querySelector('.app-main > .filter-card.multi-filter');
   if (globalFilter) globalFilter.hidden = view === 'tiktok-orders';
+  // ★ 侧边栏「流量诊断」在 ads / funnel 两个页签下都要保持高亮。
   $$('.side-item[data-view]').forEach(button =>
-    button.classList.toggle('active', button.dataset.view === view)
+    button.classList.toggle('active',
+      button.dataset.view === view || (button.dataset.view === 'traffic' && (view === 'ads' || view === 'funnel')))
   );
   $$('.view-section').forEach(section => section.classList.add('hidden'));
   $(`#view-${view}`).classList.remove('hidden');
+  // ★ 流量诊断页签栏：只在广告诊断 / 流量漏斗下显示，并高亮当前页签。
+  syncTrafficTabs(view);
   // ★ 从别的长页面切进 ERP 时回到顶部，避免停在原页面的滚动位置。
   if (view === 'erp' && window.scrollY > 0) window.scrollTo({ top: 0 });
   // ★ 健康大盘的快捷周期在切视图时写回顶部日期，保证筛选条件不丢。
@@ -608,6 +615,23 @@ function switchView(view) {
   //   有些表是按页读的（访客数据的导入历史就在数据状态页里），
   //   它们自己决定要不要跟着读一次。
   window.dispatchEvent(new CustomEvent('shopee:view-changed', { detail: { view } }));
+}
+
+/**
+ * 流量诊断页签栏（广告诊断 / 流量漏斗）的显隐与高亮。
+ * 只有在这两个页签下才显示，高亮跟着 state.view 走。
+ */
+function syncTrafficTabs(view) {
+  const tabs = document.querySelector('#trafficTabs');
+  if (!tabs) return;
+  const isTrafficView = view === 'ads' || view === 'funnel';
+  tabs.classList.toggle('hidden', !isTrafficView);
+  if (!isTrafficView) return;
+  tabs.querySelectorAll('[data-traffic-tab]').forEach(button => {
+    const on = button.dataset.trafficTab === view;
+    button.classList.toggle('active', on);
+    button.setAttribute('aria-selected', on ? 'true' : 'false');
+  });
 }
 
 function updateSingleShopPrompts() {
@@ -5807,8 +5831,9 @@ function restoreLocaleUiState() {
   const adStatusHost = $('#adStatusFilter');
   if (adStatusHost) adStatusHost.dataset.adStatusValue = adStatus;
   $$('.ad-status-option').forEach(button => button.classList.toggle('active', button.dataset.adStatus === adStatus));
-  $$('.side-item[data-view]').forEach(button => button.classList.toggle('active', button.dataset.view === view));
+  $$('.side-item[data-view]').forEach(button => button.classList.toggle('active', button.dataset.view === view || (button.dataset.view === 'traffic' && (view === 'ads' || view === 'funnel'))));
   $$('.view-section').forEach(section => section.classList.toggle('hidden', section.id !== `view-${view}`));
+  syncTrafficTabs(view);
   $$('.ads-type-tab[data-ads-type]').forEach(button => button.classList.toggle('active', button.dataset.adsType === adsType));
   $('#adsGmsPanel')?.classList.remove('hidden');
   $('#adsGmvMaxPanel')?.classList.add('hidden');
@@ -6077,6 +6102,10 @@ async function init() {
 
 $$('.side-item[data-view]').forEach(button => {
   button.addEventListener('click', () => switchView(button.dataset.view));
+});
+// 流量诊断页签栏：广告诊断 / 流量漏斗 两个页签互相切换。
+$$('#trafficTabs [data-traffic-tab]').forEach(button => {
+  button.addEventListener('click', () => switchView(button.dataset.trafficTab));
 });
 // 「店铺接口」与「平台接入」开的是同一个窗口 —— Shopee 与 TikTok 各占一页签。
 $$('.side-item[data-side-action="shop-connections"]').forEach(button => {

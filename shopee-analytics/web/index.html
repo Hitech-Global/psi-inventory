@@ -33,8 +33,7 @@
           <div class="side-group-title">Shopee</div>
           <button class="side-item active" data-view="overview" type="button">经营总览</button>
           <button class="side-item" data-view="store" type="button">店铺诊断</button>
-          <button class="side-item" data-view="ads" type="button">广告诊断</button>
-          <button class="side-item" data-view="funnel" type="button">流量漏斗</button>
+          <button class="side-item" data-view="traffic" type="button">流量诊断</button>
           <button class="side-item" data-view="orders" type="button">Shopee订单</button>
           <button class="side-item" data-view="erp" type="button">店铺活动</button>
       <button class="side-item" data-view="health" type="button">店铺健康</button>
@@ -337,6 +336,11 @@
         </section>
       </div>
     </section>
+
+    <div id="trafficTabs" class="traffic-tabs hidden" role="tablist" aria-label="流量诊断">
+      <button class="content-tab active" type="button" role="tab" id="trafficTabAds" aria-selected="true" data-traffic-tab="ads">广告诊断</button>
+      <button class="content-tab" type="button" role="tab" id="trafficTabFunnel" aria-selected="false" tabindex="-1" data-traffic-tab="funnel">流量漏斗</button>
+    </div>
 
     <section id="view-ads" class="view-section hidden">
       <div id="adsShopPrompt" class="selection-prompt hidden">

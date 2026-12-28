@@ -351,6 +351,7 @@
     ['经营总览', 'Business Overview'],
     ['店铺诊断', 'Shop Diagnosis'],
     ['广告诊断', 'Ads Diagnosis'],
+    ['流量诊断', 'Traffic Diagnosis'],
     // ★ 下面这几条以前没在表里 ——
     //   所以切成英文时它们还是中文，
     //   一个英文的侧栏里夹着几个中文项，

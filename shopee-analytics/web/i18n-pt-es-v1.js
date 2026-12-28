@@ -51,6 +51,7 @@
     ['经营总览', 'Visão geral do negócio', 'Visión general del negocio'],
     ['店铺诊断', 'Diagnóstico da loja', 'Diagnóstico de tienda'],
     ['广告诊断', 'Diagnóstico de anúncios', 'Diagnóstico de anuncios'],
+    ['流量诊断', 'Diagnóstico de tráfego', 'Diagnóstico de tráfico'],
     ['流量漏斗', 'Funil de tráfego', 'Embudo de tráfico'],
     ['店铺活动', 'Atividades da Loja', 'Actividades de la Tienda'],
     ['店铺健康', 'Saúde da loja', 'Salud de la tienda'],
