@@ -101,7 +101,7 @@ test('联盟三张表：国家列在店铺列之前，显示中文国家名', ()
   }
   const video = document.querySelector('#contentVideoBody').innerHTML;
   assert.match(video, /^<tr><td>印度尼西亚<\/td>/, '视频表现首列是国家');
-  assert.ok(video.includes('<td>ID Store</td>'), '视频表现仍带店铺列');
+  assert.match(video, /<td>(?:<span title="[^"]*">)?ID Store(?:<\/span>)?<\/td>/, '视频表现仍带店铺列（超长店名带 title 悬停提示）');
   const videoDailyBody = document.querySelector('#contentDailyBody').innerHTML;
   assert.match(videoDailyBody, /<td>马来西亚<\/td><td>MY Store<\/td>/);
   const sessionBody = document.querySelector('#contentSessionBody').innerHTML;

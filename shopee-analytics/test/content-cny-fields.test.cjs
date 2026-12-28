@@ -151,3 +151,13 @@ test('布局：视频表现表 19 列都有列宽，min-width 覆盖列宽合计
   const minWidth = Number((css.match(/\.content-video-table\{table-layout:fixed;min-width:(\d+)px\}/) || [])[1]);
   assert.ok(minWidth >= sum, `video 表 min-width(${minWidth}) 要 ≥ 列宽合计(${sum})`);
 });
+
+test('布局：固定列宽表格的单元格必须省略溢出，店铺名不能压住数据日期', () => {
+  const css = read('web/styles.css');
+  assert.match(css, /#view-content \.content-video-table tbody td,\s*#view-content \.content-video-table thead th,[\s\S]{0,200}?overflow:hidden;text-overflow:ellipsis;white-space:nowrap/);
+  assert.ok(Number((css.match(/#contentVideoHead th:nth-child\(4\)\{width:(\d+)px\}/) || [])[1]) >= 180,
+    '店铺列需要足够宽度，避免常见店铺名被挤压');
+  const js = read('web/shop-content-ui-v1.js');
+  assert.match(js, /key: 'shopId'[^}]*cell: row => \{ const title = escapeHtml\(shopTitle\(row\.shopId\)\); return `<span title="\$\{title\}">\$\{title\}<\/span>`; \}/,
+    '超长店铺名省略后仍要能悬停查看完整名称');
+});

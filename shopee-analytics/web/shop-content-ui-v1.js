@@ -1809,7 +1809,7 @@
       },
       exportValue: row => row.title,
     },
-    { key: 'shopId', label: '店铺', csvLabel: '店铺', sortValue: row => shopTitle(row.shopId), cell: row => escapeHtml(shopTitle(row.shopId)), exportValue: row => shopTitle(row.shopId) },
+    { key: 'shopId', label: '店铺', csvLabel: '店铺', sortValue: row => shopTitle(row.shopId), cell: row => { const title = escapeHtml(shopTitle(row.shopId)); return `<span title="${title}">${title}</span>`; }, exportValue: row => shopTitle(row.shopId) },
     { key: 'videoId', label: '视频 ID', visible: false, csvLabel: '视频 ID', exportValue: row => row.videoId },
     { key: 'videoUrl', label: '视频链接', visible: false, csvLabel: '视频链接', exportValue: row => row.videoUrl },
     { key: 'status', label: '状态', visible: false, csvLabel: '状态', exportValue: row => row.status },

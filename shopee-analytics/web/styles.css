@@ -3838,12 +3838,12 @@ details.apps-advanced>.apps-note-line{margin:8px 2px 0}
 #view-content .content-table{font-size:11.5px}
 #view-content .content-table th,
 #view-content .content-table td{padding:7px 9px;line-height:1.35}
-#view-content .content-video-table{table-layout:fixed;min-width:1560px}
+#view-content .content-video-table{table-layout:fixed;min-width:1620px}
 #view-content .content-affiliate-content-table{table-layout:fixed;min-width:1240px}
 #contentVideoHead th:nth-child(1){width:90px}
 #contentVideoHead th:nth-child(2){width:60px}
 #contentVideoHead th:nth-child(3){width:270px}
-#contentVideoHead th:nth-child(4){width:130px}
+#contentVideoHead th:nth-child(4){width:180px}
 #contentVideoHead th:nth-child(5){width:95px}
 #contentVideoHead th:nth-child(6){width:55px}
 #contentVideoHead th:nth-child(7){width:65px}
@@ -3887,6 +3887,19 @@ details.apps-advanced>.apps-note-line{margin:8px 2px 0}
 }
 #contentAffiliateContentBody td:nth-child(5) .affiliate-content-main{flex:1;width:calc(100% - 64px)}
 #contentAffiliateContentBody .affiliate-cover{width:48px;height:64px;flex-basis:48px}
+/* 固定列宽表格：全局 tbody td{white-space:nowrap} 会让长店铺名直接溢出压住下一列（数据日期），
+   必须靠单元格省略把文字收在列内；标题列另行保留两行标题与单行副标题。 */
+#view-content .content-video-table tbody td,
+#view-content .content-video-table thead th,
+#view-content .content-affiliate-content-table tbody td,
+#view-content .content-affiliate-content-table thead th{
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap
+}
+#view-content .content-video-table td .fx-original{
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap
+}
+#contentVideoBody td:nth-child(3),
+#contentAffiliateContentBody td:nth-child(5){white-space:normal}
 @media(max-width:680px){
   #contentVideoBody td:nth-child(3),
   #contentSessionBody td:nth-child(3){width:230px;max-width:230px}
