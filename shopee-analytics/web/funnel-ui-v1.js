@@ -95,9 +95,9 @@
   let current = null;
   let currentProducts = null;
   // Which column the products are ordered by, and which way. The first
-  // order is the one that answers the question the page is asking — the
-  // visits — and it is the largest first.
-  let productSort = { key: 'productVisitors', dir: 'desc' };
+  // order puts the products that earn the most at the top — that is the
+  // question the page is really asking.
+  let productSort = { key: 'sales', dir: 'desc' };
 
   function isMissing(value) {
     return value === null || value === undefined || !Number.isFinite(Number(value));
@@ -310,28 +310,74 @@
    * so the table says so — they are not a day's figures and must not be
    * read against the days above them.
    */
+  // ★ 列分两级：核心列默认显示（default: true），其余折叠进「更多列」开关。
+  //   首屏只留能直接回答「这个商品卖得怎么样」的列，
+  //   率值（跳出率 / 加购率）单独归入更多列，避免 12 列横向挤爆、商品名被截断。
   const PRODUCT_COLUMNS = [
-    { key: 'productVisitors', label: '访客', kind: 'count' },
-    { key: 'productPageViews', label: '浏览量', kind: 'count' },
+    { key: 'productVisitors', label: '访客', kind: 'count', default: true },
+    { key: 'productPageViews', label: '浏览量', kind: 'count', default: true },
     { key: 'bounceRate', label: '跳出率', kind: 'percent' },
     { key: 'searchClicks', label: '搜索点击', kind: 'count' },
     { key: 'likes', label: '收藏', kind: 'count' },
     { key: 'addToCartVisitors', label: '加购访客', kind: 'count' },
     { key: 'addToCartUnits', label: '加购件数', kind: 'count' },
     { key: 'addToCartRate', label: '加购率', kind: 'percent' },
-    { key: 'unitsSold', label: '销量', kind: 'count' },
-    { key: 'sales', label: '销售额', kind: 'money' },
+    { key: 'unitsSold', label: '销量', kind: 'count', default: true },
+    { key: 'sales', label: '销售额', kind: 'money', default: true },
   ];
 
+  // 哪些列当前展开（「更多列」开关控制）。默认只有 default: true 的列。
+  let productColumnsExpanded = false;
+
+  function visibleProductColumns() {
+    return PRODUCT_COLUMNS.filter(column => productColumnsExpanded || column.default);
+  }
+
+  // ★ 大数缩写：1000 以上用 k / M 缩写，既省横向宽度又更易扫读。
+  function formatCountCompact(value) {
+    const number = Number(value);
+    if (!Number.isFinite(number)) return DASH;
+    if (Math.abs(number) >= 1000000) {
+      const v = number / 1000000;
+      return `${v >= 100 ? Math.round(v) : v.toFixed(1)}M`;
+    }
+    if (Math.abs(number) >= 1000) {
+      const v = number / 1000;
+      return `${v >= 100 ? Math.round(v) : v.toFixed(1)}k`;
+    }
+    return numberFormat.format(Math.round(number));
+  }
+
   function formatProductValue(value, kind, currency) {
-    if (value === null || value === undefined || value === '') return '—';
-    if (kind === 'percent') return `${(Number(value) * 100).toFixed(2)}%`;
-    if (kind === 'money') return formatMoney(value, currency);
-    return Number(value).toLocaleString('en-US');
+    if (value === null || value === undefined || value === '') return DASH;
+    if (kind === 'percent') return `${(Number(value) * 100).toFixed(1)}%`;
+    if (kind === 'money') return formatMoneyCompact(value, currency);
+    return formatCountCompact(value);
+  }
+
+  // ★ 金额缩写（1.2k / 3.4M），保留货币符号。
+  const CURRENCY_SYMBOLS = { IDR: 'Rp', MYR: 'RM', THB: '฿', SGD: 'S$', PHP: '₱', VND: '₫', TWD: 'NT$' };
+  function formatMoneyCompact(value, currency) {
+    const number = Number(value);
+    if (!Number.isFinite(number)) return DASH;
+    const resolved = (window.ShopeeCurrency?.resolveCurrency?.({ currency }) || currency || '').toUpperCase();
+    const symbol = CURRENCY_SYMBOLS[resolved] || (resolved ? `${resolved} ` : '');
+    const abs = Math.abs(number);
+    let body;
+    if (abs >= 1000000) {
+      const v = number / 1000000;
+      body = `${v >= 100 ? Math.round(v) : v.toFixed(1)}M`;
+    } else if (abs >= 1000) {
+      const v = number / 1000;
+      body = `${v >= 100 ? Math.round(v) : v.toFixed(1)}k`;
+    } else {
+      body = numberFormat.format(Math.round(number));
+    }
+    return `${symbol}${body}`;
   }
 
   function renderProductHead() {
-    const cells = PRODUCT_COLUMNS
+    const cells = visibleProductColumns()
       .map(column => {
         const active = productSort.key === column.key;
         const arrow = active ? (productSort.dir === 'desc' ? ' ↓' : ' ↑') : '';
@@ -340,7 +386,8 @@
           + `${escapeHtml(column.label)}${arrow}</th>`;
       })
       .join('');
-    return `<tr><th scope="col">商品</th><th scope="col">父 SKU</th>${cells}</tr>`;
+    return `<tr><th scope="col">商品</th><th scope="col">父 SKU</th>`
+      + `<th scope="col" class="funnel-chain-head" title="访客 → 加购 → 成交的转化链">转化</th>${cells}</tr>`;
   }
 
   /**
@@ -384,7 +431,7 @@
   }
 
   function renderProductRow(row, currency) {
-    const cells = PRODUCT_COLUMNS
+    const cells = visibleProductColumns()
       .map(column => {
         const value = row[column.key];
         const shown = formatProductValue(value, column.kind, currency);
@@ -394,6 +441,9 @@
       .join('');
     const name = row.itemName ? escapeHtml(String(row.itemName).slice(0, 70)) : '—';
     const thumb = typeof window.productThumbHtml === 'function' ? window.productThumbHtml(row) : '';
+    // ★ 转化链：访客 → 加购 → 成交，一段迷你漏斗，一眼看出卡在哪一环。
+    //   加购率（加购访客/访客）决定链条颜色热度：越高越「暖」，代表转化越顺。
+    const chain = renderConversionChain(row);
     return `<tr class="funnel-product-row">
       <th scope="row">
         <span class="product-cell">${thumb}<span class="product-cell-text">
@@ -402,8 +452,32 @@
         </span></span>
       </th>
       <td>${row.parentSku && row.parentSku !== '-' ? escapeHtml(String(row.parentSku)) : '<span class="funnel-empty">—</span>'}</td>
+      ${chain}
       ${cells}
     </tr>`;
+  }
+
+  // 一段三段的转化链：访客 → 加购 → 成交。
+  // 每一段显示数值；加购率作为整段的颜色热度。
+  function renderConversionChain(row) {
+    const visitors = row.productVisitors;
+    const addToCart = row.addToCartVisitors;
+    const sold = row.unitsSold;
+    const hasVisitors = visitors !== null && visitors !== undefined && visitors !== '';
+    const addRate = hasVisitors && Number(visitors) > 0
+      ? Number(row.addToCartVisitors || 0) / Number(visitors) : null;
+    // 热度档位：加购率 ≥ 10% 热、≥ 4% 温、其余冷；无访客则中性。
+    const heat = addRate === null ? 'neutral'
+      : addRate >= 0.10 ? 'hot'
+      : addRate >= 0.04 ? 'warm' : 'cold';
+    const seg = (value, label) => {
+      const empty = value === null || value === undefined || value === '';
+      const text = empty ? DASH : formatCountCompact(value);
+      return `<span class="chain-seg"><span class="chain-val">${text}</span><span class="chain-label">${label}</span></span>`;
+    };
+    return `<td class="funnel-chain funnel-chain-${heat}" title="${hasVisitors && addRate !== null ? `加购率 ${(addRate * 100).toFixed(1)}%` : '无访客数据'}">`
+      + `<span class="chain-track">${seg(visitors, '访客')}<span class="chain-arrow">→</span>`
+      + `${seg(addToCart, '加购')}<span class="chain-arrow">→</span>${seg(sold, '成交')}</span></td>`;
   }
 
   function renderProductSummary(totals, currency) {
@@ -473,6 +547,14 @@
       toggle.dataset.mode = byParent ? 'item' : 'parent';
     }
 
+    // ★ 「更多列」开关：文案与展开态跟着 productColumnsExpanded 走，
+    //   重绘表格后按钮状态不能漂。
+    const colsToggle = document.querySelector('#funnelProductsColsToggle');
+    if (colsToggle) {
+      colsToggle.textContent = productColumnsExpanded ? '收起列' : '更多列';
+      colsToggle.setAttribute('aria-expanded', String(productColumnsExpanded));
+    }
+
     const subtitle = document.querySelector('#funnelProductsSubtitle');
     if (subtitle) {
       const period = totals && totals.eventDate ? String(totals.eventDate).slice(0, 10) : '';
@@ -528,14 +610,17 @@
   }
 
   function exportProductsCsv() {
-    if (!currentProducts || !currentProducts.rows.length) return;
+    if (!currentProducts || !currentProducts.rows.length) {
+      flashExportFeedback('没有可导出的商品数据');
+      return;
+    }
     const rows = sortProducts(currentProducts.rows);
-    const head = ['商品', '商品ID', '父SKU', ...PRODUCT_COLUMNS.map(column => column.label)];
+    const head = ['商品', '商品ID', '父SKU', ...visibleProductColumns().map(column => column.label)];
     const lines = [head.join(',')];
     for (const row of rows) {
       const cells = [
         String(row.itemName || ''), String(row.itemId), String(row.parentSku || ''),
-        ...PRODUCT_COLUMNS.map(column => {
+        ...visibleProductColumns().map(column => {
           const value = row[column.key];
           if (value === null || value === undefined || value === '') return '';
           return column.kind === 'percent' ? (Number(value) * 100).toFixed(2) + '%' : String(value);
@@ -549,6 +634,21 @@
     link.download = `商品表现-${new Date().toISOString().slice(0, 10)}.csv`;
     link.click();
     URL.revokeObjectURL(link.href);
+    flashExportFeedback(`已导出 ${rows.length} 条商品`);
+  }
+
+  // ★ 导出结果给个即时反馈 —— 点下去没反应会让人以为没导出成。
+  function flashExportFeedback(message) {
+    const btn = document.querySelector('#funnelProductsExportBtn');
+    if (!btn) return;
+    const original = btn.textContent;
+    btn.textContent = message;
+    btn.classList.add('funnel-export-feedback');
+    window.clearTimeout(flashExportFeedback._timer);
+    flashExportFeedback._timer = window.setTimeout(() => {
+      btn.textContent = original;
+      btn.classList.remove('funnel-export-feedback');
+    }, 2000);
   }
 
   function renderMissingSources(missing, healthGaps) {
@@ -650,6 +750,22 @@
   document.addEventListener('click', event => {
     const head = event.target.closest('#funnelProductsHead [data-sort-key]');
     if (head) toggleProductSort(head.dataset.sortKey);
+
+    // ★ 「更多列」开关：折叠/展开跳出率、搜索点击、收藏、加购访客、加购件数、加购率。
+    const colsToggle = event.target.closest('#funnelProductsColsToggle');
+    if (colsToggle) {
+      productColumnsExpanded = !productColumnsExpanded;
+      const tHead = document.querySelector('#funnelProductsHead');
+      const tBody = document.querySelector('#funnelProductsBody');
+      if (tHead) tHead.innerHTML = renderProductHead();
+      if (tBody && currentProducts) {
+        tBody.innerHTML = sortProducts(currentProducts.rows || [])
+          .map(row => renderProductRow(row, currentProducts.currency || null))
+          .join('');
+      }
+      colsToggle.textContent = productColumnsExpanded ? '收起列' : '更多列';
+      colsToggle.setAttribute('aria-expanded', String(productColumnsExpanded));
+    }
 
     const toggle = event.target.closest('.funnel-missing-toggle');
     if (toggle) {
