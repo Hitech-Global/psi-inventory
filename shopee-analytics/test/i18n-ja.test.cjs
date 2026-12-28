@@ -308,6 +308,10 @@ const screenshotCases = [
   ['Shopee 后台 ↗', 'Shopee セラーセンター ↗'],
   ['经营表现', '販売実績'],
   ['规格数', 'バリエーション数'],
+  ['Shopee订单', 'Shopee注文'],
+  ['Shopee 订单', 'Shopee注文'],
+  ['TikTok订单', 'TikTok注文'],
+  ['TikTok 订单', 'TikTok注文'],
 ];
 for (const [zh, expected] of screenshotCases) {
   assert.strictEqual(api.translate(zh, 'ja'), expected, `日文截图残留修复: ${zh}`);
