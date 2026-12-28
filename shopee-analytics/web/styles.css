@@ -452,7 +452,7 @@ tbody td{font-weight:400}
    stay apart at a glance. Days scroll sideways rather than being squeezed,
    because a day column that has to hold a currency amount should not have
    to fight for width. */
-.funnel-table-wrap{max-height:620px;border:1px solid #eaecf0;border-radius:14px;overflow:auto}
+.funnel-table-wrap{max-height:min(56vh,680px);border:1px solid #eaecf0;border-radius:14px;overflow:auto}
 .funnel-table{width:max-content;min-width:100%;border-collapse:separate;border-spacing:0}
 .funnel-table th,.funnel-table td{min-width:110px}
 .funnel-table .funnel-metric-head{position:sticky;left:0;z-index:3;width:190px;min-width:190px;text-align:left;background:#f7f7f8}
@@ -783,7 +783,7 @@ tbody td{font-weight:400}
 .funnel-products-empty{margin:14px 16px 16px;padding:22px 18px;border:1px dashed var(--line);border-radius:12px;text-align:center;color:var(--ink-2);font-size:12.5px;line-height:1.6;background:#fafbfc}
 .funnel-products-summary{grid-template-columns:repeat(7,minmax(110px,1fr));padding:14px 16px 0}
 .funnel-products-summary .kpi-value{font-size:18px}
-.funnel-products-table-wrap{max-height:620px;border:1px solid #eaecf0;border-radius:14px;overflow:auto}
+.funnel-products-table-wrap{max-height:min(56vh,680px);border:1px solid #eaecf0;border-radius:14px;overflow:auto}
 .funnel-products-table{width:100%;border-collapse:separate;border-spacing:0;font-size:12px}
 .funnel-products-table th,.funnel-products-table td{
   padding:8px 12px;border-bottom:1px solid #f0f1f3;text-align:right;white-space:nowrap;
@@ -2413,7 +2413,7 @@ tbody tr[data-campaign]:hover,.item-table-wrap tbody tr[data-item]:hover,
 .empty{padding:28px!important;font-size:12px}
 .empty-state{min-height:340px;gap:6px}
 .empty-icon{font-size:34px;color:#d2d2d7}
-.item-table-wrap,.funnel-table-wrap,.operation-history-table-wrap,.order-detail-table-wrap{max-height:460px}
+.item-table-wrap,.operation-history-table-wrap,.order-detail-table-wrap{max-height:460px}
 .funnel-table thead th.funnel-date-head{background:rgba(250,250,252,.94)}
 .funnel-table td,.funnel-table th{padding:6px 9px;font-size:12px}
 
