@@ -2095,6 +2095,11 @@
       { id: 'specs', label: '规格与内容', count: specsCount, html: skuSection + wholesaleSection + attrSection + descSection + logisticSection },
       { id: 'reviews', label: '商品评价', count: reviewsCount, html: ratingSection },
     ].filter(tab => tab.html && tab.html.trim());
+    // ★ 日文语境下商品详情的「概览」页签用「商品概要」，比泛称「概要」更符合 EC 页面用语。
+    if (window.ShopeeI18n && typeof window.ShopeeI18n.locale === 'function' && window.ShopeeI18n.locale() === 'ja'
+      && detailTabs[0] && detailTabs[0].id === 'overview') {
+      detailTabs[0].label = '商品概要';
+    }
     const activeTabId = detailTabs.some(tab => tab.id === detailActiveTab) ? detailActiveTab : detailTabs[0].id;
     detailActiveTab = activeTabId;
     const detailTabsNav = detailTabs.length > 1 ? `

@@ -286,4 +286,37 @@ for (const [zh, expected] of diagCases) {
   assert.ok(!diagSIMP.test(got), `TikTok 诊断译文残留简体字: ${zh} => ${got}`);
 }
 
+// 9. 2026-12-28 五张日文截图标注：地图英文国名、折扣按钮/表头、共 N 件、店铺诊断整行、商品详情标签
+const screenshotCases = [
+  ['印度尼西亚 488', 'インドネシア 488'],
+  ['泰国 45', 'タイ 45'],
+  ['马来西亚 30', 'マレーシア 30'],
+  ['刷新', '再読み込み'],
+  ['查看全部', 'すべて表示'],
+  ['查看全部（另 17 条）', 'すべて表示（他 17 件）'],
+  ['活动商品 / 规格数', 'キャンペーン商品 / バリエーション数'],
+  ['起止时间', '開始・終了日時'],
+  ['共 78 件', '合計 78 件'],
+  [
+    '印度尼西亚 · JOYPEER · 店铺 ID 1200242732 · 数据日期 2026-12-28',
+    'インドネシア · JOYPEER · 店舗ID 1200242732 · データ日付 2026-12-28',
+  ],
+  [
+    '2026-12-21 ~ 2026-12-27 · ストア #1200242732 · 共 78 件',
+    '2026-12-21 ~ 2026-12-27 · ストア #1200242732 · 合計 78 件',
+  ],
+  ['Shopee 后台 ↗', 'Shopee セラーセンター ↗'],
+  ['经营表现', '販売実績'],
+  ['规格数', 'バリエーション数'],
+];
+for (const [zh, expected] of screenshotCases) {
+  assert.strictEqual(api.translate(zh, 'ja'), expected, `日文截图残留修复: ${zh}`);
+}
+const insightsUi = read('web/orders-insights-ui-v1.js');
+assert.ok(insightsUi.includes("ja: 'ja'"), '地图底图语言应支持 ja');
+assert.ok(insightsUi.includes('COUNTRY_LABEL_JA') && insightsUi.includes("ID: 'インドネシア'"), '地图国家标签应有日文映射');
+assert.ok(/locale === 'zh' \|\| locale === 'ja'/.test(insightsUi), '地图动态文案在日文语境下应走中文原文再翻日文');
+const productUi = read('web/product-management-ui-v1.js');
+assert.ok(productUi.includes("detailTabs[0].label = '商品概要'"), '商品详情概览页签日文应为「商品概要」');
+
 console.log('Japanese (ja) translation contract: ok');

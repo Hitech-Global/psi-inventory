@@ -30,7 +30,7 @@
   // ★ 底图语言跟随界面语言：高德 JS API 2.0 用 languageCode 控制图面标注语言（默认 zh 简体中文）。
   //   多语言地图属「高级地图能力」，Key 须在高德控制台提工单开通后才会生效；
   //   未开通时该参数被忽略、图面仍为中文，不影响底图与标记。
-  const AMAP_LANGUAGE_BY_LOCALE = { zh: 'zh', en: 'en', id: 'id', th: 'th', vi: 'vi', pt: 'pt', es: 'es' };
+  const AMAP_LANGUAGE_BY_LOCALE = { zh: 'zh', ja: 'ja', en: 'en', id: 'id', th: 'th', vi: 'vi', pt: 'pt', es: 'es' };
   function currentLocale() {
     try {
       const i18n = window.ShopeeI18n;
@@ -40,9 +40,19 @@
   function amapLanguageCode() {
     return AMAP_LANGUAGE_BY_LOCALE[currentLocale()] || 'en';
   }
-  /** 地图里动态拼的文案：中文环境用中文，其余语言回落英文（底图标注也不再用中文）。 */
+  /** 地图里动态拼的文案：中文 / 日文环境用中文（由 i18n 引擎翻成日文），其余语言回落英文。 */
   function mapText(zh, en) {
-    return currentLocale() === 'zh' ? zh : en;
+    const locale = currentLocale();
+    return locale === 'zh' || locale === 'ja' ? zh : en;
+  }
+  // ★ 日文语境下地图气泡不能出现 Indonesia / Thailand / Malaysia 等英文国名。
+  const COUNTRY_LABEL_JA = Object.freeze({
+    ID: 'インドネシア', MY: 'マレーシア', TH: 'タイ', SG: 'シンガポール', PH: 'フィリピン',
+    VN: 'ベトナム', BR: 'ブラジル', MX: 'メキシコ', RU: 'ロシア',
+  });
+  function mapCountryLabel(code, zh, en) {
+    if (currentLocale() === 'ja') return COUNTRY_LABEL_JA[String(code || '').toUpperCase()] || zh;
+    return mapText(zh, en);
   }
 
   // 国家标签落点（GCJ-02，高德坐标），只用于地图标记，不是国界数据。
@@ -899,10 +909,10 @@
     const row = next ? (currentMapRows || []).find(r => String(r.countryCode || '').toUpperCase() === next) : null;
     if (!next) { hideMapTooltip(); return; }
     if (!row) {
-      tip.innerHTML = `<div class="orders-map-tooltip-head"><strong>${esc(mapText(COUNTRY_LABEL[next] || next, COUNTRY_LABEL_EN[next] || next))}</strong></div>`
+      tip.innerHTML = `<div class="orders-map-tooltip-head"><strong>${esc(mapCountryLabel(next, COUNTRY_LABEL[next] || next, COUNTRY_LABEL_EN[next] || next))}</strong></div>`
         + `<div class="orders-map-tooltip-empty">${esc(mapText('当前筛选下暂无订单数据', 'No orders in current filter'))}</div>`;
     } else {
-      const name = mapText(COUNTRY_LABEL[next] || row.label || next, COUNTRY_LABEL_EN[next] || next);
+      const name = mapCountryLabel(next, COUNTRY_LABEL[next] || row.label || next, COUNTRY_LABEL_EN[next] || next);
       const rate = Number(row.cancelRate);
       tip.innerHTML = `<div class="orders-map-tooltip-head"><strong>${esc(name)}</strong><span>${esc(next)}</span></div>`
         + `<div class="orders-map-tooltip-metrics">`
@@ -981,7 +991,7 @@
     }
     const row = rows[index];
     const code = selectedCountry;
-    const name = mapText(COUNTRY_LABEL[code] || row.label || code, COUNTRY_LABEL_EN[code] || code);
+    const name = mapCountryLabel(code, COUNTRY_LABEL[code] || row.label || code, COUNTRY_LABEL_EN[code] || code);
     const totalOrders = rows.reduce((sum, item) => sum + (Number(item.orders) || 0), 0);
     const totalSalesCny = rows.reduce((sum, item) => sum + (Number(item.moneyCny) || 0), 0);
     const orderShare = totalOrders ? ((Number(row.orders) || 0) / totalOrders) * 100 : null;
@@ -1093,7 +1103,7 @@
       const center = COUNTRY_CENTERS[row.countryCode];
       if (!center) continue;
       const code = String(row.countryCode || '').toUpperCase();
-      const name = mapText(COUNTRY_LABEL[code] || row.label || code, COUNTRY_LABEL_EN[code] || code);
+      const name = mapCountryLabel(code, COUNTRY_LABEL[code] || row.label || code, COUNTRY_LABEL_EN[code] || code);
       const label = new window.AMap.Text({
         map: mapInstance,
         text: `${name} ${fmtNumber(row.orders)}`,
