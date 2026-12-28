@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="google" content="notranslate">
   <title>电商运营系统</title>
-  <link rel="stylesheet" href="/styles.css?v=20261226-erp-compact-v1-funnel-gap-reasons-v1">
+  <link rel="stylesheet" href="/styles.css?v=20261228-tiktok-orders-layout-v1">
   <link rel="stylesheet" href="/platform-connections-console.css?v=20261225-topbar-bell-v17">
 </head>
 <body>
@@ -14,7 +14,7 @@
        于是出过这样的事：服务端早就改好，页面还在用旧的那份，
        读者按按钮看到的是几天前的提示，还以为没改好。
        HTML 通常不被这样缓存，所以这个标记多半是最新的那一份。 -->
-  <meta name="app-script-revision" content="2026-12-17-compact-apple-preferences">
+  <meta name="app-script-revision" content="20261228-tiktok-orders-layout-v1">
   <div class="shell app-layout">
     <aside class="sidebar" aria-label="主导航">
       <div class="sidebar-brand">
@@ -1838,15 +1838,21 @@
     </section>
 
     <section id="view-tiktok-orders" class="view-section hidden">
-      <div class="tk-page-head">
+      <div class="panel-head">
         <div>
           <h2>TikTok 订单</h2>
           <p>平台上给到的 TikTok 订单 —— 多少单、多少钱、取消了多少，按天和按状态分开看。</p>
         </div>
-        <div class="tk-page-head-actions">
+        <div class="panel-head-actions">
           <button id="tiktokOrdersSyncBtn" class="ghost" type="button">同步订单</button>
           <button id="tiktokOrdersExportBtn" class="ghost" type="button">导出 CSV</button>
         </div>
+      </div>
+
+      <div class="view-tabs" id="tiktokOrdersTabs" role="tablist" aria-label="TikTok 订单页签">
+        <button class="view-tab active" data-tiktok-orders-tab="stats" role="tab" aria-selected="true" type="button">订单统计</button>
+        <button class="view-tab" data-tiktok-orders-tab="regions" role="tab" aria-selected="false" type="button">订单地区分布</button>
+        <button class="view-tab" data-tiktok-orders-tab="manage" role="tab" aria-selected="false" type="button">订单管理</button>
       </div>
 
       <div class="fx-mode-bar">
@@ -1855,7 +1861,7 @@
         <span class="fx-mode-hint" id="fxModeHintTikTok"></span>
       </div>
 
-      <div class="tk-toolbar">
+      <section class="filter-card multi-filter tiktok-orders-filters">
         <label>TikTok 店铺
           <select id="tiktokOrdersSelect">
             <option value="">尚未接入店铺</option>
@@ -1863,81 +1869,169 @@
         </label>
         <label>开始日期<input id="tiktokOrdersStartDate" type="date"></label>
         <label>结束日期<input id="tiktokOrdersEndDate" type="date"></label>
-        <label>订单状态
-          <select id="tiktokOrdersStatus">
-            <option value="">全部</option>
-          </select>
-        </label>
-        <input id="tiktokOrdersSearch" type="search" placeholder="订单号 / 商品名 / 商品ID" autocomplete="off">
-        <button id="tiktokOrdersQueryBtn" class="primary" type="button">查询</button>
-        <button id="tiktokOrdersResetBtn" class="ghost filter-reset-btn" type="button" title="店铺恢复默认、日期恢复近 30 天、清空订单状态与搜索">重置</button>
+        <div class="filter-actions">
+          <button id="tiktokOrdersQueryBtn" class="primary" type="button">读取数据</button>
+          <button id="tiktokOrdersResetBtn" class="ghost filter-reset-btn" type="button" title="店铺恢复默认、日期恢复近 30 天">重置</button>
+        </div>
+      </section>
+
+      <div id="tiktokOrdersStatsPanel" data-tiktok-orders-panel="stats">
+        <div class="orders-layout-note">
+          取数范围：上方 TikTok 店铺与日期筛选。销售额只算非取消订单，且按币种分开显示；TikTok 当前订单存档未提供退货退款字段，相关指标显示为「—」。
+        </div>
+        <div id="tiktokOrdersNotice" class="data-sync-notice hidden" role="status"></div>
+        <div class="orders-kpi-group-title">订单与营业额 · 平台订单全量口径（金额按币种分开，不相加）</div>
+        <section id="tiktokOrdersSummary" class="orders-summary-grid hidden"></section>
+        <div class="orders-kpi-group-title">有效订单口径 · 仅营收订单（取消单列，金额按币种分开）</div>
+        <section id="tiktokOrdersInsightsSummary" class="orders-summary-grid hidden"></section>
+
+        <section class="panel orders-trend-panel">
+          <div class="apps-head orders-trend-head">
+            <div>
+              <h3>订单趋势</h3>
+              <p id="tiktokOrdersTrendHint">有效订单量按所选粒度汇总；切换日 / 周 / 月只改变横轴聚合，不改数据口径。</p>
+            </div>
+            <div class="ads-type-tabs orders-granularity" id="tiktokOrdersGranularity" role="group" aria-label="趋势粒度">
+              <button class="ads-type-tab active" data-tiktok-orders-granularity="day" type="button">按日</button>
+              <button class="ads-type-tab" data-tiktok-orders-granularity="week" type="button">按周</button>
+              <button class="ads-type-tab" data-tiktok-orders-granularity="month" type="button">按月</button>
+            </div>
+          </div>
+          <div id="tiktokOrdersTrend" class="orders-trend" aria-label="TikTok 订单趋势折线图"></div>
+          <div id="tiktokOrdersTrendLegend" class="orders-trend-legend"></div>
+          <details class="orders-daily-metrics" id="tiktokOrdersDailyMetricsPanel">
+            <summary>指标明细（订单 / 销量 / 取消 / 退款 / 取消率 / 退款率 / 客单价，按当前粒度）</summary>
+            <div class="apps-table-wrap">
+              <table class="apps-table orders-daily-table">
+                <thead><tr>
+                  <th scope="col">日期</th><th scope="col">订单量</th><th scope="col">有效订单</th>
+                  <th scope="col">销量（有效 / 全部）</th><th scope="col">取消订单</th><th scope="col">退款订单</th>
+                  <th scope="col">取消率</th><th scope="col">退款率</th><th scope="col">销售额</th><th scope="col">客单价</th>
+                </tr></thead>
+                <tbody id="tiktokOrdersDailyMetricsBody"><tr><td class="empty" colspan="10">等待加载数据。</td></tr></tbody>
+              </table>
+            </div>
+          </details>
+          <div id="tiktokOrdersMonthlyPanel" class="orders-monthly-panel hidden">
+            <div class="apps-head orders-monthly-head">
+              <h3>月度明细（全历史）</h3>
+              <p id="tiktokOrdersMonthlyInfo">每月一行，金额按币种分开、不相加。</p>
+            </div>
+            <div class="apps-table-wrap">
+              <table class="apps-table orders-monthly-table">
+                <thead><tr>
+                  <th scope="col">国家</th><th scope="col">月份</th><th scope="col">订单量</th><th scope="col">有效订单</th>
+                  <th scope="col">销量（有效 / 全部）</th><th scope="col">销售额（按币种）</th><th scope="col">客单价</th>
+                  <th scope="col">取消率</th><th scope="col">退款率</th>
+                </tr></thead>
+                <tbody id="tiktokOrdersMonthlyTableBody"><tr><td class="empty" colspan="9">等待加载数据。</td></tr></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <section class="panel">
+          <div class="apps-head">
+            <h3>按状态</h3>
+            <p>点一个状态，订单管理卡片就只看该状态。金额是该状态自己的金额，取消订单金额不计入营业额。</p>
+          </div>
+          <div class="apps-table-wrap">
+            <table class="apps-table">
+              <thead><tr>
+                <th scope="col">国家</th><th scope="col">状态</th><th scope="col">币种</th>
+                <th scope="col">订单数</th><th scope="col">金额</th><th scope="col">占比</th>
+              </tr></thead>
+              <tbody id="tiktokOrdersStatusTable"><tr><td class="empty" colspan="6">等待加载数据。</td></tr></tbody>
+            </table>
+          </div>
+        </section>
+
+        <section class="panel">
+          <div class="apps-head">
+            <h3>按天</h3>
+            <p>取消订单不算营业额；TikTok 未提供退货退款字段，因此不展示退款估算。</p>
+          </div>
+          <div class="apps-table-wrap">
+            <table class="apps-table">
+              <thead><tr>
+                <th scope="col">日期</th><th scope="col">国家</th><th scope="col">币种</th><th scope="col">订单数</th>
+                <th scope="col">已付款</th><th scope="col">已取消</th><th scope="col">营业额</th><th scope="col">量</th>
+              </tr></thead>
+              <tbody id="tiktokOrdersDayTable"><tr><td class="empty" colspan="8">等待加载数据。</td></tr></tbody>
+            </table>
+          </div>
+        </section>
       </div>
 
-      <div id="tiktokOrdersNotice" class="tiktok-notice-wrap hidden"></div>
-      <section id="tiktokOrdersSummary" class="orders-summary-grid hidden"></section>
+      <div id="tiktokOrdersRegionsPanel" class="hidden" data-tiktok-orders-panel="regions">
+        <div class="orders-layout-note">地区分布来自 TikTok 订单收货地址；地址被平台清空的取消 / 未付款订单按店铺国家回填。销售额按币种分开，不相加。</div>
+        <div class="orders-region-toolbar">
+          <label>地区
+            <select id="tiktokOrdersRegionLevel">
+              <option value="country">国家</option>
+              <option value="province">省份</option>
+            </select>
+          </label>
+          <label>指标
+            <select id="tiktokOrdersRegionMetric">
+              <option value="orders">订单量</option>
+              <option value="units">销量</option>
+              <option value="revenueOrders">有效订单</option>
+            </select>
+          </label>
+          <label>搜索城市 / 地区<input id="tiktokOrdersRegionSearch" type="search" placeholder="输入地区名筛选榜单"></label>
+          <button id="tiktokOrdersRegionQueryBtn" class="primary" type="button">查询</button>
+          <button id="tiktokOrdersRegionResetBtn" class="ghost filter-reset-btn" type="button" title="地区恢复国家、指标恢复订单量、清空搜索">重置</button>
+        </div>
+        <div id="tiktokOrdersRegionNotice" class="data-sync-notice hidden" role="status"></div>
+        <div class="orders-region-grid">
+          <section class="panel orders-map-panel">
+            <div class="apps-head"><h3>订单地区分布</h3><p>颜色越深订单越多 · 悬停查看摘要，点击固定详情</p></div>
+            <div id="tiktokOrdersRegionMap" class="orders-region-map"></div>
+            <div id="tiktokOrdersRegionMapNote" class="orders-map-note"></div>
+          </section>
+          <section class="panel orders-region-rank-panel">
+            <div class="apps-head orders-rank-head">
+              <div class="orders-rank-title"><h3>地区排名</h3><span id="tiktokOrdersRegionRankMetric" class="orders-rank-metric">按订单量排序</span></div>
+              <p id="tiktokOrdersRegionRankInfo">等待加载数据。</p>
+            </div>
+            <div class="apps-table-wrap">
+              <table class="apps-table orders-region-table">
+                <thead><tr>
+                  <th scope="col">排名</th><th scope="col">地区</th><th scope="col" class="num">订单量</th>
+                  <th scope="col" class="num">销量</th><th scope="col" class="num">有效订单</th><th scope="col" class="num">取消订单</th>
+                  <th scope="col" class="num">销售额</th><th scope="col" class="num">取消率</th>
+                </tr></thead>
+                <tbody id="tiktokOrdersRegionRankBody"><tr><td class="empty" colspan="8">等待加载数据。</td></tr></tbody>
+              </table>
+            </div>
+          </section>
+        </div>
+      </div>
 
-      <section class="panel">
-        <div class="apps-head">
-          <h3>按状态</h3>
-          <p>点一个状态，下面的订单明细就只看它。金额那一列是这个状态自己的金额 —— 取消掉的订单金额也在里面，但它不算营业额。</p>
+      <div id="tiktokOrdersManagePanel" class="hidden" data-tiktok-orders-panel="manage">
+        <div class="orders-layout-note">取数范围与订单统计一致。TikTok 当前订单接口未提供退货退款、买家留言和物流单号，本页不展示这些字段，也不提供改单 / 发货操作。</div>
+        <div class="orders-manage-toolbar">
+          <div class="orders-manage-filter-stack">
+            <div class="orders-status-tabs" id="tiktokOrdersManageStatusTabs" role="group" aria-label="TikTok 订单状态筛选"></div>
+          </div>
+          <div class="orders-manage-search">
+            <input id="tiktokOrdersSearch" type="search" placeholder="搜索订单号 / 商品名 / 商品ID" aria-label="搜索 TikTok 订单">
+            <button id="tiktokOrdersManageQueryBtn" class="primary" type="button">搜索</button>
+            <button id="tiktokOrdersManageResetBtn" class="ghost filter-reset-btn" type="button" title="状态恢复全部、清空搜索并回到第 1 页">重置</button>
+          </div>
         </div>
-        <div class="apps-table-wrap">
-          <table class="apps-table">
-            <thead>
-              <tr>
-                <th scope="col">状态</th>
-                <th scope="col">币种</th>
-                <th scope="col">订单数</th>
-                <th scope="col">金额</th>
-                <th scope="col">占比</th>
-              </tr>
-            </thead>
-            <tbody id="tiktokOrdersStatusTable"><tr><td class="empty" colspan="5">等待加载数据。</td></tr></tbody>
-          </table>
+        <div id="tiktokOrdersManageNotice" class="data-sync-notice hidden" role="status"></div>
+        <div id="tiktokOrdersManageList" class="orders-card-list"><div class="orders-manage-empty">等待加载数据。</div></div>
+        <div class="orders-manage-pager">
+          <span id="tiktokOrdersManageInfo" class="orders-manage-info">等待加载数据。</span>
+          <div class="panel-actions">
+            <span id="tiktokOrdersPageSize" class="page-size-host"></span>
+            <button id="tiktokOrdersPrevBtn" class="ghost" type="button">上一页</button>
+            <button id="tiktokOrdersNextBtn" class="ghost" type="button">下一页</button>
+          </div>
         </div>
-      </section>
-
-      <section class="panel">
-        <div class="apps-head">
-          <h3>按天</h3>
-          <p>取消掉的订单不算营业额，所以金额那一列只算真的收到了钱的那些。</p>
-        </div>
-        <div class="apps-table-wrap">
-          <table class="apps-table">
-            <thead>
-              <tr>
-                <th scope="col">日期</th>
-                <th scope="col">币种</th>
-                <th scope="col">订单数</th>
-                <th scope="col">已付款</th>
-                <th scope="col">已取消</th>
-                <th scope="col">营业额</th>
-                <th scope="col">量</th>
-              </tr>
-            </thead>
-            <tbody id="tiktokOrdersDayTable"><tr><td class="empty" colspan="7">等待加载数据。</td></tr></tbody>
-          </table>
-        </div>
-      </section>
-
-      <section class="panel">
-        <div class="apps-head">
-          <h3>订单明细</h3>
-          <p id="tiktokOrdersListInfo">等待加载数据。</p>
-        </div>
-        <div class="apps-table-wrap">
-          <table class="apps-table">
-            <thead id="tiktokOrdersHead"></thead>
-            <tbody id="tiktokOrdersBody"><tr><td class="empty">等待加载数据。</td></tr></tbody>
-          </table>
-        </div>
-        <div class="panel-actions">
-          <span id="tiktokOrdersPageSize" class="page-size-host"></span>
-          <button id="tiktokOrdersPrevBtn" class="ghost" type="button">上一页</button>
-          <span id="tiktokOrdersPageInfo">第 1 / 1 页</span>
-          <button id="tiktokOrdersNextBtn" class="ghost" type="button">下一页</button>
-        </div>
-      </section>
+      </div>
     </section>
 
     <section id="view-tiktok-products" class="view-section hidden">
@@ -2535,7 +2629,7 @@
   <script src="/country-names-v1.js" defer></script>
   <script src="/shop-tag-v1.js" defer></script>
   <script src="/page-size-ui-v1.js" defer></script>
-  <script src="/app.js?v=20261225-discount-merged-v8" defer></script>
+  <script src="/app.js?v=20261228-tiktok-orders-layout-v1" defer></script>
   <script src="/shop-select-ui-v2.js" defer></script>
   <script src="/funnel-ui-v1.js?v=20261226-funnel-gap-reasons-v1" defer></script>
   <script src="/shop-health-ui-v1.js?v=20261225-health-dashboard-v4" defer></script>
@@ -2547,7 +2641,7 @@
   <script src="/shop-orders-ui-v1.js?v=20261219-all-api-fields" defer></script>
   <!-- 高德 Key 运行时注入脚本（可选，未配置时文件不存在；见 docs/amap-key-setup.md） -->
   <script src="/amap-key-runtime.js" defer></script>
-  <script src="/orders-insights-ui-v1.js?v=20261224-map-rank-v2" defer></script>
+  <script src="/orders-insights-ui-v1.js?v=20261228-tiktok-orders-layout-v1" defer></script>
   <script src="/orders-manage-ui-v1.js?v=20261223-remove-returns-tab" defer></script>
   <script src="/fx-settings-ui-v1.js" defer></script>
   <script src="/shop-connections-ui-v1.js" defer></script>

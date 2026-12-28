@@ -39,10 +39,12 @@ const RESET_IDS = [
   'ordersRegionResetBtn',
   'ordersManageResetBtn',
   'tiktokOrdersResetBtn',
+  'tiktokOrdersRegionResetBtn',
+  'tiktokOrdersManageResetBtn',
   'tiktokProductsResetBtn',
 ];
 
-test('index.html：七处筛选区各有一个「重置」按钮（ghost 次级样式）', () => {
+test('index.html：各处筛选区各有一个「重置」按钮（ghost 次级样式）', () => {
   for (const id of RESET_IDS) {
     const tag = html.match(new RegExp(`<button id="${id}"[^>]*>`));
     assert.ok(tag, `index.html 缺少 #${id}`);
@@ -50,7 +52,7 @@ test('index.html：七处筛选区各有一个「重置」按钮（ghost 次级�
     assert.match(tag[0], /type="button"/, `#${id} 必须是普通按钮`);
   }
   const labels = html.match(/>重置<\/button>/g) || [];
-  assert.equal(labels.length, RESET_IDS.length, '「重置」按钮的数量应与七处筛选区一一对应');
+  assert.equal(labels.length, RESET_IDS.length, '「重置」按钮的数量应与各处筛选区一一对应');
 });
 
 test('index.html：「读取数据」与「重置」包进 .filter-actions（日期控件改造后仍占同一格）', () => {
@@ -132,10 +134,10 @@ test('TikTok 订单 / 商品：重置按钮与各自默认值（近 30 天、状
   assert.ok(orders, '缺少 resetTikTokOrdersFilters');
   assert.match(orders[0], /resetTikTokShopToDefault\(\)/);
   assert.match(orders[0], /tiktokOrdersDefaultRange\(\)/, '日期回到该页默认区间（近 30 天）');
-  assert.match(orders[0], /#tiktokOrdersStatus/);
+  assert.match(orders[0], /tiktokOrdersState\.status = ''/);
   assert.match(orders[0], /#tiktokOrdersSearch/);
   assert.match(orders[0], /tiktokOrdersState\.page = 1/);
-  assert.match(orders[0], /loadTikTokOrders\(\)/);
+  assert.match(orders[0], /refreshTikTokOrders\(\)/);
   const products = app.match(/function resetTikTokProductsFilters\(\) \{[\s\S]*?\n\}/);
   assert.ok(products, '缺少 resetTikTokProductsFilters');
   assert.match(products[0], /resetTikTokShopToDefault\(\)/);

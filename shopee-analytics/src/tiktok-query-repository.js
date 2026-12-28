@@ -620,6 +620,85 @@ class TikTokQueryRepository {
    * @param {object} options
    * @returns {Promise<{rows: Array, total: number, page: number, pageSize: number, summary: object}>}
    */
+  /**
+   * TikTok 订单统计 —— 输出与 Shopee /orders/stats 相同的趋势数据模型。
+   * 只读取已同步订单；TikTok 当前订单存档没有退货退款字段，退款指标返回 null。
+   */
+  async listOrderStats({ regionGroup, shopId, startDate, endDate } = {}) {
+    if (!regionGroup) throw new Error('regionGroup is required');
+    if (!shopId) throw new Error('shopId is required');
+    if (!startDate || !endDate) throw new Error('startDate / endDate are required');
+    const result = await this.pool.query(
+      `SELECT order_date AS date,
+              currency,
+              count(*)::int AS orders,
+              COUNT(*) FILTER (WHERE order_status <> 'CANCELLED')::int AS revenue_orders,
+              COUNT(*) FILTER (WHERE order_status = 'CANCELLED')::int AS cancel_orders,
+              COALESCE(SUM(units), 0) AS units,
+              COALESCE(SUM(units) FILTER (WHERE order_status <> 'CANCELLED'), 0) AS revenue_units,
+              COALESCE(SUM(gmv_order_total) FILTER (WHERE order_status <> 'CANCELLED'), 0) AS gmv
+         FROM tiktok_orders
+        WHERE region_group = $1
+          AND shop_id = $2
+          AND order_date BETWEEN $3::date AND $4::date
+        GROUP BY order_date, currency
+        ORDER BY order_date ASC, currency ASC`,
+      [regionGroup, String(shopId), startDate, endDate],
+    );
+
+    const dayMap = new Map();
+    for (const row of result.rows) {
+      const date = toDateString(row.date);
+      if (!date) continue;
+      const day = dayMap.get(date) || {
+        date, orders: 0, revenueOrders: 0, cancelOrders: 0, refundOrders: null,
+        units: 0, revenueUnits: 0, gmvByCurrency: {}, aovByCurrency: {},
+        cancelRate: 0, refundRate: null,
+      };
+      const orders = Number(row.orders) || 0;
+      const revenueOrders = Number(row.revenue_orders) || 0;
+      const cancelOrders = Number(row.cancel_orders) || 0;
+      const currency = row.currency || 'UNKNOWN';
+      const gmv = toNumber(row.gmv) || 0;
+      day.orders += orders;
+      day.revenueOrders += revenueOrders;
+      day.cancelOrders += cancelOrders;
+      day.units += Number(row.units) || 0;
+      day.revenueUnits += Number(row.revenue_units) || 0;
+      day.gmvByCurrency[currency] = (day.gmvByCurrency[currency] || 0) + gmv;
+      dayMap.set(date, day);
+    }
+
+    const byDay = [...dayMap.values()].sort((a, b) => String(a.date).localeCompare(String(b.date)));
+    for (const day of byDay) {
+      for (const [currency, amount] of Object.entries(day.gmvByCurrency)) {
+        day.aovByCurrency[currency] = day.revenueOrders ? Number((amount / day.revenueOrders).toFixed(2)) : null;
+      }
+      day.cancelRate = day.orders ? Number(((day.cancelOrders / day.orders) * 100).toFixed(2)) : 0;
+    }
+
+    const summary = {
+      orders: 0, revenueOrders: 0, cancelOrders: 0, refundOrders: null,
+      units: 0, revenueUnits: 0, gmvByCurrency: {}, aovByCurrency: {},
+      cancelRate: 0, refundRate: null,
+    };
+    for (const day of byDay) {
+      summary.orders += day.orders;
+      summary.revenueOrders += day.revenueOrders;
+      summary.cancelOrders += day.cancelOrders;
+      summary.units += day.units;
+      summary.revenueUnits += day.revenueUnits;
+      for (const [currency, amount] of Object.entries(day.gmvByCurrency)) {
+        summary.gmvByCurrency[currency] = (summary.gmvByCurrency[currency] || 0) + amount;
+      }
+    }
+    for (const [currency, amount] of Object.entries(summary.gmvByCurrency)) {
+      summary.aovByCurrency[currency] = summary.revenueOrders ? Number((amount / summary.revenueOrders).toFixed(2)) : null;
+    }
+    summary.cancelRate = summary.orders ? Number(((summary.cancelOrders / summary.orders) * 100).toFixed(2)) : 0;
+    return { byDay, summary };
+  }
+
   async listOrders({
     regionGroup,
     shopId,

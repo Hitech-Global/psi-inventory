@@ -68,6 +68,14 @@ function createFakePool() {
           rows: [{ productId: 'P-1', productName: '鼠标', orderCount: 2, units: 5, grossAmount: '100', discounts: '0' }],
         };
       }
+      if (/FROM tiktok_orders/.test(text) && /revenue_orders/.test(text)) {
+        return {
+          rows: [{
+            date: '2026-11-01', currency: 'USD', orders: '4', revenue_orders: '3',
+            cancel_orders: '1', units: '8', revenue_units: '6', gmv: '300',
+          }],
+        };
+      }
       if (/FROM tiktok_orders/.test(text)) {
         return {
           rows: [{
@@ -163,6 +171,13 @@ async function main() {
     assert.strictEqual(orders.body.rows.length, 1, '应返回 1 笔订单');
     assert.strictEqual(orders.body.rows[0].items.length, 1, '订单商品应已批量加载');
     assert.strictEqual(orders.body.rows[0].items[0].imageUrl, 'https://example.com/product.jpg', '订单商品应返回原始主图地址');
+
+    const stats = await get(anon.base, '/api/shopee-analytics/tiktok/shops/7523xxxx/orders/stats?start_date=2026-11-01&end_date=2026-11-01');
+    assert.strictEqual(stats.status, 200);
+    assert.strictEqual(stats.body.summary.orders, 4, '订单统计应返回全量订单数');
+    assert.strictEqual(stats.body.summary.revenueOrders, 3, '有效订单应排除取消订单');
+    assert.strictEqual(stats.body.summary.refundOrders, null, 'TikTok 未提供退款字段时不能编造 0');
+    assert.strictEqual(stats.body.byDay[0].gmvByCurrency.USD, 300, '按天销售额应按币种返回');
   } finally {
     anon.server.close();
   }

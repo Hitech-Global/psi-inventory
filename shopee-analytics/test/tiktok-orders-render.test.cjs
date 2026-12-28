@@ -193,29 +193,22 @@ assert.doesNotMatch(dayHtml, /class="empty"/, '有数据时按天表不能是空
 assert.doesNotMatch(dayHtml, /UNKNOWN/, '页面上不该出现 UNKNOWN 这种内部占位值');
 
 // ---------------------------------------------------------------------------
-// ③ 订单明细表
+// ③ 订单管理卡片（与 Shopee 同款布局）
 // ---------------------------------------------------------------------------
-const headHtml = byId('tiktokOrdersHead').innerHTML;
-for (const column of ['订单号', '店铺', '状态', '下单时间', '金额', '商品数']) {
-  assert.match(headHtml, new RegExp(column), '明细表要有「' + column + '」这一列');
-}
-
-const bodyHtml = byId('tiktokOrdersBody').innerHTML;
-assert.match(bodyHtml, /587803196669003452/, '明细表要列出订单号');
-assert.match(bodyHtml, /587803196669003453/, '明细表要列出订单号');
+const bodyHtml = byId('tiktokOrdersManageList').innerHTML;
+assert.match(bodyHtml, /587803196669003452/, '订单卡片要列出订单号');
+assert.match(bodyHtml, /587803196669003453/, '订单卡片要列出订单号');
 assert.match(bodyHtml, /tiktok-order-link/, '订单号要渲染成可点的链接');
 assert.match(bodyHtml, /data-order-id="587803196669003452"/,
   '订单号链接要带上订单号，点了才知道打开哪一笔');
-// ★ 明细表**只有「商品数」这一列**，不摆商品名 —— 一行摆不下那么长的商品名。
-//   商品名在详情弹窗里才展开（见下面第 ④ 段）。
-assert.match(bodyHtml, /<td class="num">1<\/td>/, '明细表要给出该订单的商品数');
-assert.doesNotMatch(bodyHtml, /Redragon/, '明细表不该把商品名摊开占版面');
-assert.doesNotMatch(bodyHtml, /class="empty"/, '有数据时明细表不能是空态');
+assert.match(bodyHtml, /order-card-head/, '订单卡片要有页头');
+assert.match(bodyHtml, /order-card-items/, '订单卡片要有商品区');
+assert.match(bodyHtml, /Redragon IMPACT M908/, '订单卡片要展示商品主图旁的名称');
+assert.doesNotMatch(bodyHtml, /class="orders-manage-empty"/, '有数据时订单管理不能是空态');
 
-// ★ 空态也要说人话 —— 用户得知道是没数据，还是没同步
 renderOrders({ ...PAYLOAD, total: 0, rows: [], byStatus: [], byDay: [] });
-assert.match(byId('tiktokOrdersBody').innerHTML, /这个区间没有订单/,
-  '没有订单时要说清楚是空区间，并提示可以同步');
+assert.match(byId('tiktokOrdersManageList').innerHTML, /没有订单/,
+  '没有订单时要说清楚是空区间');
 
 // ---------------------------------------------------------------------------
 // ④ 点击订单号 → 订单详情
@@ -241,9 +234,9 @@ assert.ok(byId('orderDetailModal').classList.contains('hidden'),
 // ⑤ 分页与导出
 // ---------------------------------------------------------------------------
 renderOrders(PAYLOAD);
-assert.match(byId('tiktokOrdersListInfo').textContent, /共 2,?546 笔/,
-  '明细表上方要给出总笔数');
-assert.match(byId('tiktokOrdersPageInfo').textContent, /第 1 \/ 510 页/,
+assert.match(byId('tiktokOrdersManageInfo').textContent, /共 2,?546 笔/,
+  '订单管理上方要给出总笔数');
+assert.match(byId('tiktokOrdersManageInfo').textContent, /第 1 \/ 510 页/,
   '分页信息要给出总页数');
 assert.strictEqual(byId('tiktokOrdersPrevBtn').disabled, true, '第 1 页的「上一页」要禁用');
 assert.strictEqual(byId('tiktokOrdersNextBtn').disabled, false, '还有下一页时「下一页」不能禁用');

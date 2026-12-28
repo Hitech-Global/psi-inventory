@@ -567,6 +567,8 @@ function releaseHiddenHeavyViews(nextView) {
 function switchView(view) {
   releaseHiddenHeavyViews(view);
   state.view = view;
+  const globalFilter = document.querySelector('.app-main > .filter-card.multi-filter');
+  if (globalFilter) globalFilter.hidden = view === 'tiktok-orders';
   $$('.side-item[data-view]').forEach(button =>
     button.classList.toggle('active', button.dataset.view === view)
   );
@@ -3900,6 +3902,14 @@ const tiktokOrdersState = {
   statuses: [],
   canSync: false,
   lastPage: 1,
+  tab: 'stats',
+  status: '',
+  granularity: 'day',
+  stats: null,
+  fullHistoryStats: null,
+  fullHistoryKey: '',
+  regions: null,
+  requestSeq: 0,
 };
 
 /** 订单页默认区间：近 30 天。 */
@@ -3940,13 +3950,12 @@ async function loadTikTokOrders() {
     //   不然第一次进来按钮还写着「选择日期」。
     window.dispatchEvent(new CustomEvent('shopee-date-range-sync'));
   }
-  window.TikTokUI?.setTableState('tiktokOrdersBody', 'loading', '读取中…');
+  window.TikTokUI?.setTableState('tiktokOrdersManageList', 'loading', '读取中…');
   try {
     const params = new URLSearchParams();
     if (startInput?.value) params.set('start_date', startInput.value);
     if (endInput?.value) params.set('end_date', endInput.value);
-    const status = $('#tiktokOrdersStatus')?.value || '';
-    if (status) params.set('status', status);
+    if (tiktokOrdersState.status) params.set('status', tiktokOrdersState.status);
     const search = ($('#tiktokOrdersSearch')?.value || '').trim();
     if (search) params.set('q', search);
     params.set('page', String(tiktokOrdersState.page));
@@ -3961,13 +3970,9 @@ async function loadTikTokOrders() {
     if (window.PageSize?.isAllowed(returnedSize)) tiktokOrdersState.pageSize = returnedSize;
     tiktokOrdersState.canSync = Boolean(data.canSync);
     // 状态选项来自后端（平台上真实出现过的状态），不写死在前端。
-    const statusSelect = $('#tiktokOrdersStatus');
-    if (statusSelect) {
-      const chosen = statusSelect.value;
-      const statuses = Array.isArray(data.statuses) ? data.statuses : [];
-      statusSelect.innerHTML = '<option value="">全部</option>'
-        + statuses.map((value) => `<option value="${escapeHtml(value)}">${escapeHtml(value)}</option>`).join('');
-      statusSelect.value = statuses.includes(chosen) ? chosen : '';
+    tiktokOrdersState.statuses = Array.isArray(data.statuses) ? data.statuses : [];
+    if (tiktokOrdersState.status && !tiktokOrdersState.statuses.includes(tiktokOrdersState.status)) {
+      tiktokOrdersState.status = '';
     }
     // 同步按钮只对超管显示 —— 后端在 canSync 里给了答案。
     const syncBtn = $('#tiktokOrdersSyncBtn');
@@ -3978,13 +3983,103 @@ async function loadTikTokOrders() {
       notice.classList.add('hidden');
     }
   } catch (error) {
-    window.TikTokUI?.setTableState('tiktokOrdersBody', 'error', '读取失败，可重试或检查授权。', () => loadTikTokOrders());
+    window.TikTokUI?.setTableState('tiktokOrdersManageList', 'error', '读取失败，可重试或检查授权。', () => loadTikTokOrders());
     if (notice) {
       notice.innerHTML = tiktokNoticeHtml('读取订单失败。', error.message, { reauth: isTikTokAuthError(error), retry: true });
       notice.classList.remove('hidden');
       bindTiktokNoticeActions(notice, () => loadTikTokOrders());
     }
   }
+}
+
+function tiktokOrdersDateRange() {
+  const startDate = $('#tiktokOrdersStartDate')?.value || '';
+  const endDate = $('#tiktokOrdersEndDate')?.value || '';
+  return { startDate, endDate };
+}
+
+function tiktokOrdersShopContext() {
+  const shop = (state.tiktokShops || []).find(row => String(row.shopId) === String(state.tiktokShopId));
+  return { shopId: String(state.tiktokShopId || ''), regionGroup: shop?.regionGroup || 'ROW' };
+}
+
+async function loadTikTokOrderStats({ fullHistory = false } = {}) {
+  const { shopId, regionGroup } = tiktokOrdersShopContext();
+  if (!shopId) return;
+  const range = tiktokOrdersDateRange();
+  const startDate = fullHistory ? '2000-01-01' : range.startDate;
+  const endDate = fullHistory ? new Date().toISOString().slice(0, 10) : range.endDate;
+  if (!startDate || !endDate) return;
+  const params = new URLSearchParams({ region_group: regionGroup, start_date: startDate, end_date: endDate });
+  const response = await fetch(`/api/shopee-analytics/tiktok/shops/${encodeURIComponent(shopId)}/orders/stats?${params}`, {
+    headers: { accept: 'application/json' },
+  });
+  if (!response.ok) throw new Error(`HTTP ${response.status}`);
+  const data = await response.json();
+  if (fullHistory) {
+    tiktokOrdersState.fullHistoryStats = data;
+    tiktokOrdersState.fullHistoryKey = `${shopId}|${regionGroup}|${startDate}|${endDate}`;
+  } else {
+    tiktokOrdersState.stats = data;
+  }
+  const insights = window.OrdersInsights;
+  insights?.setTikTokGranularity(tiktokOrdersState.granularity);
+  if (!fullHistory) insights?.renderKpis(data, 'tiktok');
+  const trendData = tiktokOrdersState.granularity === 'month' ? (tiktokOrdersState.fullHistoryStats || data) : data;
+  insights?.renderTrend(trendData, 'tiktok');
+  insights?.renderMonthlyTable(trendData, 'tiktok');
+}
+
+async function loadTikTokOrderRegions() {
+  const { shopId, regionGroup } = tiktokOrdersShopContext();
+  if (!shopId) return;
+  const range = tiktokOrdersDateRange();
+  if (!range.startDate || !range.endDate) return;
+  const params = new URLSearchParams({ region_group: regionGroup, start_date: range.startDate, end_date: range.endDate });
+  const response = await fetch(`/api/shopee-analytics/tiktok/shops/${encodeURIComponent(shopId)}/orders/regions?${params}`, {
+    headers: { accept: 'application/json' },
+  });
+  if (!response.ok) throw new Error(`HTTP ${response.status}`);
+  const data = await response.json();
+  tiktokOrdersState.regions = data;
+  window.OrdersInsights?.renderRegions(data, 'tiktok');
+}
+
+async function refreshTikTokOrders() {
+  const seq = ++tiktokOrdersState.requestSeq;
+  const jobs = [loadTikTokOrders()];
+  if (tiktokOrdersState.tab === 'stats') {
+    jobs.push(loadTikTokOrderStats().catch(error => {
+      const notice = $('#tiktokOrdersNotice');
+      if (notice) { notice.textContent = `订单统计未取到：${error.message}`; notice.className = 'data-sync-notice warn'; }
+    }));
+    if (tiktokOrdersState.granularity === 'month') {
+      jobs.push(loadTikTokOrderStats({ fullHistory: true }).catch(() => {}));
+    }
+  }
+  if (tiktokOrdersState.tab === 'regions') {
+    jobs.push(loadTikTokOrderRegions().catch(error => {
+      const notice = $('#tiktokOrdersRegionNotice');
+      if (notice) { notice.textContent = `订单地区分布未取到：${error.message}`; notice.className = 'data-sync-notice warn'; }
+    }));
+  }
+  await Promise.all(jobs);
+  return seq === tiktokOrdersState.requestSeq;
+}
+
+function switchTikTokOrdersTab(tab) {
+  if (!['stats', 'regions', 'manage'].includes(tab)) return;
+  tiktokOrdersState.tab = tab;
+  $$('#tiktokOrdersTabs [data-tiktok-orders-tab]').forEach(button => {
+    const active = button.dataset.tiktokOrdersTab === tab;
+    button.classList.toggle('active', active);
+    button.setAttribute('aria-selected', String(active));
+  });
+  $$('[data-tiktok-orders-panel]').forEach(panel => {
+    panel.classList.toggle('hidden', panel.dataset.tiktokOrdersPanel !== tab);
+  });
+  if (tab === 'stats' && !tiktokOrdersState.stats) loadTikTokOrderStats().catch(() => {});
+  if (tab === 'regions' && !tiktokOrdersState.regions) loadTikTokOrderRegions().catch(() => {});
 }
 
 /**
@@ -5317,7 +5412,7 @@ async function loadCurrentView({ manageButton = true } = {}) {
     else if (state.view === 'tiktok-orders') {
       // ★ 店铺列表要先拿到 —— 页面自己的下拉框靠它填充。
       await loadTikTokShopList();
-      await loadTikTokOrders();
+      await refreshTikTokOrders();
     }
     else if (state.view === 'tiktok-products') {
       await loadTikTokShopList();
@@ -5661,12 +5756,14 @@ function resetTikTokOrdersFilters() {
   if (start) start.value = range.startDate;
   if (end) end.value = range.endDate;
   window.dispatchEvent(new CustomEvent('shopee-date-range-sync'));
-  const status = $('#tiktokOrdersStatus');
-  if (status) status.value = '';
+  tiktokOrdersState.status = '';
   const search = $('#tiktokOrdersSearch');
   if (search) search.value = '';
   tiktokOrdersState.page = 1;
-  loadTikTokOrders().catch(() => {});
+  tiktokOrdersState.stats = null;
+  tiktokOrdersState.regions = null;
+  tiktokOrdersState.fullHistoryStats = null;
+  refreshTikTokOrders().catch(() => {});
 }
 
 /** TikTok 商品页的重置：状态回全部、搜索清空、店铺回默认，然后重新过滤。 */
@@ -5700,6 +5797,8 @@ function restoreLocaleUiState() {
   const adsType = ['manual', 'auto', 'groups'].includes(saved.adsType) ? saved.adsType : 'manual';
   const adStatus = ['all', 'ongoing', 'paused', 'ended', 'deleted'].includes(saved.adStatus) ? saved.adStatus : 'all';
   state.view = view;
+  const globalFilter = document.querySelector('.app-main > .filter-card.multi-filter');
+  if (globalFilter) globalFilter.hidden = view === 'tiktok-orders';
   state.adsType = adsType;
   const adStatusHost = $('#adStatusFilter');
   if (adStatusHost) adStatusHost.dataset.adStatusValue = adStatus;
@@ -6150,9 +6249,17 @@ $('#funnelProductsGroupToggle')?.addEventListener('click', () => {
       panel.classList.toggle('hidden', panel.dataset.tiktokPanel !== tab);
     });
   });
+  $('#tiktokOrdersTabs')?.addEventListener('click', (event) => {
+    const button = event.target && typeof event.target.closest === 'function'
+      ? event.target.closest('[data-tiktok-orders-tab]') : null;
+    if (button) switchTikTokOrdersTab(button.dataset.tiktokOrdersTab);
+  });
   $('#tiktokOrdersQueryBtn')?.addEventListener('click', () => {
     tiktokOrdersState.page = 1;
-    loadTikTokOrders().catch(() => {});
+    tiktokOrdersState.stats = null;
+    tiktokOrdersState.regions = null;
+    tiktokOrdersState.fullHistoryStats = null;
+    refreshTikTokOrders().catch(() => {});
   });
   $('#tiktokOrdersSyncBtn')?.addEventListener('click', () => syncTikTokOrders());
   $('#tiktokOrdersExportBtn')?.addEventListener('click', () => window.TikTokUI?.exportOrdersCsv());
@@ -6165,28 +6272,40 @@ $('#funnelProductsGroupToggle')?.addEventListener('click', () => {
     tiktokOrdersState.page += 1;
     loadTikTokOrders().catch(() => {});
   });
-  $('#tiktokOrdersStatus')?.addEventListener('change', () => {
-    tiktokOrdersState.page = 1;
-    loadTikTokOrders().catch(() => {});
-  });
-  // 按状态表：点一行筛选订单明细（再点一次取消）—— 和 Shopee 订单页一致。
+  // 按状态表：点一个状态后切到订单管理，只显示该状态。
   $('#tiktokOrdersStatusTable')?.addEventListener('click', (event) => {
     const button = event.target && typeof event.target.closest === 'function'
-      ? event.target.closest('.orders-status-filter')
-      : null;
+      ? event.target.closest('.orders-status-filter') : null;
     if (!button) return;
-    const select = $('#tiktokOrdersStatus');
-    if (!select) return;
     const status = button.dataset.status || '';
-    select.value = select.value === status ? '' : status;
+    tiktokOrdersState.status = tiktokOrdersState.status === status ? '' : status;
+    tiktokOrdersState.page = 1;
+    switchTikTokOrdersTab('manage');
+    loadTikTokOrders().catch(() => {});
+  });
+  $('#tiktokOrdersManageStatusTabs')?.addEventListener('click', (event) => {
+    const button = event.target && typeof event.target.closest === 'function'
+      ? event.target.closest('[data-tiktok-manage-status]') : null;
+    if (!button) return;
+    tiktokOrdersState.status = button.dataset.tiktokManageStatus || '';
     tiktokOrdersState.page = 1;
     loadTikTokOrders().catch(() => {});
   });
-  // 订单号点击 → 订单详情弹窗。
-  $('#tiktokOrdersBody')?.addEventListener('click', (event) => {
+  $('#tiktokOrdersManageQueryBtn')?.addEventListener('click', () => {
+    tiktokOrdersState.page = 1;
+    loadTikTokOrders().catch(() => {});
+  });
+  $('#tiktokOrdersManageResetBtn')?.addEventListener('click', () => {
+    tiktokOrdersState.status = '';
+    tiktokOrdersState.page = 1;
+    const search = $('#tiktokOrdersSearch');
+    if (search) search.value = '';
+    loadTikTokOrders().catch(() => {});
+  });
+  // 订单号 / 查看详情点击 → 订单详情弹窗。
+  $('#tiktokOrdersManageList')?.addEventListener('click', (event) => {
     const button = event.target && typeof event.target.closest === 'function'
-      ? event.target.closest('.tiktok-order-link')
-      : null;
+      ? event.target.closest('.tiktok-order-link') : null;
     if (!button) return;
     window.TikTokUI?.openTikTokOrderDetail(button.dataset.orderId || '');
   });
@@ -6195,13 +6314,58 @@ $('#funnelProductsGroupToggle')?.addEventListener('click', () => {
     tiktokOrdersState.page = 1;
     loadTikTokOrders().catch(() => {});
   });
+  $('#tiktokOrdersGranularity')?.addEventListener('click', (event) => {
+    const button = event.target && typeof event.target.closest === 'function'
+      ? event.target.closest('[data-tiktok-orders-granularity]') : null;
+    if (!button) return;
+    tiktokOrdersState.granularity = button.dataset.tiktokOrdersGranularity || 'day';
+    $('#tiktokOrdersGranularity').querySelectorAll('[data-tiktok-orders-granularity]').forEach(el => {
+      el.classList.toggle('active', el === button);
+    });
+    window.OrdersInsights?.setTikTokGranularity(tiktokOrdersState.granularity);
+    if (tiktokOrdersState.granularity === 'month') {
+      loadTikTokOrderStats({ fullHistory: true }).catch(() => {});
+    } else if (tiktokOrdersState.stats) {
+      window.OrdersInsights?.renderTrend(tiktokOrdersState.stats, 'tiktok');
+      window.OrdersInsights?.renderMonthlyTable(tiktokOrdersState.stats, 'tiktok');
+    }
+  });
+  $('#tiktokOrdersRegionQueryBtn')?.addEventListener('click', () => {
+    if (tiktokOrdersState.regions) window.OrdersInsights?.renderRegions(tiktokOrdersState.regions, 'tiktok');
+    else loadTikTokOrderRegions().catch(() => {});
+  });
+  $('#tiktokOrdersRegionResetBtn')?.addEventListener('click', () => {
+    const level = $('#tiktokOrdersRegionLevel'); if (level) level.value = 'country';
+    const metric = $('#tiktokOrdersRegionMetric'); if (metric) metric.value = 'orders';
+    const search = $('#tiktokOrdersRegionSearch'); if (search) search.value = '';
+    if (tiktokOrdersState.regions) window.OrdersInsights?.renderRegions(tiktokOrdersState.regions, 'tiktok');
+    else loadTikTokOrderRegions().catch(() => {});
+  });
+  $('#tiktokOrdersRegionSearch')?.addEventListener('input', () => {
+    if (tiktokOrdersState.regions) window.OrdersInsights?.renderRank(tiktokOrdersState.regions, 'tiktok');
+  });
+  $('#tiktokOrdersRegionLevel')?.addEventListener('change', () => {
+    if (tiktokOrdersState.regions) window.OrdersInsights?.renderRegions(tiktokOrdersState.regions, 'tiktok');
+    else loadTikTokOrderRegions().catch(() => {});
+  });
+  $('#tiktokOrdersRegionRankBody')?.addEventListener('click', (event) => {
+    const row = event.target && typeof event.target.closest === 'function'
+      ? event.target.closest('tr[data-country-code]') : null;
+    if (row) window.OrdersInsights?.selectCountry?.(row.dataset.countryCode);
+  });
   // 四个新页签的店铺选择器：换了店就重新读该页签的数据。
   for (const [id, loader] of [
     ['tiktokStoreSelect', loadTikTokStoreDiagnosis],
     ['tiktokAdsDiagnosisSelect', loadTikTokAdsDiagnosis],
     ['tiktokHealthSelect', loadTikTokHealth],
     ['tiktokCreatorsSelect', loadTikTokCreators],
-    ['tiktokOrdersSelect', loadTikTokOrders],
+    ['tiktokOrdersSelect', () => {
+      tiktokOrdersState.page = 1;
+      tiktokOrdersState.stats = null;
+      tiktokOrdersState.regions = null;
+      tiktokOrdersState.fullHistoryStats = null;
+      return refreshTikTokOrders();
+    }],
     ['tiktokProductsSelect', loadTikTokProductCatalog],
     ['tiktokFunnelSelect', loadTikTokFunnel],
     ['tiktokOpenApiSelect', loadTikTokOpenApi],
@@ -6232,7 +6396,10 @@ window.addEventListener('shopee-date-range-changed', () => {
 window.addEventListener('tiktok-orders-date-range-changed', () => {
   if (state.view !== 'tiktok-orders') return;
   tiktokOrdersState.page = 1;
-  loadTikTokOrders().catch(() => {});
+  tiktokOrdersState.stats = null;
+  tiktokOrdersState.regions = null;
+  tiktokOrdersState.fullHistoryStats = null;
+  refreshTikTokOrders().catch(() => {});
 });
 $('#refreshStatusBtn').addEventListener('click', loadSystemStatus);
 $('#refreshStatusPortfolioBtn').addEventListener('click', loadStatusPortfolio);
@@ -6269,7 +6436,7 @@ function reloadTikTokViewForFx() {
     loadTikTokData().catch(() => {});
     loadTikTokAds().catch(() => {});
   } else if (state.view === 'tiktok-orders') {
-    loadTikTokOrders().catch(() => {});
+    refreshTikTokOrders().catch(() => {});
   } else if (state.view === 'tiktok-products') {
     loadTikTokProductCatalog().catch(() => {});
   } else if (state.view === 'tiktok-store') {

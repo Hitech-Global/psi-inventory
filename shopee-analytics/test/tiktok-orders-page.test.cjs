@@ -184,13 +184,20 @@ function testOrderPage() {
 
   // 视图。
   assert.match(html, /id="view-tiktok-orders" class="view-section hidden"/);
+  for (const tab of ['stats', 'regions', 'manage']) {
+    assert.match(html, new RegExp(`data-tiktok-orders-tab="${tab}"`), `缺少 TikTok 订单 ${tab} 页签`);
+    assert.match(html, new RegExp(`data-tiktok-orders-panel="${tab}"`), `缺少 TikTok 订单 ${tab} 面板`);
+  }
   // 筛选条。
   for (const id of [
     'tiktokOrdersSelect', 'tiktokOrdersStartDate', 'tiktokOrdersEndDate',
-    'tiktokOrdersStatus', 'tiktokOrdersSearch',
+    'tiktokOrdersSearch', 'tiktokOrdersTabs', 'tiktokOrdersStatsPanel',
+    'tiktokOrdersRegionsPanel', 'tiktokOrdersManagePanel',
     'tiktokOrdersQueryBtn', 'tiktokOrdersSyncBtn', 'tiktokOrdersExportBtn',
-    'tiktokOrdersPrevBtn', 'tiktokOrdersNextBtn', 'tiktokOrdersPageInfo',
-    'tiktokOrdersNotice', 'tiktokOrdersSummary', 'tiktokOrdersHead', 'tiktokOrdersBody',
+    'tiktokOrdersPrevBtn', 'tiktokOrdersNextBtn', 'tiktokOrdersManageInfo',
+    'tiktokOrdersNotice', 'tiktokOrdersSummary', 'tiktokOrdersInsightsSummary',
+    'tiktokOrdersTrend', 'tiktokOrdersRegionRankBody', 'tiktokOrdersManageList',
+    'tiktokOrdersManageStatusTabs',
   ]) {
     assert.ok(html.includes(`id="${id}"`), `the orders view needs #${id}`);
   }
@@ -200,6 +207,9 @@ function testOrderPage() {
   assert.match(appSource, /loadTikTokOrders/);
   assert.match(appSource, /syncTikTokOrders/);
   assert.match(appSource, /tiktokOrdersSelect/);
+  assert.match(appSource, /orders\/stats/, 'TikTok 订单统计接口必须存在');
+  assert.match(appSource, /orders\/regions/, 'TikTok 订单地区接口必须存在');
+  assert.match(appSource, /renderRegions\([^\n]+'tiktok'/, 'TikTok 地区榜必须复用 Shopee 渲染组件');
 
   // 渲染层。
   assert.match(uiSource, /function renderOrders\(/);

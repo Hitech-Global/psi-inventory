@@ -1956,6 +1956,49 @@ function createShopeeAnalyticsRouter({
    * @param {object} res
    * @param {Function} next
    */
+  router.get('/tiktok/shops/:shopId/orders/stats', async (req, res, next) => {
+    try {
+      if (!tiktokQueryRepository) throw scopeError('TIKTOK_DATA_UNAVAILABLE', 'TikTok data registry is unavailable', 503);
+      const shopId = String(req.params.shopId || '').trim();
+      if (!shopId) throw scopeError('TIKTOK_SHOP_ID_REQUIRED', 'shopId is required', 400);
+      if (!canSeeTikTokShop(req, shopId)) {
+        throw scopeError('TIKTOK_SHOP_FORBIDDEN', 'This TikTok shop is not assigned to you', 403);
+      }
+      const shops = await tiktokQueryRepository.listShops();
+      const shop = shops.find(row => String(row.shopId) === shopId);
+      const regionGroup = String(req.query.region_group || shop?.regionGroup || 'ROW').trim().toUpperCase();
+      const { startDate, endDate } = resolveTikTokDateRange(req.query);
+      const result = await tiktokQueryRepository.listOrderStats({ regionGroup, shopId, startDate, endDate });
+      const payload = { ...result, regionGroup, shopId, startDate, endDate };
+      res.json(attachStatsCny(payload, await rateMapForOrders()));
+    } catch (error) { next(error); }
+  });
+
+  router.get('/tiktok/shops/:shopId/orders/regions', async (req, res, next) => {
+    try {
+      if (!tiktokQueryRepository) throw scopeError('TIKTOK_DATA_UNAVAILABLE', 'TikTok data registry is unavailable', 503);
+      const shopId = String(req.params.shopId || '').trim();
+      if (!shopId) throw scopeError('TIKTOK_SHOP_ID_REQUIRED', 'shopId is required', 400);
+      if (!canSeeTikTokShop(req, shopId)) {
+        throw scopeError('TIKTOK_SHOP_FORBIDDEN', 'This TikTok shop is not assigned to you', 403);
+      }
+      const shops = await tiktokQueryRepository.listShops();
+      const shop = shops.find(row => String(row.shopId) === shopId);
+      const regionGroup = String(req.query.region_group || shop?.regionGroup || 'ROW').trim().toUpperCase();
+      const { startDate, endDate } = resolveTikTokDateRange(req.query);
+      const result = await loadOrderRegions({
+        pool,
+        shopIds: [],
+        tiktokShops: [{ regionGroup, shopId, region: shop?.region || shop?.countryCode || null }],
+        startDate,
+        endDate,
+        timezone: regionTimeZone(regionGroup),
+      });
+      const payload = { ...result, regionGroup, shopId, startDate, endDate };
+      res.json(attachRegionsCny(payload, await rateMapForOrders()));
+    } catch (error) { next(error); }
+  });
+
   router.get('/tiktok/shops/:shopId/orders/query', async (req, res, next) => {
     try {
       if (!tiktokQueryRepository) throw scopeError('TIKTOK_DATA_UNAVAILABLE', 'TikTok data registry is unavailable', 503);
@@ -1979,7 +2022,7 @@ function createShopeeAnalyticsRouter({
       //   同步会写库并消耗平台额度，只有超管能触发。
       //   角色判断在后端做一次就够了，不必让前端自己猜。
       const canSync = Boolean(req.auth && req.auth.role === ROLE_SUPER_ADMIN);
-      const payload = { ...result, statuses, canSync, regionGroup, startDate, endDate };
+      const payload = { ...result, statuses, status, canSync, regionGroup, startDate, endDate };
       res.json(attachTikTokOrdersCny(payload, await rateMapForOrders()));
     } catch (error) { next(error); }
   });

@@ -129,6 +129,15 @@
   let currentStats = null;
   let currentRegions = null;
   let granularity = 'day';
+  let tiktokGranularity = 'day';
+  // TikTok 订单页复用同一套趋势 / 地区组件，但使用独立的 DOM ID 前缀。
+  let activePrefix = '';
+  let mapPrefix = '';
+  function withPrefix(prefix, fn) {
+    const previous = activePrefix;
+    activePrefix = prefix || '';
+    try { return fn(); } finally { activePrefix = previous; }
+  }
   // ★ 全历史数据缓存：默认区间只有近 7 天，"按月"要展示库里所有月份，
   //   所以按月时单独拉一份全历史（start=固定早日期, end=今天），与当前区间数据分开缓存。
   //   key 为筛选签名，筛选变化时缓存自动失效重新拉。
@@ -211,7 +220,13 @@
     document.head.appendChild(script);
   }
 
-  function $(selector) { return document.querySelector(selector); }
+  function $(selector) {
+    if (activePrefix && typeof selector === 'string' && selector.startsWith('#')) {
+      const id = selector.slice(1);
+      return document.querySelector(`#${activePrefix}${id.charAt(0).toUpperCase()}${id.slice(1)}`);
+    }
+    return document.querySelector(selector);
+  }
   function isMissing(value) { return value === null || value === undefined || value === ''; }
 
   function esc(value) {
@@ -286,7 +301,7 @@
   }
 
   // ── KPI 卡 ──────────────────────────────────────────────
-  function renderKpis(data) {
+  function renderKpisInner(data) {
     // ★ 渲染到独立容器，不再覆盖 #ordersSummary（那组是全量口径，
     //   由 ShopeeOrders 渲染）。两组口径不同，各自标注、并列显示。
     const host = $('#ordersInsightsSummary');
@@ -339,7 +354,8 @@
       row.orders += Number(day.orders) || 0;
       row.revenueOrders += Number(day.revenueOrders) || 0;
       row.cancelOrders += Number(day.cancelOrders) || 0;
-      row.refundOrders += Number(day.refundOrders) || 0;
+      if (activePrefix && day.refundOrders === null) row.refundOrders = null;
+      else if (row.refundOrders !== null) row.refundOrders += Number(day.refundOrders) || 0;
       row.units += Number(day.units) || 0;
       row.revenueUnits += Number(day.revenueUnits) || 0;
       for (const [currency, amount] of Object.entries(day.gmvByCurrency || {})) {
@@ -355,7 +371,9 @@
     const rows = [...out.values()].sort((a, b) => String(a.key).localeCompare(String(b.key)));
     for (const row of rows) {
       row.cancelRate = row.orders ? Number(((row.cancelOrders / row.orders) * 100).toFixed(2)) : 0;
-      row.refundRate = row.orders ? Number(((row.refundOrders / row.orders) * 100).toFixed(2)) : 0;
+      row.refundRate = activePrefix && row.refundOrders === null
+        ? null
+        : (row.orders ? Number(((row.refundOrders / row.orders) * 100).toFixed(2)) : 0);
       // 客单价 = 桶内该币种营收额 ÷ 有效订单数（与 /orders/stats 的逐日口径一致）。
       row.aovByCurrency = {};
       for (const [currency, amount] of Object.entries(row.gmvByCurrency)) {
@@ -384,7 +402,8 @@
       row.orders += Number(day.orders) || 0;
       row.revenueOrders += Number(day.revenueOrders) || 0;
       row.cancelOrders += Number(day.cancelOrders) || 0;
-      row.refundOrders += Number(day.refundOrders) || 0;
+      if (activePrefix && day.refundOrders === null) row.refundOrders = null;
+      else if (row.refundOrders !== null) row.refundOrders += Number(day.refundOrders) || 0;
       row.units += Number(day.units) || 0;
       row.revenueUnits += Number(day.revenueUnits) || 0;
       for (const [currency, amount] of Object.entries(day.gmvByCurrency || {})) {
@@ -410,13 +429,14 @@
   }
 
   /** 纯 SVG 折线图 —— 不引第三方图表库，离线也能画。 */
-  function renderTrend(data) {
+  function renderTrendInner(data) {
     const host = $('#ordersTrend');
     const legend = $('#ordersTrendLegend');
     if (!host) return;
-    // ★ 按月用全历史数据，按日/周用当前筛选区间数据。
-    const source = granularity === 'month' && fullHistoryStats ? fullHistoryStats : data;
-    const rows = aggregateByGranularity((source && source.byDay) || [], granularity);
+    const mode = activePrefix ? tiktokGranularity : granularity;
+    // ★ 按月用全历史数据，按日/周用当前筛选区间数据。TikTok 由调用方传入全历史数据。
+    const source = mode === 'month' ? (activePrefix ? data : (fullHistoryStats || data)) : data;
+    const rows = aggregateByGranularity((source && source.byDay) || [], mode);
     // ★ 销售额折线按用户当前的汇率口径：
     //   · 人民币 / 双显口径且后端已给 gmvCny → 画折人民币金额（各币种先折算后相加）；
     //   · 原文口径或区间内没有任何换算值 → 退回「当日最大币种」并如实标注，不冒充人民币。
@@ -433,7 +453,7 @@
     // 口径提示：按月明确标注"全历史"，与上方近 7 天 KPI 卡区分，避免误读。
     const hint = $('#ordersTrendHint');
     if (hint) {
-      if (granularity === 'month') {
+      if (mode === 'month') {
         const span = rows.length ? `${rows[0].key} ~ ${rows[rows.length - 1].key}` : '';
         hint.textContent = `按月汇总 · 全历史订单（${span}）；与上方近 7 天 KPI 口径不同，请勿混读。`
           + (useCny ? '销售额折线按当前汇率折人民币（各币种先折算后相加）。' : '当前为原币口径，销售额折线仅示意的当日最大币种，不跨币种相加。');
@@ -493,7 +513,7 @@
 
     const xLabels = rows.map((row, i) => {
       if (rows.length > 12 && i % Math.ceil(rows.length / 10) !== 0 && i !== rows.length - 1) return '';
-      const label = granularity === 'month' ? row.key.slice(2) : row.key.slice(5);
+      const label = mode === 'month' ? row.key.slice(2) : row.key.slice(5);
       return `<text x="${x(i)}" y="${height - 16}" text-anchor="middle" fill="#9aa0a6" font-size="10">${esc(label)}</text>`;
     }).join('');
 
@@ -503,11 +523,11 @@
         ? (row.gmvCny !== null && Number.isFinite(Number(row.gmvCny)) ? `¥${fmtNumber(row.gmvCny)}` : '未配置汇率')
         : fmtMoneyMap(row.gmvByCurrency);
       const cancelRate = row.orders ? ((row.cancelOrders / row.orders) * 100).toFixed(2) : '0.00';
-      const refundRate = row.orders ? ((row.refundOrders / row.orders) * 100).toFixed(2) : '0.00';
+      const refundRate = row.refundOrders === null ? '—' : (row.orders ? ((row.refundOrders / row.orders) * 100).toFixed(2) : '0.00');
       return `${row.key} · 订单 ${fmtNumber(row.orders)} 单（有效 ${fmtNumber(row.revenueOrders)}）`
         + ` · 销量 ${fmtNumber(row.revenueUnits)} / ${fmtNumber(row.units)} 件`
         + ` · 取消 ${fmtNumber(row.cancelOrders)} 单（${cancelRate}%）`
-        + ` · 退款 ${fmtNumber(row.refundOrders)} 单（${refundRate}%）`
+        + ` · 退款 ${fmtNumber(row.refundOrders)} 单（${refundRate === '—' ? '—' : refundRate + '%'}）`
         + ` · 销售额 ${gmvText}`
         + ` · 客单价 ${fmtMoneyMap(row.aovByCurrency)}`;
     };
@@ -531,13 +551,14 @@
    *   列：月份 / 订单量 / 有效订单 / 销售额(按币种分开) / 客单价 / 取消率。
    *   金额沿用 FxUi 三态口径：金额按币种分行，人民币作副行（与 KPI 卡一致）。
    */
-  function renderMonthlyTable(data) {
+  function renderMonthlyTableInner(data) {
     const panel = $('#ordersMonthlyPanel');
     const host = $('#ordersMonthlyTableBody');
     const info = $('#ordersMonthlyInfo');
     if (!panel || !host) return;
+    const mode = activePrefix ? tiktokGranularity : granularity;
     // 只有"按月"才显示这张表；按日/周隐藏，避免与主区间口径混淆。
-    if (granularity !== 'month') {
+    if (mode !== 'month') {
       panel.classList.add('hidden');
       return;
     }
@@ -552,7 +573,7 @@
       const moneyCell = fxTotal(row.gmvByCurrency, row.gmvCny);
       const aovCell = fxTotal(row.aovByCurrency, row.aovCny);
       const cancelRate = row.orders ? ((row.cancelOrders / row.orders) * 100).toFixed(2) : '0.00';
-      const refundRate = row.orders ? ((row.refundOrders / row.orders) * 100).toFixed(2) : '0.00';
+      const refundRate = row.refundOrders === null ? '—' : (row.orders ? ((row.refundOrders / row.orders) * 100).toFixed(2) : '0.00');
       // ★ 一行=一个月，聚合了多国金额 —— 首列展示该月涉及的国家标签集合（按真实币种推断）。
       // ★ 销量列：有效销量 / 全部销量；退款率 = 退款单 ÷ 全部订单，与 KPI 卡同口径。
       return `<tr>
@@ -564,7 +585,7 @@
         <td>${moneyCell}</td>
         <td>${aovCell}</td>
         <td class="num">${esc(cancelRate)}%</td>
-        <td class="num">${esc(refundRate)}%</td>
+        <td class="num">${refundRate === '—' ? '—' : esc(refundRate) + '%'}</td>
       </tr>`;
     }).join('');
     if (info) {
@@ -594,7 +615,7 @@
     if (currentRegions) renderRegions(currentRegions);
   }
 
-  function renderRank(data) {
+  function renderRankInner(data) {
     const host = $('#ordersRegionRankBody');
     const info = $('#ordersRegionRankInfo');
     if (!host) return;
@@ -676,7 +697,7 @@
 
   /** 地图不可用时把右侧榜单展开为整行，避免 320px 空地图挤压表格。 */
   function setMapUnavailable(unavailable) {
-    document.querySelector('.orders-region-grid')?.classList.toggle('is-map-unavailable', unavailable);
+    $('#ordersRegionMap')?.closest('.orders-region-grid')?.classList.toggle('is-map-unavailable', unavailable);
   }
 
   function renderMapNote(level, rows) {
@@ -707,6 +728,16 @@
   function renderMap(data, rows) {
     const host = $('#ordersRegionMap');
     if (!host) return;
+    if (mapPrefix !== activePrefix && mapInstance) {
+      try { mapInstance.destroy(); } catch (error) { /* ignore */ }
+      mapInstance = null;
+      mapLayer = null;
+      mapLabels = [];
+      mapMarkers = [];
+      mapLabelRefs = [];
+      mapInteractionsBound = false;
+    }
+    mapPrefix = activePrefix;
     if (amapKey() === AMAP_KEY_PLACEHOLDER) {
       setMapUnavailable(true);
       host.innerHTML = `<div class="orders-map-placeholder"><strong>${mapText('地图未启用', 'Map not enabled')}</strong>`
@@ -718,7 +749,8 @@
     if (!window.AMap) {
       host.innerHTML = `<div class="orders-map-placeholder"><strong>${mapText('地图加载中…', 'Loading map…')}</strong>`
         + `<span>${mapText('正在加载高德 SDK。', 'Loading Amap SDK.')}</span></div>`;
-      ensureAmapSdk(() => renderMap(data, rows));
+      const prefix = activePrefix;
+      ensureAmapSdk(() => withPrefix(prefix, () => renderMap(data, rows)));
       return;
     }
     try {
@@ -905,6 +937,10 @@
 
   /** 选中某个国家（传 null 关闭）；再次点同一个国家则取消选中。source='map' 时 suppress 与标签点击的同一次重复事件。 */
   function selectCountry(code, source) {
+    return withPrefix(mapPrefix, () => selectCountryInner(code, source));
+  }
+
+  function selectCountryInner(code, source) {
     const next = code ? String(code).toUpperCase() : null;
     const now = Date.now();
     if (source === 'map' && next && next === lastSelectClick.code && now - lastSelectClick.at < 300) return;
@@ -1112,13 +1148,20 @@
     if (mapLayer && typeof mapLayer.setStyles === 'function') mapLayer.setStyles(buildChoroplethStyles());
   }
 
-  function renderRegions(data) {
+  function renderRegionsInner(data) {
     currentRegions = data;
     // 布局固定「左地图 + 右排名」两栏（左栏 320px 定宽）。排名表不再横向滚动：
     // 列宽由 index.html 的 colgroup 按内容分配，长文本省略号截断，金额块级分行。
-    const rows = renderRank(data);
+    const rows = renderRankInner(data);
     renderMap(data, rows);
   }
+
+  // ── 可复用渲染入口（prefix 为空时保持 Shopee 原行为）──────────────
+  function renderKpis(data, prefix = '') { return withPrefix(prefix, () => renderKpisInner(data)); }
+  function renderTrend(data, prefix = '') { return withPrefix(prefix, () => renderTrendInner(data)); }
+  function renderMonthlyTable(data, prefix = '') { return withPrefix(prefix, () => renderMonthlyTableInner(data)); }
+  function renderRank(data, prefix = '') { return withPrefix(prefix, () => renderRankInner(data)); }
+  function renderRegions(data, prefix = '') { return withPrefix(prefix, () => renderRegionsInner(data)); }
 
   // ── 加载 ────────────────────────────────────────────────
   /**
@@ -1303,5 +1346,5 @@
   }
 
   window.addEventListener('load', init);
-  window.OrdersInsights = { load, refresh, renderKpis, renderTrend, renderMonthlyTable, renderRegions, aggregateByGranularity, aggregateMonthly, loadFullHistory, COUNTRY_CENTERS };
+  window.OrdersInsights = { load, refresh, renderKpis, renderTrend, renderMonthlyTable, renderRank, renderRegions, selectCountry, aggregateByGranularity, aggregateMonthly, loadFullHistory, setTikTokGranularity(value) { tiktokGranularity = ['day', 'week', 'month'].includes(value) ? value : 'day'; }, COUNTRY_CENTERS };
 })();
