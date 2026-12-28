@@ -245,8 +245,11 @@
   }
 
   function buildZhisuRecords(rawRecords, destinations, mergeDuplicates) {
+    var codes = new Map();
     var mapped = (rawRecords || []).map(function (raw) {
       var record = Object.assign({}, raw);
+      codes.set(record, raw._wacCode);
+      if (normalizeText(record.sku_code).toUpperCase() === "BAT M731") record.sku_code = "RDM731";
       record._errors = (raw._baseErrors || raw._errors || []).slice();
       var target = destinations ? destinations[raw._sourceWarehouse] : null;
       if (target && target.status === "active") {
@@ -271,20 +274,20 @@
       };
     }
 
-    if (!mergeDuplicates) {
-      duplicates.forEach(function (group) {
-        var detail = group.items.map(function (r) { return "第 " + r._rowNum + " 行（" + r._sourceWarehouse + "：" + r.available_qty + "）"; }).join("、");
-        group.items.forEach(function (r) {
-          r._errors.push("同一 SKU 在同一国家 / 仓库重复（" + detail + "）；请核对后勾选合并数量");
-        });
+    // Never silently combine overlapping snapshots or repeated product IDs.
+    var manual = duplicates.filter(function (group) {
+      var first = group.items[0];
+      var ids = new Set();
+      return !group.items.every(function (r) {
+        var id = codes.get(r);
+        if (!id || ids.has(id) || r._errors.length ||
+            r._sourceWarehouse !== first._sourceWarehouse ||
+            (r._sourceFileId || r._sourceFile) !== (first._sourceFileId || first._sourceFile)) return false;
+        ids.add(id);
+        return true;
       });
-      return {
-        records: mapped,
-        duplicateGroups: duplicates,
-        mappingReady: (rawRecords || []).length > 0 && mapped.every(function (r) { return !!r.country && !!r.warehouse; })
-      };
-    }
-
+    });
+    var pending = new Set(mergeDuplicates ? [] : manual);
     var duplicateKeySet = new Set();
     duplicates.forEach(function (group) {
       duplicateKeySet.add([group.sku_code, group.country, group.warehouse].join("\u0000"));
@@ -302,6 +305,13 @@
       var group = duplicates.find(function (g) {
         return [g.sku_code, g.country, g.warehouse].join("\u0000") === key;
       });
+      if (pending.has(group)) {
+        group.items.forEach(function (r) {
+          r._errors.push("同一 SKU 在同一国家 / 仓库重复，请核对后勾选合并数量");
+          merged.push(r);
+        });
+        return;
+      }
       var canMerge = group.items.every(function (r) {
         return (!r._errors || r._errors.length === 0) &&
           Number.isInteger(Number(r.available_qty)) &&
@@ -330,7 +340,8 @@
     });
     return {
       records: merged,
-      duplicateGroups: duplicates,
+      duplicateGroups: manual,
+      autoMerged: duplicates.length - manual.length,
       mappingReady: (rawRecords || []).length > 0 && mapped.every(function (r) { return !!r.country && !!r.warehouse; })
     };
   }
@@ -491,6 +502,7 @@
       "inv.zhisu.destination": "PSI destination",
       "inv.zhisu.import_note": "SKU is read from 规格名称; quantity is read from 可用库存数. Brand comes from the PSI SKU master. Other stock, sales and cost fields are ignored.",
       "inv.zhisu.mapping_error": "The source warehouse or its active PSI destination could not be resolved. Import is blocked.",
+      "inv.zhisu.auto_summary": "Auto-merged {count} same-warehouse SKU groups · {rows} rows remaining",
       "inv.zhisu.duplicate_title": "Duplicate SKU rows found in the same country / warehouse",
       "inv.zhisu.duplicate_hint": "Import is blocked by default. Check the source rows, then explicitly confirm that their available quantities should be added together.",
       "inv.zhisu.merge_duplicates": "I confirm: sum available quantities for duplicate SKUs in the same country / warehouse",
@@ -518,6 +530,7 @@
       "inv.zhisu.destination": "Gudang tujuan PSI",
       "inv.zhisu.import_note": "SKU dibaca dari 规格名称; kuantitas dibaca dari 可用库存数. Merek diambil dari master SKU PSI. Kolom stok, penjualan, dan biaya lainnya diabaikan.",
       "inv.zhisu.mapping_error": "Gudang sumber atau tujuan PSI aktif tidak dapat ditentukan. Impor diblokir.",
+      "inv.zhisu.auto_summary": "{count} grup SKU satu gudang digabung otomatis · tersisa {rows} baris",
       "inv.zhisu.duplicate_title": "SKU duplikat ditemukan di negara / gudang yang sama",
       "inv.zhisu.duplicate_hint": "Impor diblokir secara default. Periksa baris sumber, lalu konfirmasikan secara eksplisit jika kuantitas tersedia harus dijumlahkan.",
       "inv.zhisu.merge_duplicates": "Saya konfirmasi: jumlahkan kuantitas tersedia untuk SKU duplikat di negara / gudang yang sama",
@@ -593,6 +606,9 @@
         errors.map(function (error) { return "<li>" + escapeHtml(error) + "</li>"; }).join("") + "</ul></div>";
     }
 
+    if (built && built.autoMerged) {
+      html += '<div style="margin-top:8px">' + escapeHtml(tr(win, "inv.zhisu.auto_summary", "已自动合并 {count} 组同仓 SKU · 合并后 {rows} 行", {count:built.autoMerged, rows:built.records.length})) + '</div>';
+    }
     if (built && built.duplicateGroups && built.duplicateGroups.length) {
       html += "<div style=\"margin-top:10px;padding:10px 12px;background:#fff7e6;border:1px solid #ffd591;border-radius:8px\">" +
         "<div style=\"font-weight:650;color:#ad6800;margin-bottom:4px\">" +
