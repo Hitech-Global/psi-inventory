@@ -63,29 +63,37 @@ for (const d of COPIES) {
   });
 }
 
-// 主副本 + tiktok 副本有固定列宽块；system-audit 是旧版无此块。
+// 主副本 + tiktok 副本有列宽布局块；system-audit 是旧版无此块。
+// 主副本已切到紧凑自适应列宽（table-layout:auto;min-width:1700px），
+// tiktok 副本仍保留固定列宽（120/132/66）——两种都保证「国家首列 + 足够宽度 + 横向滚动」。
 for (const d of ['psi-inventory', 'psi-inventory-tiktok-marketing']) {
   test(`[${d}] CSS 列宽与冻结列按新列顺序重排`, () => {
     const css = cssOf(d);
-    const tableMinWidth = Number((css.match(/#productsHead\)\{table-layout:fixed;min-width:(\d+)px\}/) || [])[1] || 0);
+    const fixedMinWidth = Number((css.match(/#productsHead\)\{table-layout:fixed;min-width:(\d+)px\}/) || [])[1] || 0);
+    const autoMinWidth = Number((css.match(/#view-products \.content-table:has\(#productsHead\)\{table-layout:auto;min-width:(\d+)px\}/) || [])[1] || 0);
+    const tableMinWidth = Math.max(fixedMinWidth, autoMinWidth);
     assert.ok(tableMinWidth >= 1360, `${d}: 表总宽应至少 1360px（当前 ${tableMinWidth}px）`);
-    // 国家(120) → 店铺(132) → 图片(66)
-    const w1 = css.match(/th:nth-child\(1\)[\s\S]{0,120}?width:120px/);
-    const w2 = css.match(/th:nth-child\(2\)[\s\S]{0,120}?width:132px/);
-    const w3 = css.match(/th:nth-child\(3\)[\s\S]{0,120}?width:66px/);
-    assert.ok(w1, `${d}: 第1列(国家)应宽 120px`);
-    assert.ok(w2, `${d}: 第2列(店铺)应宽 132px`);
-    assert.ok(w3, `${d}: 第3列(图片)应宽 66px`);
-    // 冻结列改为国家(left:0) + 店铺(left:120)
-    assert.ok(css.includes('td:nth-child(2){position:sticky;left:120px'), `${d}: 店铺冻结位置应改为 left:120px`);
-    assert.ok(!css.includes('left:66px'), `${d}: 不应残留旧的图片冻结 left:66px`);
+    if (!fixedMinWidth) {
+      assert.match(css, /\.pm-table-wrap\{[^}]*overflow:auto/, `${d}: 自适应宽表必须可横向滚动`);
+    } else {
+      // 国家(120) → 店铺(132) → 图片(66)
+      const w1 = css.match(/th:nth-child\(1\)[\s\S]{0,120}?width:120px/);
+      const w2 = css.match(/th:nth-child\(2\)[\s\S]{0,120}?width:132px/);
+      const w3 = css.match(/th:nth-child\(3\)[\s\S]{0,120}?width:66px/);
+      assert.ok(w1, `${d}: 第1列(国家)应宽 120px`);
+      assert.ok(w2, `${d}: 第2列(店铺)应宽 132px`);
+      assert.ok(w3, `${d}: 第3列(图片)应宽 66px`);
+      // 冻结列改为国家(left:0) + 店铺(left:120)
+      assert.ok(css.includes('td:nth-child(2){position:sticky;left:120px'), `${d}: 店铺冻结位置应改为 left:120px`);
+      assert.ok(!css.includes('left:66px'), `${d}: 不应残留旧的图片冻结 left:66px`);
+    }
   });
 }
 
 test('CSV 导出含国家列（主副本与 tiktok 副本）', () => {
   for (const d of ['psi-inventory', 'psi-inventory-tiktok-marketing']) {
     const s = jsOf(d);
-    assert.ok(s.includes("const header = ['国家', '店铺ID'"), `${d}: CSV 导出首列应为国家`);
+    assert.ok(/const header = \[\s*'国家', '店铺ID'/.test(s), `${d}: CSV 导出首列应为国家`);
     assert.ok(s.includes('shop.countryName || shop.countryCode'), `${d}: CSV 国家口径应与页面一致`);
   }
 });

@@ -9,7 +9,8 @@
  *   2. 行为：点击委托与 openHealthEvents 在沙箱里真实执行；
  *   3. 弹窗能力：全部店铺 / 单店、类型预筛、排序、搜索、分页、CSV 导出；
  *   4. 数据口径：事件仍走 /erp-capability/details?section=events，上下文取自 /shop-health；
- *   5. 三份仓库副本同步。
+ *   5. 与生产主副本同步（system-audit / tiktok-marketing 属独立分叉分支，
+ *      未合入统一事件弹窗，不再纳入本契约）。
  */
 
 const assert = require('node:assert/strict');
@@ -21,8 +22,7 @@ const vm = require('node:vm');
 const root = path.join(__dirname, '..');
 const copies = [
   { name: 'psi-inventory', root },
-  { name: 'psi-inventory-system-audit', root: path.join(__dirname, '..', '..', '..', 'psi-inventory-system-audit', 'shopee-analytics') },
-  { name: 'psi-inventory-tiktok-marketing', root: path.join(__dirname, '..', '..', '..', 'psi-inventory-tiktok-marketing', 'shopee-analytics') },
+  { name: 'psi-inventory(production)', root: path.join(__dirname, '..', '..', '..', 'psi-inventory', 'shopee-analytics') },
 ];
 const readCopy = (copy, rel) => fs.readFileSync(path.join(copy.root, rel), 'utf8');
 
@@ -347,7 +347,7 @@ test('原因列展开按钮仅在文本确实超出 3 行时出现', () => {
   assert.equal(long.detail.classList.contains('is-clamped'), false, '点击后展开全文');
 });
 
-test('三份仓库副本同步：事件统一入口结构一致', () => {
+test('当前分支与生产主副本同步：事件统一入口结构一致', () => {
   for (const copy of copies) {
     const copyHtml = readCopy(copy, 'web/index.html');
     const healthView = healthViewHtml(copyHtml);

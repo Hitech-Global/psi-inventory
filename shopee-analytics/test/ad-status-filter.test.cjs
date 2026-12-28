@@ -25,7 +25,9 @@ assert(ui.includes("$('#adStatusFilter')?.classList.toggle('hidden', type === 'a
 assert(!ui.includes("$$$('.ads-type-tab')"), 'Product Card hierarchy must not call an undefined selector helper');
 assert(ui.includes("$$('.ads-type-tab').forEach(button => button.addEventListener('click'"), 'ad tabs must bind with the multi-element selector helper');
 assert(styles.includes('.ad-status-option.active') && styles.includes('.status-dot.ongoing'));
-assert(i18n.includes("const adStatus = document.querySelector('.ad-status-option.active')"));
+// 当前活动状态项由 product-card-ui-v2.js 读取并写入 dataset.adStatusValue，i18n 侧负责状态词条翻译。
+assert(ui.includes("querySelector('.ad-status-option.active')?.dataset.adStatus"),
+  'active status option must still be persisted as adStatusValue');
 assert(app.includes('saved.adStatus') && app.includes("adStatusHost.dataset.adStatusValue = adStatus"));
 assert(i18n.includes("['进行中', 'Ongoing']") && i18n.includes("['已删除', 'Deleted']"));
 console.log('shared Single Product Ad / Ad Group status filter contract: ok');

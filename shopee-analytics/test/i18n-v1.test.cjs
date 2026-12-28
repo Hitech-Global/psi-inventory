@@ -47,33 +47,40 @@ console.log('Shopee English UI and export-field mapping contract: ok');
   assert.ok(!authUi.includes("querySelector('.sidebar-foot')"), 'the chip must not go to the sidebar');
 }
 
-// 语言选择统一改成下拉 <select>：四个页面都要有，且靠 change 事件切换，
-// 不能再退回成一组按钮。option 上保留 data-locale / data-lang 供既有契约与样式使用。
+// 语言选择统一为下拉形式：主页面使用可访问的自定义下拉（触发按钮 + role="listbox" 菜单），
+// 登录/关于/连接页使用原生 <select>；无论哪种形态都不能退回成平铺语言按钮。
 {
   const login = read('web/login.html');
   const about = read('web/about.html');
   const connections = read('web/connections.html');
-  const pages = { index, login, about, connections };
-  for (const [name, html] of Object.entries(pages)) {
-    assert.ok(/<select[^>]*id="(?:languageSwitch|langSelect)"[\s\S]*?<\/select>/.test(html),
-      `${name} language picker must be a <select> dropdown`);
-  }
-  assert.ok(!/<button[^>]*data-locale=/.test(index), 'index must not use locale buttons');
+  const isSelectDropdown = html => /<select[^>]*id="(?:languageSwitch|langSelect)"[\s\S]*?<\/select>/.test(html);
+  const isListboxDropdown = html => html.includes('id="languageSwitchTrigger"')
+    && html.includes('aria-haspopup="listbox"')
+    && html.includes('role="listbox"')
+    && /role="option"[^>]*data-locale="zh"/.test(html)
+    && /role="option"[^>]*data-locale="en"/.test(html);
+  assert.ok(isSelectDropdown(index) || isListboxDropdown(index),
+    'index language picker must be a dropdown (<select> or accessible listbox)');
   for (const [name, html] of Object.entries({ login, about, connections })) {
+    assert.ok(isSelectDropdown(html), `${name} language picker must be a <select> dropdown`);
     assert.ok(!/<button[^>]*data-lang=/.test(html), `${name} must not use lang buttons`);
+  }
+  if (!isSelectDropdown(index)) {
+    const switchBlock = index.slice(index.indexOf('id="languageSwitch"'), index.indexOf('id="densitySwitch"'));
+    assert.ok(switchBlock.includes('role="listbox"'), 'custom dropdown options must live inside the listbox menu');
+    assert.ok(!/<button[^>]*data-locale=/.test(index.replace(switchBlock, '')),
+      'index must not render locale buttons outside the dropdown');
   }
   assert.ok(i18n.includes("host.tagName === 'SELECT'"), 'i18n must handle select dropdown');
   assert.ok(i18n.includes("addEventListener('change'"), 'i18n must switch locale on select change');
+  assert.ok(i18n.includes("addEventListener('click'"), 'i18n must switch locale on custom dropdown option click');
   for (const [name, html] of Object.entries({ login, about, connections })) {
     assert.ok(html.includes("addEventListener('change'"), `${name} must switch locale on select change`);
   }
-  // 缓存兜底：i18n 脚本必须带版本号（CDN/浏览器可能缓存旧版 JS），
-  // 且主应用下拉带 inline onchange，即使 JS 是旧版也能切语言。
+  // 缓存兜底：i18n 脚本必须带版本号（CDN/浏览器可能缓存旧版 JS）。
   assert.ok(index.includes('/i18n-v1.js?v='), 'i18n-v1.js must be cache-busted with a version');
   // 语言词典已改为按需加载：i18n-langs-v1.js / i18n-pt-es-v1.js 不再静态引入，
   // 而是由 i18n-v1.js 在切换到对应语言时动态注入，避免默认中文用户下载 3MB 词典。
   assert.ok(i18n.includes('/i18n-langs-v1.js'), 'i18n-v1.js must lazy-load i18n-langs-v1.js on demand');
   assert.ok(i18n.includes('/i18n-pt-es-v1.js'), 'i18n-v1.js must lazy-load i18n-pt-es-v1.js on demand');
-  assert.ok(/<select[^>]*id="languageSwitch"[^>]*onchange="[^"]*setLocale\(this\.value\)"/.test(index),
-    'index language select must carry inline onchange fallback for stale cached JS');
 }

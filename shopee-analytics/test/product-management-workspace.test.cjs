@@ -199,7 +199,8 @@ test('商品明细：促销价与活动起止时间按 SKU 展示，并支持多
   const css = read('web/styles.css');
   const router = read('src/http-router.js');
   assert.match(ui, /promotionPrice: '促销价', discountPeriod: '活动起止时间'/);
-  assert.match(ui, /COLUMN_SCHEMA_VERSION = 2/);
+  // v3 在 v2（促销价/活动起止时间）基础上追加国家/店铺列迁移。
+  assert.match(ui, /COLUMN_SCHEMA_VERSION = 3/);
   assert.match(ui, /migration|migrated/);
   assert.match(ui, /discountCell\(\{ \.\.\.row, discounts: skuDiscounts \}, shop, 'price'\)/);
   assert.match(ui, /discountCell\(\{ \.\.\.row, discounts: skuDiscounts \}, shop, 'period'\)/);
@@ -212,15 +213,15 @@ test('商品明细：促销价与活动起止时间按 SKU 展示，并支持多
   assert.match(read('src/product-management-repository.js'), /promotionPrice: primaryDiscount \? primaryDiscount\.promotionPrice : null/);
   assert.match(router, /timezone: shop\.timezone \|\| null/);
   assert.match(css, /\.pm-discount-list\{[^}]*max-height:92px;overflow:auto/);
-  assert.match(css, /\.pm-discount-period\{min-width:250px\}/);
-  assert.match(css, /#view-products \.pm-table\{min-width:1900px/);
+  assert.match(css, /\.pm-discount-period\{min-width:150px/);
+  assert.match(css, /#productsTable\.pm-table\{min-width:2050px/);
   for (const text of ['活动起止时间', 'Campaign start/end', 'Waktu mulai/akhir aktivitas', 'เวลาเริ่ม/สิ้นสุดแคมเปญ', 'Thời gian bắt đầu/kết thúc', 'キャンペーン開始・終了', 'Início/fim da campanha', 'Inicio/fin de la campaña']) {
     const dictionaries = read('web/i18n-v1.js') + read('web/i18n-langs-v1.js') + read('web/i18n-pt-es-v1.js');
     assert.ok(dictionaries.includes(text), `缺少促销列翻译：${text}`);
   }
 });
 
-test('商品明细：同一链接聚合为可折叠行，展开后展示全部 SKU', () => {
+test('商品明细：同一链接聚合为商品行，展开按钮打开全部 SKU 明细弹窗', () => {
   const ui = read('web/product-management-workspace-v1.js');
   const css = read('web/styles.css');
   const repo = read('src/product-management-repository.js');
@@ -232,7 +233,8 @@ test('商品明细：同一链接聚合为可折叠行，展开后展示全部 S
   assert.match(ui, /money\(originalPrice\(row\), currency\)/);
   assert.match(ui, /price: '原价'/);
   assert.match(ui, /data-item-row=/);
-  assert.match(ui, /data-toggle-item=/);
+  assert.match(ui, /class="pm-item-toggle"[^>]*data-product-detail=/, 'SKU 展开按钮应指向商品明细弹窗');
+  assert.match(ui, /点击弹窗查看该商品 SKU 明细/);
   assert.match(ui, /data-select-item=/);
   assert.match(ui, /pm-sku-child/);
   assert.match(ui, /expandedItems/);
@@ -262,7 +264,8 @@ test('商品详情：新版工作台复用完整详情渲染器，不再读取�
   const ui = read('web/product-management-workspace-v1.js');
   const detail = read('web/product-management-ui-v1.js');
   assert.match(html, /product-management-ui-v1\.js/);
-  assert.match(ui, /window\.ShopeeProductDetail\.open\(shopId, itemId\)/);
+  assert.match(ui, /window\.ShopeeProductDetail\.open\(shopId, itemId, initialTab\)/);
+  assert.match(ui, /pm-item-toggle'\) \? 'specs' : undefined/, 'SKU 展开按钮直达详情「规格与内容」页签');
   assert.doesNotMatch(ui, /item\.imageUrls/, '详情接口字段是 images，不是 imageUrls');
   assert.match(detail, /window\.ShopeeProductDetail = \{ open: openProductDetail/);
   assert.match(detail, /Array\.isArray\(item\.images\)/);
