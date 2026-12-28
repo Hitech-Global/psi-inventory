@@ -50,15 +50,50 @@ class TikTokAccountClient {
     });
   }
 
-  async businessVideoList({ accessToken, businessId, fields = ['item_id', 'video_views', 'likes', 'comments', 'shares'], cursor, pageSize = 20, videoIds = [] }) {
+  async businessVideoList({ accessToken, businessId, fields = ['item_id', 'video_views', 'likes', 'comments', 'shares'], cursor, pageSize, maxCount, videoIds = [], adPostOnly = false }) {
     if (!businessId) throw new Error('businessId is required');
-    if (pageSize > 20) throw new Error('Accounts video page_size must be <= 20');
+    const limit = maxCount === undefined || maxCount === null ? (pageSize === undefined || pageSize === null ? 20 : Number(pageSize)) : Number(maxCount);
+    if (!Number.isFinite(limit) || limit < 1 || limit > 20) throw new Error('Accounts video max_count must be between 1 and 20');
+    const filters = {};
+    if (Array.isArray(videoIds) && videoIds.length) filters.video_ids = videoIds.map(String);
+    if (adPostOnly) filters.ad_post_only = true;
     return this.request({
       path: '/business/video/list/', accessToken,
       query: {
         business_id: businessId, fields, cursor,
-        page_size: pageSize,
-        ...(videoIds.length ? { filters: { video_ids: videoIds } } : {}),
+        max_count: limit,
+        ...(Object.keys(filters).length ? { filters } : {}),
+      },
+    });
+  }
+
+  /** `/business/comment/list/`：自有作品评论，需 comment.list scope。 */
+  async businessCommentList({
+    accessToken, businessId, videoId, cursor, maxCount = 30,
+    includeReplies, status, sortField, commentIds = [],
+  }) {
+    if (!businessId || !videoId) throw new Error('businessId and videoId are required');
+    if (maxCount > 30) throw new Error('Accounts comment max_count must be <= 30');
+    return this.request({
+      path: '/business/comment/list/', accessToken,
+      query: {
+        business_id: businessId, video_id: videoId, cursor,
+        max_count: maxCount, include_replies: includeReplies,
+        status, sort_field: sortField,
+        ...(Array.isArray(commentIds) && commentIds.length ? { comment_ids: commentIds.map(String) } : {}),
+      },
+    });
+  }
+
+  /** `/business/comment/reply/list/`：指定评论下的回复，需 comment.list scope。 */
+  async businessCommentReplyList({ accessToken, businessId, videoId, commentId, cursor, maxCount = 30 }) {
+    if (!businessId || !videoId || !commentId) throw new Error('businessId, videoId and commentId are required');
+    if (maxCount > 30) throw new Error('Accounts reply max_count must be <= 30');
+    return this.request({
+      path: '/business/comment/reply/list/', accessToken,
+      query: {
+        business_id: businessId, video_id: videoId, comment_id: commentId,
+        cursor, max_count: maxCount,
       },
     });
   }

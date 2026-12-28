@@ -110,7 +110,7 @@ const LOCAL_ASSETS = [
   '/shopee-metric-labels.js', '/app.js', '/ad-group-import-async.js',
   '/shop-traffic-import-ui.js', '/shop-livestream-import-ui.js',
   '/funnel-ui-v1.js', '/shop-health-ui-v1.js', '/shop-health-dashboard-ui-v1.js', '/shop-connections-ui-v1.js',
-  '/platform-connections-ui-v1.js', '/tiktok-ui-v1.js', '/tiktok-openapi-ui-v1.js',
+  '/platform-connections-ui-v1.js', '/tiktok-ui-v1.js', '/tiktok-openapi-ui-v1.js', '/tiktok-accounts-ui-v1.js',
   '/tiktok-marketing-extras-ui-v1.js',
 ];
 

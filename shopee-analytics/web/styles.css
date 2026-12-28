@@ -6491,3 +6491,56 @@ tbody td{padding:5px 9px;border-bottom-color:var(--ap-hairline-soft)}
 .tk-mkt-raw{display:inline-block;text-align:left}
 .tk-mkt-raw summary{cursor:pointer;font-size:10.5px;color:#1849a9;white-space:nowrap}
 .tk-mkt-raw pre{margin:6px 0 0;padding:8px 10px;max-width:420px;max-height:220px;overflow:auto;background:#0f172a;color:#e2e8f0;border-radius:6px;font-size:10px;line-height:1.45;white-space:pre-wrap;word-break:break-all}
+
+/* ===== TikTok Accounts API 自有账号全量数据面板 ===== */
+#tiktokOpenApiAccounts{min-width:0;max-width:100%}
+.tk-acct-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.tk-acct-head h3{margin:0 0 4px}
+.tk-acct-head-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.tk-acct-select{display:inline-flex;align-items:center;gap:6px;font-size:11.5px;color:var(--ink-2,#667085)}
+.tk-acct-select select,.tk-acct-toolbar select,.tk-acct-toolbar input[type=text],.tk-acct-toolbar input[type=date]{height:28px;padding:3px 8px;border:1px solid var(--line,#e4e7ec);border-radius:7px;font:inherit;font-size:12px;background:#fff;color:var(--ink,#101828)}
+.tk-acct-chip-row{display:flex;flex-wrap:wrap;gap:5px;margin-top:4px}
+.tk-acct-chip{display:inline-flex;align-items:center;gap:4px;height:20px;padding:0 8px;border-radius:999px;font-size:10.5px;line-height:1;white-space:nowrap}
+.tk-acct-chip.is-granted{background:#ecfdf3;color:#027a48;border:1px solid #abefc6}
+.tk-acct-chip.is-missing{background:#fff5f5;color:#b42318;border:1px solid #fecdca}
+.tk-acct-scope-line{display:flex;flex-wrap:wrap;align-items:center;gap:5px;margin:8px 0 2px}
+.tk-acct-scope-tip{font-size:11px;color:#b54708;margin-left:4px}
+.tk-acct-scope-tip.is-ok{color:#027a48}
+.tk-acct-tabs{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0 12px}
+.tk-acct-tab{display:inline-flex;align-items:center;height:28px;padding:0 12px;border:1px solid var(--line,#e4e7ec);border-radius:999px;background:#fff;color:var(--ink-2,#475467);font:inherit;font-size:11.5px;cursor:pointer;white-space:nowrap}
+.tk-acct-tab:hover{border-color:#c7d7fe;color:var(--ink,#101828)}
+.tk-acct-tab.is-active{background:#eef4ff;border-color:#98b9ff;color:#1849a9;font-weight:600}
+.tk-acct-body{min-width:0;max-width:100%}
+.tk-acct-toolbar{display:flex;align-items:flex-end;flex-wrap:wrap;gap:8px 12px;margin-bottom:10px}
+.tk-acct-toolbar label{display:inline-flex;flex-direction:column;gap:3px;font-size:11px;color:var(--ink-2,#667085)}
+.tk-acct-toolbar label.tk-acct-check{flex-direction:row;align-items:center;gap:5px;height:28px;padding-top:12px}
+.tk-acct-toolbar .tk-oa-hint{margin:0 0 4px}
+.tk-acct-notice{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;padding:8px 12px;margin:0 0 10px;border:1px solid var(--line,#e4e7ec);border-radius:8px;font-size:11.5px;line-height:1.55}
+.tk-acct-notice.warn{background:#fffaeb;border-color:#fedf89;color:#93370d}
+.tk-acct-notice.error{background:#fef3f2;border-color:#fecdca;color:#b42318}
+.tk-acct-notice.info{background:#eff8ff;border-color:#b2ddff;color:#175cd3}
+.tk-acct-err-msg{flex-basis:100%;font-size:10.5px;opacity:.8;word-break:break-word}
+.tk-acct-link-btn{height:22px;padding:0 9px;border:1px solid currentColor;border-radius:6px;background:transparent;color:inherit;font:inherit;font-size:11px;cursor:pointer}
+.tk-acct-summary{font-size:11px;color:var(--ink-2,#667085);margin:2px 0 8px}
+.tk-acct-summary strong{color:var(--ink,#101828)}
+.tk-acct-section-title{margin:14px 0 7px;font-size:12px;font-weight:700;color:var(--ink,#101828)}
+.tk-acct-cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:8px}
+.tk-acct-card{display:flex;flex-direction:column;gap:3px;padding:8px 10px;border:1px solid var(--line,#e4e7ec);border-radius:8px;min-width:0;background:#fff}
+.tk-acct-card em{font-style:normal;font-size:10px;color:var(--ink-2,#98a2b3)}
+.tk-acct-card strong{font-size:12.5px;color:var(--ink,#101828);overflow-wrap:anywhere}
+.tk-acct-card strong a{color:#1849a9;text-decoration:none}
+.tk-acct-card strong a:hover{text-decoration:underline}
+.tk-acct-card.is-muted{background:var(--surface-sunk,#f9fafb);border-style:dashed}
+.tk-acct-card.is-muted strong{color:#98a2b3}
+.tk-acct-card-scope{font-size:9.5px;color:var(--ink-2,#98a2b3)}
+.tk-acct-avatar{width:34px;height:34px;border-radius:50%;object-fit:cover;vertical-align:middle}
+.tk-acct-table-wrap{max-width:100%;overflow-x:auto}
+.tk-acct-table{min-width:640px}
+.tk-acct-table th,.tk-acct-table td{padding:6px 8px;font-size:11.5px;text-align:center!important;vertical-align:middle}
+.tk-acct-table th:first-child,.tk-acct-table td:first-child{text-align:left!important}
+.tk-acct-table td{white-space:nowrap}
+.tk-acct-table td:nth-child(3),.tk-acct-table td:nth-child(4){white-space:normal}
+.tk-acct-empty{padding:18px 12px;border:1px dashed var(--line,#e4e7ec);border-radius:8px;text-align:center;font-size:11.5px;color:var(--ink-2,#667085)}
+.tk-acct-state{display:inline-flex;align-items:center;padding:1px 7px;border-radius:999px;font-size:10.5px;white-space:nowrap}
+.tk-acct-state.is-ok{background:#ecfdf3;color:#027a48}
+.tk-acct-state.is-missing{background:#fef3f2;color:#b42318}

@@ -213,9 +213,23 @@ class TikTokAccountOAuthService {
     return this.client.businessGet({ accessToken, businessId: openId, fields, startDate, endDate });
   }
 
-  async listBusinessVideos({ openId, fields, cursor, pageSize = 20, videoIds = [] }) {
+  async listBusinessVideos({ openId, fields, cursor, pageSize, maxCount, videoIds, adPostOnly }) {
     const accessToken = await this._validAccessToken({ openId });
-    return this.client.businessVideoList({ accessToken, businessId: openId, fields, cursor, pageSize, videoIds });
+    return this.client.businessVideoList({ accessToken, businessId: openId, fields, cursor, pageSize, maxCount, videoIds, adPostOnly });
+  }
+
+  async listBusinessComments({ openId, videoId, cursor, maxCount, includeReplies, status, sortField, commentIds }) {
+    const accessToken = await this._validAccessToken({ openId });
+    return this.client.businessCommentList({
+      accessToken, businessId: openId, videoId, cursor, maxCount, includeReplies, status, sortField, commentIds,
+    });
+  }
+
+  async listBusinessCommentReplies({ openId, videoId, commentId, cursor, maxCount }) {
+    const accessToken = await this._validAccessToken({ openId });
+    return this.client.businessCommentReplyList({
+      accessToken, businessId: openId, videoId, commentId, cursor, maxCount,
+    });
   }
 
   async status() {

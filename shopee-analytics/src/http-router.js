@@ -1,6 +1,13 @@
 'use strict';
 
 const { countryName } = require('./country-names');
+const {
+  ACCOUNT_BUSINESS_FIELDS,
+  ACCOUNT_COMMENT_ENDPOINTS,
+  ACCOUNT_SCOPE_DEFS,
+  ACCOUNT_VIDEO_FIELDS,
+  describeAccountScopes,
+} = require('./tiktok-account-catalog');
 const { attachProductMedia, loadProductMediaMap } = require('./shopee-product-media');
 const {
   capabilityApplication,
@@ -2468,14 +2475,115 @@ function createShopeeAnalyticsRouter({
     } catch (error) { next(error); }
   });
 
+  router.get('/tiktok/account/catalog', async (req, res, next) => {
+    try {
+      if (!req.auth || req.auth.role !== ROLE_SUPER_ADMIN) throw scopeError('SUPER_ADMIN_REQUIRED', 'Super admin required', 403);
+      const status = tiktokAccountOAuthService ? await tiktokAccountOAuthService.status() : { configured: false, accounts: [] };
+      const accounts = (status.accounts || []).map(account => ({
+        openId: account.openId,
+        displayName: account.displayName || null,
+        scopes: account.scopes,
+        ...describeAccountScopes(account.scopes),
+      }));
+      res.json({
+        scopes: ACCOUNT_SCOPE_DEFS,
+        businessFields: ACCOUNT_BUSINESS_FIELDS,
+        videoFields: ACCOUNT_VIDEO_FIELDS,
+        commentEndpoints: ACCOUNT_COMMENT_ENDPOINTS,
+        accounts,
+      });
+    } catch (error) { next(error); }
+  });
+
   router.get('/tiktok/account/videos', async (req, res, next) => {
     try {
       if (!req.auth || req.auth.role !== ROLE_SUPER_ADMIN) throw scopeError('SUPER_ADMIN_REQUIRED', 'Super admin required', 403);
       const openId = String(req.query.open_id || '').trim();
       if (!openId) throw scopeError('TIKTOK_OPEN_ID_REQUIRED', 'open_id is required', 400);
+      let fields;
+      if (req.query.fields) {
+        try { fields = JSON.parse(String(req.query.fields)); }
+        catch { throw scopeError('TIKTOK_FIELDS_INVALID', 'fields must be a JSON array', 400); }
+        if (!Array.isArray(fields)) throw scopeError('TIKTOK_FIELDS_INVALID', 'fields must be a JSON array', 400);
+      }
+      let videoIds = [];
+      if (req.query.video_ids) {
+        const raw = String(req.query.video_ids).trim();
+        if (raw.startsWith('[')) {
+          try { videoIds = JSON.parse(raw); } catch { throw scopeError('TIKTOK_VIDEO_IDS_INVALID', 'video_ids must be an array or comma separated list', 400); }
+          if (!Array.isArray(videoIds)) throw scopeError('TIKTOK_VIDEO_IDS_INVALID', 'video_ids must be an array or comma separated list', 400);
+        } else {
+          videoIds = raw.split(',').map(item => item.trim()).filter(Boolean);
+        }
+      }
+      const requested = req.query.max_count !== undefined && req.query.max_count !== '' ? req.query.max_count : req.query.page_size;
+      let maxCount;
+      if (requested !== undefined && requested !== '') {
+        maxCount = positiveInt(requested, 'max_count');
+        if (maxCount > 20) throw scopeError('TIKTOK_MAX_COUNT_INVALID', 'max_count must be <= 20', 400);
+      }
       res.json(await tiktokAccountOAuthService.listBusinessVideos({
-        openId, cursor: req.query.cursor ? String(req.query.cursor) : undefined,
-        pageSize: req.query.page_size ? positiveInt(req.query.page_size, 'page_size') : 20,
+        openId,
+        fields,
+        cursor: req.query.cursor ? String(req.query.cursor) : undefined,
+        maxCount,
+        videoIds: videoIds.map(String),
+        adPostOnly: req.query.ad_post_only === '1' || req.query.ad_post_only === 'true',
+      }));
+    } catch (error) { next(error); }
+  });
+
+  router.get('/tiktok/account/comments', async (req, res, next) => {
+    try {
+      if (!req.auth || req.auth.role !== ROLE_SUPER_ADMIN) throw scopeError('SUPER_ADMIN_REQUIRED', 'Super admin required', 403);
+      const openId = String(req.query.open_id || '').trim();
+      const videoId = String(req.query.video_id || '').trim();
+      if (!openId) throw scopeError('TIKTOK_OPEN_ID_REQUIRED', 'open_id is required', 400);
+      if (!videoId) throw scopeError('TIKTOK_VIDEO_ID_REQUIRED', 'video_id is required', 400);
+      let maxCount = 20;
+      if (req.query.max_count !== undefined && req.query.max_count !== '') {
+        maxCount = positiveInt(req.query.max_count, 'max_count');
+        if (maxCount > 30) throw scopeError('TIKTOK_MAX_COUNT_INVALID', 'max_count must be <= 30', 400);
+      }
+      let commentIds = [];
+      if (req.query.comment_ids) {
+        const raw = String(req.query.comment_ids).trim();
+        commentIds = raw.startsWith('[') ? JSON.parse(raw) : raw.split(',').map(item => item.trim()).filter(Boolean);
+        if (!Array.isArray(commentIds)) throw scopeError('TIKTOK_COMMENT_IDS_INVALID', 'comment_ids must be an array or comma separated list', 400);
+      }
+      res.json(await tiktokAccountOAuthService.listBusinessComments({
+        openId,
+        videoId,
+        cursor: req.query.cursor ? String(req.query.cursor) : undefined,
+        maxCount,
+        includeReplies: req.query.include_replies === '1' || req.query.include_replies === 'true' ? true : undefined,
+        status: req.query.status ? String(req.query.status).toUpperCase() : undefined,
+        sortField: req.query.sort_field ? String(req.query.sort_field) : undefined,
+        commentIds: commentIds.map(String),
+      }));
+    } catch (error) { next(error); }
+  });
+
+  router.get('/tiktok/account/comment/replies', async (req, res, next) => {
+    try {
+      if (!req.auth || req.auth.role !== ROLE_SUPER_ADMIN) throw scopeError('SUPER_ADMIN_REQUIRED', 'Super admin required', 403);
+      const openId = String(req.query.open_id || '').trim();
+      const videoId = String(req.query.video_id || '').trim();
+      const commentId = String(req.query.comment_id || '').trim();
+      if (!openId) throw scopeError('TIKTOK_OPEN_ID_REQUIRED', 'open_id is required', 400);
+      if (!videoId) throw scopeError('TIKTOK_VIDEO_ID_REQUIRED', 'video_id is required', 400);
+      if (!commentId) throw scopeError('TIKTOK_COMMENT_ID_REQUIRED', 'comment_id is required', 400);
+      let maxCount = 20;
+      if (req.query.max_count !== undefined && req.query.max_count !== '') {
+        maxCount = positiveInt(req.query.max_count, 'max_count');
+        if (maxCount > 30) throw scopeError('TIKTOK_MAX_COUNT_INVALID', 'max_count must be <= 30', 400);
+      }
+      res.json(await tiktokAccountOAuthService.listBusinessCommentReplies({
+        openId,
+        videoId,
+        commentId,
+        cursor: req.query.cursor ? String(req.query.cursor) : undefined,
+        maxCount,
       }));
     } catch (error) { next(error); }
   });

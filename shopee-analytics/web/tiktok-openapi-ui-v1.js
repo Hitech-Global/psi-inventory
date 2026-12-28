@@ -203,6 +203,27 @@
       ).join('')
       + '</tbody></table></div>';
   }
+  /**
+   * 优先交给 Accounts 全量数据面板；模块未加载时按需加载，加载失败再回退到简版卡片，
+   * 避免把已有账号信息整块弄没。
+   */
+  function renderAccountsSection(payload) {
+    const run = () => {
+      if (window.TikTokAccountsUI && typeof window.TikTokAccountsUI.render === 'function') {
+        window.TikTokAccountsUI.render(payload);
+        return true;
+      }
+      return false;
+    };
+    if (run()) return;
+    if (typeof window.lazyLoadScript === 'function') {
+      window.lazyLoadScript('/tiktok-accounts-ui-v1.js').then(() => {
+        if (!run()) renderAccounts(payload);
+      });
+    } else {
+      renderAccounts(payload);
+    }
+  }
   function renderAccounts(payload) {
     const el = $('tiktokOpenApiAccounts');
     if (!el) return;
@@ -321,7 +342,7 @@
       renderPlatformOnly();
       await loadMeta();
       await loadDataset();
-      json(`${BASE}/tiktok/account/status`).then(renderAccounts).catch(() => renderAccounts(null));
+      json(`${BASE}/tiktok/account/status`).then(renderAccountsSection).catch(() => renderAccountsSection(null));
     } catch (error) {
       notice('error', `加载 TikTok Open API 目录失败：${error.message}`);
     }
