@@ -83,6 +83,7 @@ const { describeTikTokConfig, shopConfigMissing } = require('./tiktok-config-rea
 const { ADVERTISER_STORE_MAP_KEY, parseAdvertiserStoreMap } = require('./tiktok-scheduled-sync');
 const { resolveDateRange, regionTimeZone } = require('./tiktok-query-repository');
 const { loadOrderRegions } = require('./order-region-service');
+const { buildOverviewDashboard } = require('./overview-dashboard-service');
 const { loadOrderStats } = require('./order-stats-service');
 const { buildOrderCard } = require('./order-cards-service');
 const { ExchangeRateRepository } = require('./exchange-rate-repository');
@@ -3135,6 +3136,30 @@ function createShopeeAnalyticsRouter({
           ? 'MONETARY_TOTALS_SPLIT_BY_CURRENCY'
           : 'SINGLE_CURRENCY',
       });
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  router.get('/overview-dashboard', async (req, res, next) => {
+    try {
+      const startDate = isoDate(req.query.start_date, 'start_date');
+      const endDate = isoDate(req.query.end_date, 'end_date');
+      if (startDate > endDate) throw new Error('start_date must be <= end_date');
+      if (!pool) throw scopeError('DATA_UNAVAILABLE', 'Data registry is unavailable', 503);
+      const country = optionalCode(req.query.country, 'country');
+      const brand = optionalCode(req.query.brand, 'brand');
+      const shopIds = authorizedShopIds(req, parseShopIds(req.query.shop_ids));
+      const payload = await buildOverviewDashboard({
+        pool,
+        rateMap: await rateMapForOrders(),
+        startDate,
+        endDate,
+        country,
+        brand,
+        shopIds,
+      });
+      res.json(payload);
     } catch (error) {
       next(error);
     }

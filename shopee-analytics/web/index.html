@@ -7,6 +7,7 @@
   <title>电商运营系统</title>
   <link rel="stylesheet" href="/styles.css?v=20261228-frontend-density-v1">
   <link rel="stylesheet" href="/platform-connections-console.css?v=20261225-topbar-bell-v17">
+  <link rel="stylesheet" href="/overview-dashboard.css?v=20261228-overview-dashboard-v1">
 </head>
 <body>
   <!-- ★ 页面自己带一个版本号，脚本拿来比对自己 ——
@@ -146,6 +147,9 @@
     <div id="tiktokFreshnessBar" class="tk-freshness-bar hidden" role="status" aria-live="polite"></div>
 
     <section id="view-overview" class="view-section">
+      <div id="overviewDashboard" class="hidden"></div>
+      <details id="overviewDetailSections" class="od-detail-wrap hidden">
+        <summary>详细经营分析（经营变化诊断 / 国家 × 品牌汇总 / 店铺经营矩阵）</summary>
       <section id="portfolioSummary" class="kpi-grid hidden"></section>
 
       <section id="currencyGroups" class="currency-grid hidden"></section>
@@ -259,6 +263,7 @@
           </table>
         </div>
       </section>
+      </details>
     </section>
 
     <section id="view-store" class="view-section hidden">
@@ -2652,6 +2657,7 @@
   <script src="/shop-tag-v1.js" defer></script>
   <script src="/page-size-ui-v1.js" defer></script>
   <script src="/app.js?v=20261228-tiktok-orders-fx-v2" defer></script>
+  <script src="/overview-dashboard-v1.js?v=20261228-overview-dashboard-v1" defer></script>
   <script src="/shop-select-ui-v2.js" defer></script>
   <script src="/funnel-ui-v1.js?v=20261228-funnel-products-empty-v1" defer></script>
   <script src="/shop-health-ui-v1.js?v=20261225-health-dashboard-v4" defer></script>

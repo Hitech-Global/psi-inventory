@@ -5399,7 +5399,12 @@ async function loadCurrentView({ manageButton = true } = {}) {
     button.textContent = '读取中…';
   }
   try {
-    if (state.view === 'overview') await loadPortfolio();
+    if (state.view === 'overview') {
+      await Promise.all([
+        loadPortfolio(),
+        window.OverviewDashboard?.load?.().catch(() => {}),
+      ]);
+    }
     else if (state.view === 'store' && selectedShop()) await loadStoreDetail();
     else if (state.view === 'ads' && state.adsType === 'groups' && selectedShop()) await loadAdGroups();
     else if (state.view === 'ads') {
