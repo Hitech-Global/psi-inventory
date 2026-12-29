@@ -304,7 +304,7 @@ test('TikTok 内容营销页面结构与导航接入', () => {
 
   // app.js 接入
   assert.ok(app.includes("'tiktok-content'"), 'TIKTOK_VIEWS / 视图白名单缺少 tiktok-content');
-  assert.ok(app.includes("'/tiktok-content-ui-v1.js?v=20261229-tiktok-content-v3'"), '缺少按需模块映射或版本号未 bump');
+  assert.ok(app.includes("'/tiktok-content-ui-v1.js?v=20261229-tiktok-content-v4'"), '缺少按需模块映射或版本号未 bump');
   assert.ok(app.includes("'tiktokContentShopSelect'"), '店铺下拉未加入 TIKTOK_SHOP_PICKERS');
   assert.ok(app.includes('async function loadTikTokContent'), '缺少 loadTikTokContent');
   assert.ok(app.includes('/api/shopee-analytics/tiktok-content'), '缺少内容营销接口调用');
@@ -316,7 +316,7 @@ test('TikTok 内容营销页面结构与导航接入', () => {
   // 静态白名单与路由
   assert.ok(server.includes("'/tiktok-content-ui-v1.js'"), '静态资源白名单缺少内容营销 UI 模块');
   assert.ok(router.includes("router.get('/tiktok-content'"), '缺少 /tiktok-content 路由');
-  assert.ok(html.includes('20261229-tiktok-content-v3'), '页面资源版本号应 bump，避免旧 app.js 缓存');
+  assert.ok(html.includes('20261229-tiktok-content-v4'), '页面资源版本号应 bump，避免旧 app.js 缓存');
 });
 
 test('TikTok 内容营销 UI 模块：页签/子页签切换与分片事件', () => {
@@ -635,39 +635,52 @@ test('TikTok 内容营销服务：Marketing 视频行带出广告元数据，并
   assert.equal(row.shareUrl, 'https://www.tiktok.com/@x/video/1', '同作品 ID 的账号视频应回填原视频链接');
 });
 
-test('TikTok 内容营销 UI：短视频明细弹窗结构与交互接入', () => {
+test('TikTok 内容营销 UI：短视频改为主表 + 行内展开，交互接入完整', () => {
   const html = read('web/index.html');
   const source = read('web/tiktok-content-ui-v1.js');
-  for (const marker of [
-    'id="tiktokVideoDetailModal"', 'id="tiktokVideoDetailTitle"', 'id="tiktokVideoDetailSub"',
-    'id="tiktokVideoDetailClose"', 'id="tiktokVideoDetailBody"',
-  ]) {
-    assert.ok(html.includes(marker), `缺少视频明细弹窗元素：${marker}`);
-  }
-  assert.ok(source.includes('data-tiktok-video-detail'), '短视频表缺少行尾「明细」按钮');
-  assert.ok(source.includes("key: 'detail', label: '明细'"), '缺少明细列');
-  assert.ok(source.includes('exportable: false'), '明细列不应导出到 CSV');
-  assert.ok(source.includes('function openVideoDetail') && source.includes('function videoTrendRows')
-    && source.includes('function breakdownHtml'), '缺少视频明细弹窗渲染函数');
   const css = read('web/styles.css');
-  assert.ok(css.includes('.tiktok-video-detail-modal'), '缺少明细弹窗样式');
+  assert.ok(!html.includes('tiktokVideoDetailModal'), '旧明细弹窗应移除，改为行内展开');
+  for (const markerText of [
+    'data-tiktok-video-toggle', 'data-tiktok-video-row', 'function videoExpandHtml',
+    'content-video-expand-row', 'sortable: false', 'exportColumns',
+  ]) {
+    assert.ok(source.includes(markerText), `行内展开缺少标记：${markerText}`);
+  }
+  assert.ok(source.includes("key: 'detail', label: '详情'"), '主表缺少详情（展开）列');
+  assert.ok(source.includes("exportable: false"), '详情列不应导出到 CSV');
+  assert.ok(source.includes('function videoTrendRows') && source.includes('function breakdownHtml'),
+    '缺少行内展开的按天趋势与受众画像渲染函数');
+  assert.ok(css.includes('.content-video-expand-row') && css.includes('.content-video-toggle'),
+    '缺少行内展开 / 展开按钮样式');
+  assert.ok(css.includes('#view-tiktok-content .content-video-table{table-layout:fixed;width:100%;min-width:1180px'),
+    '短视频表应显式设定列宽，避免长标题被挤成竖排');
 });
 
-test('TikTok 内容营销 UI：短视频明细弹窗渲染全部字段与按天趋势', () => {
+test('TikTok 内容营销 UI：行内展开渲染全部字段与按天趋势', () => {
   const source = read('web/tiktok-content-ui-v1.js');
   const makeNode = () => ({
-    textContent: '', innerHTML: '', dataset: {},
-    classList: { hidden: false, add() { this.hidden = true; }, remove() { this.hidden = false; }, contains() { return this.hidden; } },
+    innerHTML: '', textContent: '', disabled: false, dataset: {},
+    classList: { add() {}, remove() {}, toggle() {}, contains() { return false; } },
     addEventListener() {},
+    querySelector: () => null,
   });
-  const modal = makeNode();
-  const title = makeNode();
-  const sub = makeNode();
-  const body = makeNode();
-  const map = { '#tiktokVideoDetailModal': modal, '#tiktokVideoDetailTitle': title, '#tiktokVideoDetailSub': sub, '#tiktokVideoDetailBody': body };
+  const nodes = {};
+  for (const sel of [
+    '#tiktokContentVideoBody', '#tiktokContentVideoHead', '#tiktokContentVideoMeta',
+    '#tiktokContentVideoPrev', '#tiktokContentVideoNext', '#tiktokContentVideoPageSize',
+  ]) nodes[sel] = makeNode();
+  const root = {
+    querySelector: sel => nodes[sel] || null,
+    querySelectorAll: () => [],
+    addEventListener() {},
+  };
   const sandbox = {
     window: { addEventListener() {}, dispatchEvent() {}, localStorage: { getItem: () => null, setItem() {} } },
-    document: { querySelector: sel => map[sel] || null, querySelectorAll: () => [], addEventListener() {} },
+    document: {
+      querySelector: sel => (sel === '#view-tiktok-content' ? root : (nodes[sel] || null)),
+      querySelectorAll: () => [],
+      addEventListener() {},
+    },
     CustomEvent: function CustomEvent(type, init) { this.type = type; this.detail = init && init.detail; },
     setTimeout: () => {},
     URL: { createObjectURL: () => '', revokeObjectURL() {} },
@@ -691,22 +704,34 @@ test('TikTok 内容营销 UI：短视频明细弹窗渲染全部字段与按天�
     audienceCountries: [{ country_code: 'ID', value: '78%' }], impressionSources: [{ source: 'ForYou', percentage: 90 }],
   };
   ui.render({ videos: [video, earlier, otherAd, account] });
+  const body = nodes['#tiktokContentVideoBody'];
+  const bodyHtml = () => nodes['#tiktokContentVideoBody'].innerHTML;
 
-  const opened = ui.openVideoDetail(ui.videoDetailKey(video));
-  assert.ok(opened && opened.adId === 'AD1', '应按 key 找回对应视频行');
-  assert.equal(modal.classList.hidden, false, '弹窗应显示');
-  assert.equal(title.textContent, '广告视频一');
-  const html = body.innerHTML;
-  assert.ok(html.includes('视频播放量计划'), '应展示广告活动');
-  assert.ok(html.includes('AD_STATUS_DELIVERY_OK'), '应展示广告状态');
-  assert.ok(html.includes('文案 #tag'), '应展示广告文案');
-  assert.ok(html.includes('按天趋势'));
-  assert.equal((html.match(/<td>2026-\d\d-\d\d<\/td>/g) || []).length, 2, '趋势只含同一广告的两天，不含其他广告');
-  assert.ok(html.includes('2026-12-26') && html.includes('2026-12-27'));
+  // 主表：13 列精简布局，行带展开标记，默认不含展开内容
+  assert.ok(bodyHtml().includes('content-video-row'), '主表行缺少内容营销行样式');
+  assert.ok(bodyHtml().includes('data-tiktok-video-toggle'), '主表行应有「展开」按钮');
+  assert.ok(!bodyHtml().includes('content-video-expand-row'), '默认应处于收起状态');
+  assert.ok(bodyHtml().includes('广告视频'), '来源列应展示短标签');
 
-  const accountOpened = ui.openVideoDetail(ui.videoDetailKey(account));
-  assert.ok(accountOpened, '账号视频也应可打开明细');
-  const acctHtml = body.innerHTML;
+  // 点开广告行：原位展开全部字段 + 同一广告的按天趋势（不含其他广告）
+  const opened = ui.toggleVideoRow(ui.videoDetailKey(video));
+  assert.equal(opened, true, '应展开对应视频行');
+  const expanded = bodyHtml();
+  assert.ok(expanded.includes('content-video-expand-row'), '展开后应插入行内展开行');
+  assert.ok(expanded.includes('收起'), '展开后按钮应显示「收起」');
+  assert.ok(expanded.includes('视频播放量计划'), '应展示广告活动');
+  assert.ok(expanded.includes('AD_STATUS_DELIVERY_OK'), '应展示广告状态');
+  assert.ok(expanded.includes('文案 #tag'), '应展示广告文案');
+  assert.ok(expanded.includes('按天趋势'));
+  const trendStart = expanded.indexOf('content-video-trend-table');
+  const trendHtml = expanded.slice(trendStart, expanded.indexOf('</table>', trendStart));
+  assert.equal((trendHtml.match(/<td>2026-\d\d-\d\d<\/td>/g) || []).length, 2, '趋势只含同一广告的两天，不含其他广告');
+  assert.ok(trendHtml.includes('2026-12-26') && trendHtml.includes('2026-12-27'));
+
+  // 点开账号视频行：封面 / 链接 / 完播率 / 受众画像 / 单日提醒
+  const accountOpened = ui.toggleVideoRow(ui.videoDetailKey(account));
+  assert.equal(accountOpened, true, '账号视频也应可展开');
+  const acctHtml = bodyHtml();
   assert.ok(acctHtml.includes('https://cdn.example/c.jpg'), '应展示封面');
   assert.ok(acctHtml.includes('https://www.tiktok.com/@x/video/1'), '应展示原视频链接');
   assert.ok(acctHtml.includes('32.00%'), '完播率按百分比展示');
@@ -714,6 +739,8 @@ test('TikTok 内容营销 UI：短视频明细弹窗渲染全部字段与按天�
   assert.ok(acctHtml.includes('ForYou'), '应展示曝光来源');
   assert.ok(acctHtml.includes('当前筛选范围内该视频只有 1 天数据'), '只有一天数据时如实说明');
 
-  ui.closeVideoDetail();
-  assert.equal(modal.classList.hidden, true, '关闭后弹窗应隐藏');
+  // 再次点击收起
+  const closed = ui.toggleVideoRow(ui.videoDetailKey(account));
+  assert.equal(closed, false, '再次点击应收起');
+  assert.ok(!bodyHtml().includes('https://www.tiktok.com/@x/video/1'), '收起后不再渲染该行明细');
 });
