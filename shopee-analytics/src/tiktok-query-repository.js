@@ -293,6 +293,8 @@ function mapCatalogRow(row) {
     return Number.isFinite(amount) ? amount : null;
   })();
   const gmvCurrency = (() => {
+    // perf_json 里 currency 是平级字段（jsonb_build_object 生成）；兼容 gmv 为对象时挂在 gmv.currency 的形态。
+    if (skuPerf.currency) return String(skuPerf.currency);
     const gmv = skuPerf.gmv;
     if (gmv && typeof gmv === 'object' && gmv.currency) return String(gmv.currency);
     return null;
