@@ -251,6 +251,45 @@ function attachTikTokOrdersCny(result, rateMap) {
   return result;
 }
 
+/** 单笔 TikTok 订单详情：主订单、商品、买家费用、退货与结算统一按订单币种折算。 */
+function attachTikTokOrderDetailCny(detail, rateMap) {
+  if (!detail) return detail;
+  const missing = new Set();
+  attachTikTokOrdersCny({ rows: [detail] }, rateMap);
+  const currency = detail.currency || detail.payment?.currency || '';
+  const convert = value => convertToCny(value, currency, rateMap, missing);
+  for (const fee of detail.payment?.fees || []) fee.valueCny = convert(fee.value);
+  for (const item of detail.items || []) {
+    for (const key of ['originalPrice', 'salePrice', 'sellerDiscount', 'platformDiscount',
+      'buyerServiceFee', 'retailDeliveryFee', 'distanceShippingFee', 'giftRetailPrice']) {
+      item[`${key}Cny`] = convert(item[key]);
+    }
+  }
+  for (const refund of detail.returns || []) {
+    const refundCurrency = refund.refund_amount?.currency || currency;
+    const refundConvert = value => convertToCny(value, refundCurrency, rateMap, missing);
+    refund.refundTotalCny = refundConvert(refund.refund_amount?.refund_total);
+    refund.refundSubtotalCny = refundConvert(refund.refund_amount?.refund_subtotal);
+    refund.refundShippingFeeCny = refundConvert(refund.refund_amount?.refund_shipping_fee);
+    for (const line of refund.return_line_items || []) {
+      line.refundTotalCny = refundConvert(line.refund_amount?.refund_total);
+    }
+  }
+  const statement = detail.settlement;
+  if (statement) {
+    for (const key of ['revenue_amount', 'fee_and_tax_amount', 'shipping_cost_amount', 'settlement_amount']) {
+      statement[`${key}Cny`] = convertToCny(statement[key], statement.currency || currency, rateMap, missing);
+    }
+    for (const line of statement.sku_transactions || []) {
+      for (const key of ['revenue_amount', 'fee_tax_amount', 'shipping_cost_amount', 'settlement_amount']) {
+        line[`${key}Cny`] = convertToCny(line[key], statement.currency || currency, rateMap, missing);
+      }
+    }
+  }
+  detail.fx = fxMeta(rateMap, missing);
+  return detail;
+}
+
 /** TikTok 日粒度汇总行里的金额字段（经营数据 / 广告 / 诊断同源）。 */
 const TIKTOK_DAILY_MONEY_FIELDS = Object.freeze([
   'spend', 'gmvOrderTotal', 'gmvSubtotal', 'gmvSettled', 'refunds',
@@ -563,7 +602,7 @@ function attachShopContentCny(result, rateMap) {
 module.exports = {
   CNY, buildRateMap, convertToCny, convertMoneyMap, fxMeta, firstCurrency,
   attachSummaryCny, attachStatsCny, attachRegionsCny,
-  attachCardsCny, attachListCny, attachDetailCny, attachTikTokOrdersCny,
+  attachCardsCny, attachListCny, attachDetailCny, attachTikTokOrdersCny, attachTikTokOrderDetailCny,
   attachTikTokOverviewCny, attachTikTokDailyRowsCny, attachTikTokProductSummaryCny,
   attachTikTokRecentOrdersCny, attachTikTokAdsDiagnosisCny, attachTikTokAdsDetailsCny, attachTikTokHealthCny,
   attachTikTokLiveCny, attachTikTokCreatorsCny, attachTikTokProductCatalogCny,

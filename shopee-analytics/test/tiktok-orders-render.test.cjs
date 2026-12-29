@@ -68,6 +68,7 @@ global.document = {
   querySelector(selector) { return selector.startsWith('#') ? byId(selector.slice(1)) : null; },
 };
 global.window = { addEventListener() {}, dispatchEvent() {}, localStorage: { getItem() { return 'both'; }, setItem() {} } };
+global.json = async () => new Promise(() => {});
 
 // eslint-disable-next-line no-new-func
 new Function('window', 'document', 'Blob', 'URL', uiSource)(
@@ -251,6 +252,33 @@ assert.match(detailHtml, /248,?600/, '详情里要有折扣');
 assert.match(detailHtml, /订单国家/, '详情里要标明订单所属国家');
 assert.match(detailHtml, /MY/, '详情里要显示订单国家代码');
 assert.match(detailHtml, /换算汇率/, '详情里要显示实际采用的汇率');
+assert.match(detailHtml, /tk-detail-table/, '详情表格必须使用防重叠的显式列宽布局');
+assert.match(detailHtml, /正在读取买家、物流、退货与结算明细/, '详情要异步读取完整字段');
+
+const { renderTikTokOrderDetailEnriched } = global.window.TikTokUI;
+renderTikTokOrderDetailEnriched({
+  ...PAYLOAD.rows[0],
+  paidTime: '2026-12-14T08:31:00.000Z',
+  paymentMethodName: 'Credit Card',
+  buyerUserId: 'buyer-1',
+  recipient: { name: 'Test Buyer', phone: '60123456789', addressLine1: 'No. 1, Test Road', postalCode: '50000' },
+  logistics: { shippingProvider: 'J&T', trackingNumber: 'JT123456' },
+  payment: { fees: [{ label: '平台折扣', value: 10, valueCny: 15 }] },
+  returns: [{ return_id: 'R-1', return_status: 'REQUESTED', return_reason_text: 'Not needed', refund_amount: { currency: 'MYR', refund_total: '20' }, refundTotalCny: 30 }],
+  settlement: { currency: 'MYR', revenue_amount: '100', fee_and_tax_amount: '-10', settlement_amount: '90', sku_transactions: [] },
+  productDetails: [],
+}, 'Test Shop');
+const enrichedHtml = byId('orderDetailBody').innerHTML;
+assert.doesNotMatch(enrichedHtml, /order-detail-row-value>/, '详情行属性引号必须完整，避免字段值被吞进属性');
+assert.match(enrichedHtml, /Test Buyer/, '完整详情要显示收件人');
+assert.match(enrichedHtml, /60123456789/, '完整详情要显示联系电话');
+assert.match(enrichedHtml, /No. 1, Test Road/, '完整详情要显示详细地址');
+assert.match(enrichedHtml, /Credit Card/, '完整详情要显示支付方式');
+assert.match(enrichedHtml, /JT123456/, '完整详情要显示物流单号');
+assert.match(enrichedHtml, /平台折扣/, '完整详情要显示费用拆分');
+assert.match(enrichedHtml, /Not needed/, '完整详情要显示退款原因');
+assert.match(enrichedHtml, /净结算/, '完整详情要显示结算金额');
+assert.match(enrichedHtml, /商品成本与利润未由当前平台接口提供/, '不可提供的字段必须如实说明');
 
 // ★ 不存在的订单号不能把弹窗打开（否则会弹一个空壳）
 byId('orderDetailModal').classList.add('hidden');

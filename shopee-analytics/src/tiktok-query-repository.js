@@ -140,6 +140,91 @@ function toIsoFromUnixSeconds(value) {
   return new Date(seconds * 1000).toISOString();
 }
 
+function objectValue(value) {
+  return value && typeof value === 'object' && !Array.isArray(value) ? value : {};
+}
+
+function arrayValue(value) {
+  return Array.isArray(value) ? value : [];
+}
+
+function textValue(value) {
+  if (value === null || value === undefined || value === '') return null;
+  const text = String(value).trim();
+  return text || null;
+}
+
+/** 订单存档里的费用字段只做展示归一化，不推导、不合计。 */
+const ORDER_PAYMENT_FIELDS = Object.freeze({
+  original_total_product_price: '商品原价合计',
+  sub_total: '商品小计',
+  total_amount: '订单实付',
+  seller_discount: '卖家折扣',
+  platform_discount: '平台折扣',
+  shipping_fee: '买家实付运费',
+  original_shipping_fee: '原始运费',
+  shipping_fee_seller_discount: '运费卖家折扣',
+  shipping_fee_platform_discount: '运费平台折扣',
+  shipping_fee_cofunded_discount: '运费共筹折扣',
+  handling_fee: '处理费',
+  payment_discount_service_fee: '支付折扣服务费',
+  buyer_service_fee: '买家服务费',
+  item_insurance_fee: '商品保险费',
+  retail_delivery_fee: '零售配送费',
+  distance_fee: '距离附加费',
+  distance_shipping_fee: '距离运费',
+  shipping_insurance_fee: '运输保险费',
+  shipping_fee_tax: '运费税',
+  product_tax: '商品税',
+  tax: '税费',
+});
+
+function normalizeOrderPayment(raw) {
+  const payment = objectValue(objectValue(raw).payment);
+  const currency = textValue(payment.currency || objectValue(raw).currency);
+  const fees = Object.entries(ORDER_PAYMENT_FIELDS).map(([key, label]) => ({
+    key, label, value: toNumber(payment[key]), currency,
+  })).filter(row => row.value !== null);
+  return { currency, fees };
+}
+
+function normalizeRecipient(raw) {
+  const address = objectValue(objectValue(raw).recipient_address);
+  const districts = arrayValue(address.district_info).map(item => ({
+    level: textValue(item && item.address_level),
+    name: textValue(item && item.address_name),
+    isoCode: textValue(item && item.iso_code),
+  })).filter(item => item.name || item.isoCode);
+  return {
+    name: textValue(address.name) || [textValue(address.first_name), textValue(address.last_name)].filter(Boolean).join(' ') || null,
+    phone: textValue(address.phone_number),
+    addressLine1: textValue(address.address_line1),
+    addressLine2: textValue(address.address_line2),
+    addressLine3: textValue(address.address_line3),
+    addressLine4: textValue(address.address_line4),
+    fullAddress: textValue(address.full_address),
+    postalCode: textValue(address.postal_code),
+    regionCode: textValue(address.region_code),
+    districts,
+  };
+}
+
+function normalizeOrderLogistics(raw) {
+  const source = objectValue(raw);
+  return {
+    fulfillmentType: textValue(source.fulfillment_type),
+    deliveryType: textValue(source.delivery_type),
+    shippingProvider: textValue(source.shipping_provider),
+    shippingProviderId: textValue(source.shipping_provider_id),
+    trackingNumber: textValue(source.tracking_number),
+    shippingDueTime: toIsoFromUnixSeconds(source.shipping_due_time),
+    deliveryTime: toIsoFromUnixSeconds(source.delivery_time),
+    deliverySlaTime: toIsoFromUnixSeconds(source.delivery_sla_time),
+    rtsTime: toIsoFromUnixSeconds(source.rts_time),
+    packages: arrayValue(source.packages).map(item => objectValue(item)),
+  };
+}
+
 /**
  * 把日期区间参数规整成 [startDate, endDate]。
  *
@@ -750,6 +835,163 @@ class TikTokQueryRepository {
    * @param {object} options
    * @returns {Promise<{rows: Array, total: number, page: number, pageSize: number, summary: object}>}
    */
+  /**
+   * 单笔订单的完整详情。列表保持轻量，买家信息、费用拆分、退货与结算只在
+   * 用户主动打开详情且通过店铺权限校验后返回。
+   */
+  async getOrderDetail({ regionGroup, orderId, shopId = null } = {}) {
+    if (!regionGroup) throw new Error('regionGroup is required');
+    const id = String(orderId || '').trim();
+    if (!id) throw new Error('orderId is required');
+    const shopParam = shopId ? String(shopId) : null;
+    const result = await this.pool.query(
+      `SELECT order_id AS "orderId", shop_id AS "shopId",
+              order_status AS "orderStatus", attribution_basis AS "attributionBasis",
+              channel, currency, order_date AS "orderDate", units,
+              gmv_order_total AS "gmvOrderTotal", gmv_subtotal AS "gmvSubtotal",
+              gmv_settled AS "gmvSettled", shipping_fee AS "shippingFee", cancellations,
+              raw_json AS "rawJson", synced_at AS "syncedAt",
+              (SELECT upper(t.region) FROM tiktok_shop_tokens t
+                WHERE t.region_group = tiktok_orders.region_group
+                  AND t.shop_id = tiktok_orders.shop_id LIMIT 1) AS "shopCountryCode"
+         FROM tiktok_orders
+        WHERE region_group = $1 AND order_id = $2
+          AND ($3::text IS NULL OR shop_id = $3)
+        ORDER BY synced_at DESC NULLS LAST LIMIT 1`,
+      [regionGroup, id, shopParam],
+    );
+    const source = result.rows[0];
+    if (!source) return null;
+    const raw = objectValue(source.rawJson);
+    const money = describeTikTokOrderCurrency({
+      currency: source.currency,
+      rawJson: raw,
+      shopCountryCode: source.shopCountryCode,
+      countryCode: null,
+    });
+    const row = {
+      orderId: source.orderId,
+      shopId: source.shopId,
+      orderStatus: source.orderStatus,
+      attributionBasis: source.attributionBasis,
+      attributionLabel: BASIS_LABELS[source.attributionBasis] || BASIS_LABELS.unknown,
+      channel: source.channel,
+      currency: money.currency,
+      countryCode: money.countryCode,
+      currencySource: money.source,
+      orderDate: toDateString(source.orderDate),
+      createdAt: toIsoFromUnixSeconds(raw.create_time),
+      updatedAt: toIsoFromUnixSeconds(raw.update_time),
+      paidTime: toIsoFromUnixSeconds(raw.paid_time),
+      paymentMethodName: textValue(raw.payment_method_name),
+      isCod: typeof raw.is_cod === 'boolean' ? raw.is_cod : null,
+      buyerUserId: textValue(raw.user_id),
+      buyerEmail: textValue(raw.buyer_email),
+      buyerMessage: textValue(raw.buyer_message),
+      cancellationInitiator: textValue(raw.cancellation_initiator),
+      cancelReason: textValue(raw.cancel_reason),
+      cancelTime: toIsoFromUnixSeconds(raw.cancel_time),
+      orderType: textValue(raw.order_type),
+      commercePlatform: textValue(raw.commerce_platform),
+      warehouseId: textValue(raw.warehouse_id),
+      units: toNumber(source.units),
+      gmvOrderTotal: toNumber(source.gmvOrderTotal),
+      gmvSubtotal: toNumber(source.gmvSubtotal),
+      gmvSettled: toNumber(source.gmvSettled),
+      shippingFee: toNumber(source.shippingFee),
+      cancellations: toNumber(source.cancellations),
+      syncedAt: source.syncedAt ? toDateString(source.syncedAt) : null,
+      recipient: normalizeRecipient(raw),
+      payment: normalizeOrderPayment(raw),
+      logistics: normalizeOrderLogistics(raw),
+      items: [],
+      returns: [],
+      settlement: null,
+      productDetails: [],
+    };
+
+    const [itemsResult, returnsResult, settlementResult] = await Promise.all([
+      this.pool.query(
+        `SELECT product_id AS "productId", sku_id AS "skuId", product_name AS "productName",
+                sku_name AS "skuName", raw_json AS "rawJson", quantity,
+                unit_price AS "unitPrice", discount_amount AS "discountAmount"
+           FROM tiktok_order_items
+          WHERE region_group = $1 AND order_id = $2
+            AND ($3::text IS NULL OR shop_id = $3)
+          ORDER BY line_item_id`,
+        [regionGroup, id, shopParam],
+      ),
+      this.pool.query(
+        `SELECT raw_json FROM tiktok_openapi_details
+          WHERE region_group = $1 AND shop_id = $2 AND dataset = 'returnSearch'
+            AND (raw_json->>'order_id' = $3 OR record_key = $3)
+          ORDER BY synced_at DESC`,
+        [regionGroup, String(row.shopId), id],
+      ),
+      this.pool.query(
+        `SELECT raw_json FROM tiktok_openapi_details
+          WHERE region_group = $1 AND shop_id = $2 AND dataset = 'statementTransactions'
+            AND (raw_json->>'order_id' = $3 OR record_key = $3)
+          ORDER BY synced_at DESC LIMIT 1`,
+        [regionGroup, String(row.shopId), id],
+      ),
+    ]);
+
+    row.items = itemsResult.rows.map(item => {
+      const itemRaw = objectValue(item.rawJson);
+      return {
+        productId: item.productId,
+        skuId: item.skuId,
+        sellerSku: textValue(itemRaw.seller_sku),
+        productName: item.productName,
+        skuName: item.skuName,
+        skuType: textValue(itemRaw.sku_type),
+        imageUrl: textValue(itemRaw.sku_image),
+        packageId: textValue(itemRaw.package_id),
+        packageStatus: textValue(itemRaw.package_status),
+        shippingProviderName: textValue(itemRaw.shipping_provider_name),
+        trackingNumber: textValue(itemRaw.tracking_number),
+        quantity: toNumber(item.quantity),
+        unitPrice: toNumber(item.unitPrice),
+        originalPrice: toNumber(itemRaw.original_price),
+        salePrice: toNumber(itemRaw.sale_price),
+        sellerDiscount: toNumber(itemRaw.seller_discount),
+        platformDiscount: toNumber(itemRaw.platform_discount),
+        buyerServiceFee: toNumber(itemRaw.buyer_service_fee),
+        retailDeliveryFee: toNumber(itemRaw.retail_delivery_fee),
+        distanceShippingFee: toNumber(itemRaw.distance_shipping_fee),
+        giftRetailPrice: toNumber(itemRaw.gift_retail_price),
+        isGift: typeof itemRaw.is_gift === 'boolean' ? itemRaw.is_gift : null,
+        discountAmount: toNumber(item.discountAmount),
+        cancelReason: textValue(itemRaw.cancel_reason),
+      };
+    });
+    row.itemCount = row.items.length;
+    row.skuCount = new Set(row.items.map(item => item.skuId || item.sellerSku || item.skuName).filter(Boolean)).size;
+    row.returns = returnsResult.rows.map(item => objectValue(item.raw_json));
+    row.settlement = settlementResult.rows[0] ? objectValue(settlementResult.rows[0].raw_json) : null;
+    const productIds = [...new Set(row.items.map(item => String(item.productId || '')).filter(Boolean))];
+    const productsResult = productIds.length ? await this.pool.query(
+      `SELECT raw_json FROM tiktok_openapi_details
+        WHERE region_group = $1 AND shop_id = $2 AND dataset = 'productDetail'
+          AND raw_json->>'id' = ANY($3::text[])`,
+      [regionGroup, String(row.shopId), productIds],
+    ) : { rows: [] };
+    row.productDetails = productsResult.rows.map(item => objectValue(item.raw_json))
+      .filter(item => productIds.includes(String(item.id || '')))
+      .map(item => ({
+        id: textValue(item.id), title: textValue(item.title),
+        brand: textValue(typeof item.brand === 'object' ? item.brand?.name : item.brand),
+        status: textValue(item.status), productStatus: textValue(item.product_status),
+        categories: arrayValue(item.category_chains),
+        packageWeight: item.package_weight || null,
+        packageDimensions: item.package_dimensions || null,
+        skus: arrayValue(item.skus),
+        raw: item,
+      }));
+    return row;
+  }
+
   /**
    * TikTok 订单统计 —— 输出与 Shopee /orders/stats 相同的趋势数据模型。
    * 只读取已同步订单；TikTok 当前订单存档没有退货退款字段，退款指标返回 null。

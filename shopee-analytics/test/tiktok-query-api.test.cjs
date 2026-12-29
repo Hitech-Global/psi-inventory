@@ -172,6 +172,14 @@ async function main() {
     assert.strictEqual(orders.body.rows[0].items.length, 1, '订单商品应已批量加载');
     assert.strictEqual(orders.body.rows[0].items[0].imageUrl, 'https://example.com/product.jpg', '订单商品应返回原始主图地址');
 
+    const detail = await get(anon.base, '/api/shopee-analytics/tiktok/orders/O-1/detail');
+    assert.strictEqual(detail.status, 200, '订单完整详情应返回 200');
+    assert.strictEqual(detail.body.orderId, 'O-1', '订单详情应返回订单号');
+    assert.ok(detail.body.recipient, '订单详情应包含收件信息结构');
+    assert.ok(detail.body.payment, '订单详情应包含支付费用结构');
+    assert.ok(detail.body.logistics, '订单详情应包含物流结构');
+    assert.ok(Array.isArray(detail.body.returns), '订单详情应包含退货数组');
+
     const stats = await get(anon.base, '/api/shopee-analytics/tiktok/shops/7523xxxx/orders/stats?start_date=2026-11-01&end_date=2026-11-01');
     assert.strictEqual(stats.status, 200);
     assert.strictEqual(stats.body.summary.orders, 4, '订单统计应返回全量订单数');

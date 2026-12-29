@@ -2163,7 +2163,42 @@
     renderOrderStatusTabs(payload);
   }
 
-  /** 订单详情 —— 直接用当前页已经拿到的订单行与商品行渲染，不再发请求。 */
+  /** 订单详情行：文本值统一转义，缺失保持「—」。 */
+  function orderDetailLine(label, value, mono) {
+    return '<div class="order-detail-row"><span class="order-detail-row-label">'
+      + escapeHtml(label) + '</span><span class="order-detail-row-value'
+      + (mono ? ' mono' : '') + '">' + escapeHtml(value || MISSING) + '</span></div>';
+  }
+
+  function orderDetailMoneyLine(label, value, cnyValue, currency) {
+    const shown = isMissing(value) ? MISSING : fxMoneyHtml(value, currency, cnyValue);
+    return '<div class="order-detail-row"><span class="order-detail-row-label">'
+      + escapeHtml(label) + '</span><span class="order-detail-row-value order-detail-money">'
+      + shown + '</span></div>';
+  }
+
+  function orderDetailRate(row, currency) {
+    if (!row.exchangeRate) return MISSING;
+    const rate = Number(row.exchangeRate);
+    const text = Number.isFinite(rate) ? String(Number(rate.toFixed(6))) : String(row.exchangeRate);
+    return '1 人民币 = ' + text + ' ' + currency;
+  }
+
+  function orderDetailTime(value) {
+    if (!value) return MISSING;
+    const date = new Date(value);
+    if (Number.isNaN(date.getTime())) return String(value);
+    return date.toLocaleString('zh-CN', { hour12: false });
+  }
+
+  const ORDER_ITEM_MONEY_FIELDS = [
+    ['originalPrice', '原价'], ['salePrice', '销售价'], ['unitPrice', '下单单价'],
+    ['sellerDiscount', '卖家折扣'], ['platformDiscount', '平台折扣'],
+    ['buyerServiceFee', '买家服务费'], ['retailDeliveryFee', '零售配送费'],
+    ['distanceShippingFee', '距离运费'], ['giftRetailPrice', '赠品价值'],
+  ];
+
+  /** 订单详情：先显示列表快照，再按订单号读取完整详情（含权限校验）。 */
   function renderTikTokOrderDetail(row, shopName) {
     const body = document.querySelector('#orderDetailBody');
     const title = document.querySelector('#orderDetailTitle');
@@ -2173,82 +2208,232 @@
     const items = Array.isArray(row.items) ? row.items : [];
     const status = row.orderStatus || '';
 
-    const head = ['商品', 'SKU / 规格', '数量', '单价', '折扣'];
     const itemRows = items.length
       ? items.map(function (item) {
         const name = item.productName || item.skuName || MISSING;
         const sku = item.skuName || (item.skuId ? String(item.skuId) : MISSING);
         return '<tr>'
-          + '<td><span class="product-cell">'
+          + '<td class="tk-detail-product">'
           + (typeof window.productThumbHtml === 'function' ? window.productThumbHtml(item) : '')
-          + '<span class="product-cell-text">' + escapeHtml(name) + '</span></span></td>'
-          + '<td class="mono">' + escapeHtml(sku) + '</td>'
+          + '<span class="product-cell-text"><strong>' + escapeHtml(name) + '</strong>'
+          + '<small>商品 ID：' + escapeHtml(item.productId || MISSING) + '</small></span></td>'
+          + '<td><span class="mono">' + escapeHtml(sku) + '</span>'
+          + '<small class="tk-detail-sub">SKU ID：' + escapeHtml(item.skuId || MISSING)
+          + (item.sellerSku ? '<br>卖家 SKU：' + escapeHtml(item.sellerSku) : '') + '</small></td>'
           + '<td class="num">' + escapeHtml(formatNumber(item.quantity)) + '</td>'
-          + '<td class="num">' + fxMoneyHtml(item.unitPrice, currency, item.unitPriceCny) + '</td>'
-          + '<td class="num">' + fxMoneyHtml(item.discountAmount, currency, item.discountAmountCny) + '</td>'
+          + '<td class="num tk-detail-money">' + fxMoneyHtml(item.unitPrice, currency, item.unitPriceCny) + '</td>'
+          + '<td class="num tk-detail-money">' + fxMoneyHtml(item.discountAmount, currency, item.discountAmountCny) + '</td>'
           + '</tr>';
       }).join('')
       : '<tr><td class="empty" colspan="5">这笔订单没有已同步的商品行。</td></tr>';
 
-    const amountLine = function (label, value, cnyValue) {
-      const shown = isMissing(value)
-        ? MISSING
-        : fxMoneyHtml(value, currency, cnyValue);
-      return '<div class="order-detail-row">'
-        + '<span class="order-detail-row-label">' + escapeHtml(label) + '</span>'
-        + '<span class="order-detail-row-value">' + shown + '</span>'
-        + '</div>';
-    };
-
-    let html = '<section class="order-detail-card order-detail-status">'
-      + '<div class="order-detail-status-main">'
+    let html = '<section class="order-detail-card order-detail-status"><div class="order-detail-status-main">'
       + '<span class="order-detail-state ' + escapeHtml(orderStatusTone(status)) + '">'
-      + escapeHtml(orderStatusText(status)) + '</span>'
-      + '</div></section>';
-
-    html += '<section class="order-detail-card">'
-      + '<div class="order-detail-card-title">订单信息</div>'
-      + '<div class="order-detail-row"><span class="order-detail-row-label">订单号</span>'
-      + '<span class="order-detail-row-value mono">' + escapeHtml(row.orderId || MISSING) + '</span></div>'
-      + '<div class="order-detail-row"><span class="order-detail-row-label">店铺</span>'
-      + '<span class="order-detail-row-value">' + escapeHtml(shopName || MISSING) + '</span></div>'
-      + '<div class="order-detail-row"><span class="order-detail-row-label">下单日期</span>'
-      + '<span class="order-detail-row-value">' + escapeHtml(formatDate(row.orderDate) || MISSING) + '</span></div>'
-      + '<div class="order-detail-row"><span class="order-detail-row-label">币种</span>'
-      + '<span class="order-detail-row-value">' + escapeHtml(currency || '平台未给出币种') + '</span></div>'
-      + '<div class="order-detail-row"><span class="order-detail-row-label">订单国家</span>'
-      + '<span class="order-detail-row-value">' + escapeHtml(row.countryCode || MISSING) + '</span></div>'
-      + '<div class="order-detail-row"><span class="order-detail-row-label">换算汇率</span>'
-      + '<span class="order-detail-row-value">' + escapeHtml(row.exchangeRate ? ('1 人民币 = ' + formatNumber(row.exchangeRate) + ' ' + currency) : MISSING) + '</span></div>'
+      + escapeHtml(orderStatusText(status)) + '</span></div></section>'
+      + '<section class="order-detail-card"><div class="order-detail-card-title">订单信息</div>'
+      + orderDetailLine('订单号', row.orderId, true)
+      + orderDetailLine('店铺', shopName || row.shopName)
+      + orderDetailLine('店铺 ID', row.shopId, true)
+      + orderDetailLine('下单时间', orderDetailTime(row.createdAt))
+      + orderDetailLine('更新时间', orderDetailTime(row.updatedAt))
+      + orderDetailLine('支付时间', orderDetailTime(row.paidTime))
+      + orderDetailLine('支付方式', row.paymentMethodName || (row.isCod === true ? '货到付款 (COD)' : null))
+      + orderDetailLine('订单国家', row.countryCode)
+      + orderDetailLine('币种', currency || '平台未给出币种')
+      + orderDetailLine('换算汇率', orderDetailRate(row, currency))
       + '</section>';
 
-    html += '<section class="order-detail-card">'
-      + '<div class="order-detail-card-title">商品明细</div>'
-      + '<div class="order-detail-table-wrap">'
-      + '<table class="order-detail-compact-table"><thead><tr>'
-      + head.map(function (label) {
-        return '<th scope="col">' + escapeHtml(label) + '</th>';
-      }).join('')
-      + '</tr></thead><tbody>' + itemRows + '</tbody></table></div></section>';
+    html += '<section class="order-detail-card"><div class="order-detail-card-title">商品明细</div>'
+      + '<div class="order-detail-table-wrap tk-detail-table-wrap"><table class="tk-detail-table"><thead><tr>'
+      + '<th scope="col" data-no-sort>商品</th><th scope="col" data-no-sort>SKU / 规格</th><th scope="col" class="num" data-no-sort>数量</th>'
+      + '<th scope="col" class="num" data-no-sort>单价</th><th scope="col" class="num" data-no-sort>折扣</th>'
+      + '</tr></thead><tbody>' + itemRows + '</tbody></table></div></div></section>';
 
-    html += '<section class="order-detail-card">'
-      + '<div class="order-detail-card-title">金额（平台口径）</div>'
-      + amountLine('订单实付', row.gmvOrderTotal, row.gmvOrderTotalCny)
-      + amountLine('货款小计', row.gmvSubtotal, row.gmvSubtotalCny)
-      + amountLine('运费', row.shippingFee, row.shippingFeeCny)
-      + amountLine('取消/退款', row.cancellations, row.cancellationsCny)
-      + '</section>';
-
-    html += '<div class="order-detail-footnote">以上数字均为 TikTok 订单接口同步并落库的原始字段值：'
-      + '系统未做估算、未用费率反推。订单实付、货款小计与运费是三个独立口径，不做合计。'
-      + '平台未提供的字段显示为「—」。</div>';
+    html += '<section class="order-detail-card"><div class="order-detail-card-title">金额（平台口径）</div>'
+      + orderDetailMoneyLine('订单实付', row.gmvOrderTotal, row.gmvOrderTotalCny, currency)
+      + orderDetailMoneyLine('货款小计', row.gmvSubtotal, row.gmvSubtotalCny, currency)
+      + orderDetailMoneyLine('运费', row.shippingFee, row.shippingFeeCny, currency)
+      + orderDetailMoneyLine('取消/退款', row.cancellations, row.cancellationsCny, currency)
+      + '</section><div class="order-detail-footnote" id="tkDetailLoadNote">正在读取买家、物流、退货与结算明细…</div>';
 
     if (title) title.textContent = '订单明细 · ' + (row.orderId || '');
-    if (source) {
-      source.textContent = 'TikTok 订单存档 · 下单日期 ' + formatDate(row.orderDate)
-        + (row.syncedAt ? ' · 同步于 ' + formatDate(row.syncedAt) : '');
-    }
+    if (source) source.textContent = 'TikTok 订单存档 · 下单日期 ' + formatDate(row.orderDate);
     body.innerHTML = html;
+
+    const requestId = String(row.orderId || '');
+    json('/api/shopee-analytics/tiktok/orders/' + encodeURIComponent(requestId) + '/detail?region_group=ROW')
+      .then(detail => {
+        if (!modalIsOpen(requestId) || !detail) return;
+        renderTikTokOrderDetailEnriched(detail, shopName || row.shopName);
+      })
+      .catch(error => {
+        const note = document.querySelector('#tkDetailLoadNote');
+        if (note && modalIsOpen(requestId)) note.textContent = '完整详情读取失败：' + (error.message || '未知错误') + '。上方为列表快照。';
+      });
+  }
+
+  function modalIsOpen(orderId) {
+    const modal = document.querySelector('#orderDetailModal');
+    const title = document.querySelector('#orderDetailTitle');
+    return modal && !modal.classList.contains('hidden') && title
+      && title.textContent.endsWith(String(orderId));
+  }
+
+  function renderTikTokOrderDetailEnriched(row, shopName) {
+    const body = document.querySelector('#orderDetailBody');
+    if (!body) return;
+    const currency = row.currency && row.currency !== 'UNKNOWN' ? row.currency : '';
+    const items = Array.isArray(row.items) ? row.items : [];
+    const recipient = row.recipient || {};
+    const logistics = row.logistics || {};
+    const payment = row.payment || {};
+    const address = [recipient.addressLine1, recipient.addressLine2, recipient.addressLine3,
+      recipient.addressLine4, recipient.postalCode].filter(Boolean).join(', ') || recipient.fullAddress;
+
+    const itemRows = items.length ? items.map(function (item) {
+      const money = ORDER_ITEM_MONEY_FIELDS.filter(([key]) => !isMissing(item[key]))
+        .map(([key, label]) => '<div class="tk-detail-fee-line"><span>' + label + '</span><b>'
+          + fxMoneyHtml(item[key], currency, item[key + 'Cny']) + '</b></div>').join('');
+      return '<tr><td class="tk-detail-product">'
+        + (typeof window.productThumbHtml === 'function' ? window.productThumbHtml(item) : '')
+        + '<span class="product-cell-text"><strong>' + escapeHtml(item.productName || item.skuName || MISSING) + '</strong>'
+        + '<small>商品 ID：' + escapeHtml(item.productId || MISSING) + '</small></span></td>'
+        + '<td><span class="mono">' + escapeHtml(item.skuName || item.skuId || MISSING) + '</span>'
+        + '<small class="tk-detail-sub">SKU ID：' + escapeHtml(item.skuId || MISSING)
+        + (item.sellerSku ? '<br>卖家 SKU：' + escapeHtml(item.sellerSku) : '')
+        + (item.packageStatus ? '<br>包裹状态：' + escapeHtml(item.packageStatus) : '') + '</small></td>'
+        + '<td class="num">' + escapeHtml(formatNumber(item.quantity)) + '</td>'
+        + '<td class="tk-detail-money-cell">' + (money || MISSING) + '</td></tr>';
+    }).join('') : '<tr><td class="empty" colspan="4">这笔订单没有已同步的商品行。</td></tr>';
+
+    let html = '<section class="order-detail-card order-detail-status"><div class="order-detail-status-main">'
+      + '<span class="order-detail-state ' + escapeHtml(orderStatusTone(row.orderStatus)) + '">'
+      + escapeHtml(orderStatusText(row.orderStatus)) + '</span></div></section>';
+
+    html += '<section class="order-detail-card"><div class="order-detail-card-title">订单信息</div>'
+      + orderDetailLine('订单号', row.orderId, true)
+      + orderDetailLine('店铺', shopName || row.shopName)
+      + orderDetailLine('店铺 ID', row.shopId, true)
+      + orderDetailLine('买家 ID', row.buyerUserId, true)
+      + orderDetailLine('买家邮箱', row.buyerEmail)
+      + orderDetailLine('下单时间', orderDetailTime(row.createdAt))
+      + orderDetailLine('更新时间', orderDetailTime(row.updatedAt))
+      + orderDetailLine('支付时间', orderDetailTime(row.paidTime))
+      + orderDetailLine('支付方式', row.paymentMethodName || (row.isCod === true ? '货到付款 (COD)' : null))
+      + orderDetailLine('订单类型', row.orderType)
+      + orderDetailLine('订单国家', row.countryCode)
+      + orderDetailLine('币种', currency || '平台未给出币种')
+      + orderDetailLine('换算汇率', orderDetailRate(row, currency))
+      + orderDetailLine('同步日期', row.syncedAt)
+      + (row.buyerMessage ? orderDetailLine('买家备注', row.buyerMessage) : '')
+      + (row.cancelReason ? orderDetailLine('取消原因', row.cancelReason) : '')
+      + (row.cancelTime ? orderDetailLine('取消时间', orderDetailTime(row.cancelTime)) : '')
+      + '</section>';
+
+    html += '<section class="order-detail-card"><div class="order-detail-card-title">买家与收货信息</div>'
+      + orderDetailLine('收件人', recipient.name)
+      + orderDetailLine('联系电话', recipient.phone, true)
+      + orderDetailLine('详细地址', address)
+      + orderDetailLine('地区代码', recipient.regionCode, true)
+      + '</section>';
+
+    html += '<section class="order-detail-card"><div class="order-detail-card-title">物流履约</div>'
+      + orderDetailLine('履约方式', logistics.fulfillmentType)
+      + orderDetailLine('配送类型', logistics.deliveryType)
+      + orderDetailLine('物流公司', logistics.shippingProvider)
+      + orderDetailLine('物流单号', logistics.trackingNumber, true)
+      + orderDetailLine('发货截止', orderDetailTime(logistics.shippingDueTime))
+      + orderDetailLine('送达时间', orderDetailTime(logistics.deliveryTime))
+      + orderDetailLine('预计送达', orderDetailTime(logistics.deliverySlaTime))
+      + orderDetailLine('退仓时间', orderDetailTime(logistics.rtsTime))
+      + orderDetailLine('包裹数量', logistics.packages && logistics.packages.length ? logistics.packages.length : null)
+      + '</section>';
+
+    html += '<section class="order-detail-card"><div class="order-detail-card-title">商品明细</div>'
+      + '<div class="order-detail-table-wrap tk-detail-table-wrap"><table class="tk-detail-table"><thead><tr>'
+      + '<th scope="col" data-no-sort>商品</th><th scope="col" data-no-sort>SKU / 规格</th><th scope="col" class="num" data-no-sort>数量</th>'
+      + '<th scope="col" data-no-sort>价格与费用</th></tr></thead><tbody>' + itemRows + '</tbody></table></div></div></section>';
+
+    html += '<section class="order-detail-card"><div class="order-detail-card-title">金额（平台口径）</div>'
+      + orderDetailMoneyLine('订单实付', row.gmvOrderTotal, row.gmvOrderTotalCny, currency)
+      + orderDetailMoneyLine('货款小计', row.gmvSubtotal, row.gmvSubtotalCny, currency)
+      + orderDetailMoneyLine('运费', row.shippingFee, row.shippingFeeCny, currency)
+      + orderDetailMoneyLine('取消/退款', row.cancellations, row.cancellationsCny, currency)
+      + (payment.fees || []).map(fee => orderDetailMoneyLine(fee.label, fee.value, fee.valueCny, currency)).join('')
+      + '</section>';
+
+    const returns = Array.isArray(row.returns) ? row.returns : [];
+    html += '<section class="order-detail-card"><div class="order-detail-card-title">退货退款（' + returns.length + '）</div>';
+    if (!returns.length) {
+      html += '<div class="order-detail-row"><span class="order-detail-row-value is-muted">已同步的退货单中没有这笔订单。</span></div>';
+    } else {
+      html += returns.map(function (refund) {
+        const amount = refund.refund_amount || {};
+        const refundCurrency = amount.currency || currency;
+        return '<div class="tk-detail-refund">'
+          + orderDetailLine('退货单号', refund.return_id, true)
+          + orderDetailLine('退货状态', refund.return_status)
+          + orderDetailLine('退货原因', refund.return_reason_text || refund.return_reason)
+          + orderDetailLine('申请时间', orderDetailTime(refund.create_time ? new Date(Number(refund.create_time) * 1000).toISOString() : null))
+          + orderDetailLine('更新时间', orderDetailTime(refund.update_time ? new Date(Number(refund.update_time) * 1000).toISOString() : null))
+          + orderDetailMoneyLine('退款总额', amount.refund_total, refund.refundTotalCny, refundCurrency)
+          + orderDetailMoneyLine('退款商品小计', amount.refund_subtotal, refund.refundSubtotalCny, refundCurrency)
+          + orderDetailMoneyLine('退款运费', amount.refund_shipping_fee, refund.refundShippingFeeCny, refundCurrency)
+          + orderDetailLine('退货物流', refund.return_provider_name)
+          + orderDetailLine('退货单号', refund.return_tracking_number, true)
+          + '</div>';
+      }).join('');
+    }
+    html += '</section>';
+
+    const statement = row.settlement;
+    html += '<section class="order-detail-card"><div class="order-detail-card-title">结算与平台费用</div>';
+    if (!statement) {
+      html += '<div class="order-detail-row"><span class="order-detail-row-value is-muted">尚未同步到这笔订单的结算交易。</span></div>';
+    } else {
+      html += orderDetailMoneyLine('收入', statement.revenue_amount, statement.revenue_amountCny, statement.currency || currency)
+        + orderDetailMoneyLine('费税合计', statement.fee_and_tax_amount, statement.fee_and_tax_amountCny, statement.currency || currency)
+        + orderDetailMoneyLine('物流成本', statement.shipping_cost_amount, statement.shipping_cost_amountCny, statement.currency || currency)
+        + orderDetailMoneyLine('净结算', statement.settlement_amount, statement.settlement_amountCny, statement.currency || currency);
+      const lines = Array.isArray(statement.sku_transactions) ? statement.sku_transactions : [];
+      html += '<details class="order-detail-more"><summary>SKU 结算与费用拆分（' + lines.length + '）</summary><div class="order-detail-more-body">'
+        + lines.map(function (line) {
+          const fees = Object.entries((line.fee_tax_breakdown && line.fee_tax_breakdown.fee) || {})
+            .filter(([, value]) => Number(value) !== 0).map(([key, value]) => '<div class="tk-detail-fee-line"><span>' + escapeHtml(key) + '</span><b>'
+              + fxMoneyHtml(value, statement.currency || currency, null) + '</b></div>').join('');
+          return '<div class="tk-detail-refund"><strong>' + escapeHtml(line.product_name || line.sku_name || line.sku_id || 'SKU') + '</strong>'
+            + orderDetailMoneyLine('SKU 收入', line.revenue_amount, line.revenue_amountCny, statement.currency || currency)
+            + orderDetailMoneyLine('SKU 费税', line.fee_tax_amount, line.fee_tax_amountCny, statement.currency || currency)
+            + orderDetailMoneyLine('SKU 物流成本', line.shipping_cost_amount, line.shipping_cost_amountCny, statement.currency || currency)
+            + orderDetailMoneyLine('SKU 净结算', line.settlement_amount, line.settlement_amountCny, statement.currency || currency)
+            + fees + '</div>';
+        }).join('') + '</div></details>';
+    }
+    html += '</section>';
+
+    const products = Array.isArray(row.productDetails) ? row.productDetails : [];
+    html += '<section class="order-detail-card"><div class="order-detail-card-title">商品补充信息</div>';
+    if (!products.length) {
+      html += '<div class="order-detail-row"><span class="order-detail-row-value is-muted">尚未同步商品详情。</span></div>';
+    } else {
+      html += products.map(function (product) {
+        return '<div class="tk-detail-refund">' + orderDetailLine('商品 ID', product.id, true)
+          + orderDetailLine('商品名称', product.title) + orderDetailLine('品牌', product.brand)
+          + orderDetailLine('商品状态', product.productStatus || product.status)
+          + orderDetailLine('包装信息', [product.packageWeight ? '重量 ' + JSON.stringify(product.packageWeight) : '',
+            product.packageDimensions ? '尺寸 ' + JSON.stringify(product.packageDimensions) : ''].filter(Boolean).join('；'))
+          + '</div>';
+      }).join('');
+    }
+    html += '</section>';
+
+    html += '<div class="order-detail-footnote">以上字段来自 TikTok 订单存档及已同步的 Open API 明细；缺失值显示「—」，不估算、不反推。'
+      + '商品原始 URL、商品成本与利润未由当前平台接口提供，需在卖家中心或成本系统中补充。'
+      + '买家姓名、电话和地址按 TikTok 平台返回结果展示；平台若做脱敏，系统无法绕过。请勿导出或外传。</div>';
+    body.innerHTML = html;
+    const source = document.querySelector('#orderDetailSource');
+    if (source) source.textContent = 'TikTok 完整订单详情 · 下单 ' + formatDate(row.orderDate)
+      + (row.syncedAt ? ' · 同步于 ' + row.syncedAt : '');
   }
 
   function openTikTokOrderDetail(orderId) {
@@ -2257,7 +2442,7 @@
     const row = orderRowsById.get(String(orderId));
     if (!row) return;
     modal.classList.remove('hidden');
-    renderTikTokOrderDetail(row, currentTikTokShopName());
+    renderTikTokOrderDetail(row, row.shopName || currentTikTokShopName());
   }
 
   /**
@@ -3264,5 +3449,5 @@
   const exportHealthCsv = () => exportDomTable('tiktokHealthHead', 'tiktokHealthBody', `tiktok-health-${dateStamp()}.csv`);
   const exportCreatorsCsv = () => exportDomTable('tiktokCreatorsHead', 'tiktokCreatorsBody', `tiktok-creators-${dateStamp()}.csv`);
 
-  window.TikTokUI = { render, renderDiagnosis, renderAds, renderAdsDiagnosis, renderAdsDetails, renderHealth, renderCreators, renderLive, renderFunnel, exportCsv, exportFunnelCsv, renderOrders, exportOrdersCsv, openTikTokOrderDetail, renderProductCatalog, applyProductCatalogFilter, exportProductCatalogCsv, setTableState, exportAdsCsv, exportLiveCsv, exportStoreDiagnosisCsv, exportAdsDiagnosisCsv, exportAdsDetailsCsv, exportHealthCsv, exportCreatorsCsv, setTkViewMode, setTkStatusFilter, setTkPmTab, renderTkShopSummary, renderTkRisk, setTkQuick, setTkCategoryFilter, setTkPmPage, setTkPmPageSize, tkPmPrev, tkPmNext, tkSelectedAdd, tkSelectedDel, syncTkSelection, toggleTkSelectAll, runTkBulk, openTkProductDetail, closeTkProductDetail };
+  window.TikTokUI = { render, renderDiagnosis, renderAds, renderAdsDiagnosis, renderAdsDetails, renderHealth, renderCreators, renderLive, renderFunnel, exportCsv, exportFunnelCsv, renderOrders, exportOrdersCsv, openTikTokOrderDetail, renderTikTokOrderDetailEnriched, renderProductCatalog, applyProductCatalogFilter, exportProductCatalogCsv, setTableState, exportAdsCsv, exportLiveCsv, exportStoreDiagnosisCsv, exportAdsDiagnosisCsv, exportAdsDetailsCsv, exportHealthCsv, exportCreatorsCsv, setTkViewMode, setTkStatusFilter, setTkPmTab, renderTkShopSummary, renderTkRisk, setTkQuick, setTkCategoryFilter, setTkPmPage, setTkPmPageSize, tkPmPrev, tkPmNext, tkSelectedAdd, tkSelectedDel, syncTkSelection, toggleTkSelectAll, runTkBulk, openTkProductDetail, closeTkProductDetail };
 })();

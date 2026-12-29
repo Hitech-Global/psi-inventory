@@ -106,7 +106,7 @@ const { resolveShopCurrency } = require('./shop-currency');
 const {
   buildRateMap, firstCurrency, convertToCny, fxMeta,
   attachSummaryCny, attachStatsCny, attachRegionsCny,
-  attachCardsCny, attachListCny, attachDetailCny, attachTikTokOrdersCny,
+  attachCardsCny, attachListCny, attachDetailCny, attachTikTokOrdersCny, attachTikTokOrderDetailCny,
   attachTikTokOverviewCny, attachTikTokDailyRowsCny, attachTikTokProductSummaryCny,
   attachTikTokRecentOrdersCny, attachTikTokAdsDiagnosisCny, attachTikTokHealthCny,
   attachTikTokLiveCny, attachTikTokCreatorsCny, attachTikTokProductCatalogCny,
@@ -2017,6 +2017,22 @@ function createShopeeAnalyticsRouter({
       const canSync = Boolean(req.auth && req.auth.role === ROLE_SUPER_ADMIN);
       const payload = { ...result, statuses, status, canSync, regionGroup, startDate, endDate };
       res.json(attachTikTokOrdersCny(payload, await rateMapForOrders()));
+    } catch (error) { next(error); }
+  });
+
+  /** 单笔订单完整详情：包含买家收件信息、费用拆分、退货与结算，必须先校验店铺权限。 */
+  router.get('/tiktok/orders/:orderId/detail', async (req, res, next) => {
+    try {
+      if (!tiktokQueryRepository) throw scopeError('TIKTOK_DATA_UNAVAILABLE', 'TikTok data registry is unavailable', 503);
+      const orderId = String(req.params.orderId || '').trim();
+      if (!orderId) throw scopeError('TIKTOK_ORDER_ID_REQUIRED', 'orderId is required', 400);
+      const regionGroup = String(req.query.region_group || 'ROW').trim().toUpperCase();
+      const detail = await tiktokQueryRepository.getOrderDetail({ regionGroup, orderId });
+      if (!detail) throw scopeError('TIKTOK_ORDER_NOT_FOUND', '没有找到这笔 TikTok 订单', 404);
+      if (!canSeeTikTokShop(req, detail.shopId)) {
+        throw scopeError('TIKTOK_SHOP_FORBIDDEN', 'This TikTok shop is not assigned to you', 403);
+      }
+      res.json(attachTikTokOrderDetailCny(detail, await rateMapForOrders()));
     } catch (error) { next(error); }
   });
 
