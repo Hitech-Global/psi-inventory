@@ -378,13 +378,13 @@
       .product-card-parent h2{margin:1px 0 2px;font-size:16px}.product-card-parent p{margin:0;color:#6e6e73;font-size:11px}.product-card-parent .section-label{margin:0 0 2px;font-size:9px}
       .product-card-context{display:flex;align-items:center;gap:6px;flex-wrap:wrap;justify-content:flex-end}
       .product-card-legacy-hidden{display:none!important}
-      .product-card-overview{display:grid;gap:14px}.product-card-overview .kpi-grid{margin-bottom:0}
-      .product-card-summary .kpi-grid{grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;margin:0}
-      .product-card-summary-divider{height:1px;background:#e9e9ec;margin:32px 0}
-      .product-card-summary-kpi{min-width:0;display:flex;flex-direction:column}
-      .product-card-summary-kpi .value{white-space:nowrap}
-      .product-card-daily-average{margin-top:5px;color:#6e6e73;font-size:11px;font-weight:550;font-variant-numeric:tabular-nums}
-      .product-card-summary-delta{min-height:14px;margin-top:8px}
+      .product-card-overview{display:grid;gap:10px}.product-card-overview .kpi-grid{margin-bottom:0}
+      .product-card-summary .kpi-grid{grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:8px;margin:0}
+      .product-card-summary-divider{height:1px;background:#e9e9ec;margin:16px 0}
+      .product-card-summary-kpi{min-width:0;display:flex;flex-direction:column;padding:9px 11px}
+      .product-card-summary-kpi .value{white-space:nowrap;font-size:22px;margin-top:3px}
+      .product-card-daily-average{margin-top:2px;color:#6e6e73;font-size:11px;font-weight:550;font-variant-numeric:tabular-nums}
+      .product-card-summary-delta{min-height:12px;margin-top:4px}
       .summary-change{font-size:10px;line-height:1.15;font-weight:650}.summary-change.up{color:#2db55d}.summary-change.down{color:#ff4d36}.summary-change.neutral{color:#a1a1a6}
       .product-card-daily-panel{background:#fff;border:1px solid var(--line);border-radius:var(--radius);overflow:hidden;box-shadow:none,.035)}
       .product-card-daily-panel .panel-head{border-bottom:1px solid #ececef}
