@@ -138,7 +138,7 @@
   function shopCell(shopId) {
     const shop = shopById(shopId);
     const name = shop ? (shop.displayName || shop.operatorLabel || `Shop ${shopId}`) : `Shop ${shopId || '—'}`;
-    return `<span class="apps-app">${esc(name)}<small>#${esc(shopId || '—')}</small></span>`;
+    return `<span class="apps-app" title="${esc(name)} #${esc(shopId || '—')}"><span class="tk-shop-name">${esc(name)}</span><small>#${esc(shopId || '—')}</small></span>`;
   }
   function statusPill(status, label) {
     const tone = (status === 'ONGOING' || status === 'ACTIVE') ? 'good'
@@ -306,7 +306,9 @@
     const [endDate, endTime] = splitDateTime(row.endTime);
     if (!beginDate && !endDate) return '<span class="erp-dash">—</span>';
     const clock = (beginTime || endTime) ? `${beginTime || '—'} ~ ${endTime || '—'}` : '';
-    return `<span class="erp-cell-stack erp-period"><span>${esc(beginDate || '—')} ~ ${esc(endDate || '—')}</span>`
+    // 日期分两行（开始 ~ / 结束），时间一行小字：列宽压到 ~110px 也不会截断结束日期。
+    return `<span class="erp-cell-stack erp-period" title="${esc(`${dash(row.beginTime)} ~ ${dash(row.endTime)}`)}">`
+      + `<span>${esc(beginDate || '—')} ~</span><span>${esc(endDate || '—')}</span>`
       + (clock ? `<small>${esc(clock)}</small>` : '') + '</span>';
   }
   function activityHeadCells(row) {
@@ -337,7 +339,9 @@
     ];
     return values.map(v => {
       const text = prettyValue(v);
-      return text ? `<td>${esc(text)}</td>` : '<td><span class="erp-dash">—</span></td>';
+      return text
+        ? `<td class="tk-act-cell" title="${esc(text)}">${esc(text)}</td>`
+        : '<td class="tk-act-cell"><span class="erp-dash">—</span></td>';
     });
   }
   function countCell(row, items, showAllButton) {
@@ -372,40 +376,45 @@
       sku.skuName ? `<td title="${esc(sku.skuName)}">${esc(sku.skuName)}</td>` : '<td><span class="erp-dash">—</span></td>',
       sku.skuCode ? `<td class="tk-mono" title="${esc(sku.skuCode)}">${esc(sku.skuCode)}</td>` : '<td><span class="erp-dash">—</span></td>',
       sku.originalPrice ? `<td class="num">${esc(sku.originalPrice)}</td>` : dashCell,
-      `<td class="num">${esc(sku.promoPrice)}</td>`,
-      sku.discountText ? `<td class="num">${esc(sku.discountText)}</td>` : dashCell,
+      `<td class="num tk-promo-price">${esc(sku.promoPrice)}</td>`,
+      sku.discountText ? `<td class="num tk-off">${esc(sku.discountText)}</td>` : dashCell,
       `<td class="num">${esc(sku.promoStock)}</td>`,
       (sku.regularStock !== '' && sku.regularStock !== undefined) ? `<td class="num">${esc(sku.regularStock)}</td>` : dashCell,
       `<td class="num">${esc(sku.limit)}</td>`,
     ];
   }
-  // 参考 Shopee 折扣活动：一条规格占一行，活动字段在每行重复，整表直接铺开所有列。
+  // 活动字段（左侧 14 列）每条活动只渲染一份，用 rowspan 纵向合并到该活动的规格行上；
+  // 右侧 11 列商品 / 规格 / 价格 / 库存按规格逐行铺开，避免同一段活动文案重复 20 遍。
   function discountRowsHtml(row, items, groupIndex) {
     const key = rowKey('activities', row);
     const entry = detailEntry(row);
     const detail = entry ? entry.data : null;
     const loading = state.detailLoading.has(key);
     const error = state.detailError.get(key) || '';
-    const rowClass = `erp-discount-flat-row${groupIndex % 2 ? ' erp-discount-group-alt' : ''}`;
+    const altClass = groupIndex % 2 ? ' erp-discount-group-alt' : '';
+    const rowClass = `erp-discount-flat-row${altClass}`;
+    const span = items.length > 1 ? Math.min(items.length, DISCOUNT_PREVIEW_ITEMS) : 0;
+    const spanAttr = span ? ` rowspan="${span}"` : '';
+    const summary = effectiveDiscountSummary(row);
     const lead = [
-      countryHtml(row.shopId),
-      shopCell(row.shopId),
-      `<span class="erp-cell-stack"><strong title="${esc(row.title || `活动 #${row.id}`)}">${esc(row.title || `活动 #${row.id}`)}</strong><small class="erp-voucher-code">#${esc(row.id)}</small>${(() => {
-        const summary = effectiveDiscountSummary(row);
-        return summary && !isPlaceholderSummary(summary)
-          ? `<small class="erp-discount-summary">${esc(summary)}</small>` : '';
-      })()}</span>`,
-      activityStatusCell(row),
-      activityPeriodCell(row),
+      ['tk-freeze tk-freeze-1', countryHtml(row.shopId)],
+      ['tk-freeze tk-freeze-2', shopCell(row.shopId)],
+      ['tk-freeze tk-freeze-3', `<span class="erp-cell-stack"><strong title="${esc(row.title || `活动 #${row.id}`)}">${esc(row.title || `活动 #${row.id}`)}</strong><small class="erp-voucher-code">#${esc(row.id)}</small>${(
+        summary && !isPlaceholderSummary(summary)
+          ? `<small class="erp-discount-summary">${esc(summary)}</small>` : ''
+      )}</span>`],
+      ['', activityStatusCell(row)],
+      ['', activityPeriodCell(row)],
     ];
-    const activityCells = showAll => lead
-      .map(x => `<td>${x}</td>`).join('')
-      + `<td>${countCell(row, items, showAll)}</td>`
-      + activityDetailCells(row, detail).join('');
+    const activityCells = () => lead.map(([cls, html]) =>
+      `<td${cls ? ` class="${cls}"` : ''}${spanAttr}>${html}</td>`).join('')
+      + `<td class="tk-count-cell"${spanAttr}>${countCell(row, items, true)}</td>`
+      + activityDetailCells(row, detail).map(td => (span ? td.replace('<td', `<td${spanAttr}`) : td)).join('');
     if (items.length) {
-      return items.slice(0, DISCOUNT_PREVIEW_ITEMS).map((sku, index) =>
-        `<tr class="${rowClass}${index === 0 ? ' erp-discount-group-first' : ''}">`
-        + activityCells(index === 0) + flatSkuCells(sku).join('') + '</tr>').join('');
+      const preview = items.slice(0, DISCOUNT_PREVIEW_ITEMS);
+      return preview.map((sku, index) => (index === 0
+        ? `<tr class="${rowClass} erp-discount-group-first">${activityCells()}${flatSkuCells(sku).join('')}</tr>`
+        : `<tr class="${rowClass} erp-discount-cont-row">${flatSkuCells(sku).join('')}</tr>`)).join('');
     }
     let stateText;
     let action = '';
@@ -423,7 +432,7 @@
       stateText = '官方未返回该活动的商品明细（全店级 / 多买多优惠 / 购物赠礼类活动通常不含商品与规格）。';
     }
     const isError = Boolean(error);
-    return `<tr class="${rowClass} erp-discount-group-first">${activityCells(true)}`
+    return `<tr class="${rowClass} erp-discount-group-first">${activityCells()}`
       + `<td colspan="11" class="erp-discount-row-state${isError ? ' is-error' : ''}">${esc(stateText)}${action}</td></tr>`;
   }
 

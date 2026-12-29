@@ -170,8 +170,12 @@ test('后端路由与前端契约全部就位', () => {
   const css = read('web/styles.css');
   assert.ok(!css.includes('.erp-discounts-table tbody td:nth-child(6){display:flex'), '折扣表第 6 列使用 display:flex 会导致整行列错位');
   assert.ok(css.includes('.erp-discounts-table tbody td{padding:7px 9px;vertical-align:top'), '折扣表单元格应保持 table-cell 并紧凑对齐');
-  assert.ok(css.includes('#view-tiktok-promotions .erp-discounts-table tbody td{padding:6px 8px'), '商品折扣页应以 ID 作用域覆盖 comfortable 密度，避免行高被撑大');
-  assert.ok(css.includes('#view-tiktok-promotions .erp-discounts-table{min-width:2180px'), '25 列平铺表需要足够的横向宽度');
+  assert.ok(css.includes('#view-tiktok-promotions .erp-discounts-table tbody td{padding:5px 7px'), '商品折扣页应以 ID 作用域覆盖 comfortable 密度，保持 27px 紧凑行高');
+  assert.ok(css.includes('#view-tiktok-promotions .erp-discounts-table{min-width:2354px'), '25 列平铺表需要足够的横向宽度，避免起止时间 / ID 被截断');
+  assert.ok(css.includes('#view-tiktok-promotions .erp-discounts-table tbody td.tk-freeze{position:sticky'), '前 3 列活动信息应在横向滚动时冻结');
+  assert.ok(css.includes('#view-tiktok-promotions .erp-discounts-table thead th:nth-child(3){left:204px'), '冻结的活动名列应带右边界阴影');
+  assert.ok(css.includes('#view-tiktok-promotions .erp-discounts-table tbody td[rowspan]{vertical-align:top}'), '合并后的活动字段应顶部对齐');
+  assert.ok(ui.includes('rowspan="${span}"') && ui.includes('tk-freeze-3'), '活动字段用 rowspan 纵向合并到规格行，并标记冻结列');
   assert.ok(!ui.includes('erp-row-toggle') && !css.includes('.erp-row-toggle'), '不再使用展开 / 收起按钮，所有明细直接平铺');
   assert.ok(ui.includes('DISCOUNT_PREVIEW_ITEMS = 20'), '参考 Shopee：每个活动主表最多平铺 20 条规格');
 });
@@ -319,7 +323,7 @@ test('商品折扣活动表行列对齐、状态时间分行且搜索独立生�
     assert.match(row, /<td colspan="11" class="erp-discount-row-state/, '商品 / 规格区域未加载时合并为状态单元格');
   }
   assert.match(mainRows[0], /erp-pill[^>]*>进行中<\/span><small>剩约 165 天<\/small>/, '剩余天数应拆成状态小字，避免撑高列宽');
-  assert.match(mainRows[0], /2026-12-14 ~ 2027-06-12<\/span><small>10:09:58 ~ 09:58:00<\/small>/, '起止时间应日期与时间分行');
+  assert.match(mainRows[0], /2026-12-14 ~<\/span><span>2027-06-12<\/span><small>10:09:58 ~ 09:58:00<\/small>/, '起止时间应开始 / 结束日期与时间分行，窄列也不截断');
   assert.ok(!html.includes('erp-row-toggle') && !html.includes('收起'), '不再提供展开 / 收起按钮');
   assert.ok(!html.includes('补全详情'), '主表不再出现需要手动点击的「补全详情」按钮');
   assert.ok(!html.includes('erp-discount-expand-row'), '不再使用主表 + 明细子表的两层结构');
@@ -487,8 +491,8 @@ test('商品折扣自动补全并直接平铺显示商品名、规格、SKU、�
   assert.match(html, /77\.99 MYR/, '应显示活动价');
   assert.match(html, /-54%/, '应按原价与促销价推导折扣');
   assert.match(html, /<td class="num">94<\/td>/, '应显示常规库存');
-  assert.match(html, /<td>固定价折扣<\/td>/, '活动类型单独占一列');
-  assert.match(html, /<td>规格级 \(SKU\)<\/td>/, '商品层级单独占一列');
+  assert.match(html, /<td[^>]*>固定价折扣<\/td>/, '活动类型单独占一列');
+  assert.match(html, /<td[^>]*>规格级 \(SKU\)<\/td>/, '商品层级单独占一列');
   assert.ok(!html.includes('展开') && !html.includes('收起'), '不出现展开 / 收起交互');
 });
 
@@ -645,6 +649,14 @@ test('商品折扣单活动最多平铺 20 条规格，超出显示「查看全�
   assert.equal((html.match(/<tr class="erp-discount-flat-row/g) || []).length, 20, '主表每个活动最多铺 20 条规格');
   assert.match(html, /1 个商品 \/ 25 个规格/, '规格数显示活动总规格数而不是预览数');
   assert.match(html, /查看全部（另 5 条）/, '超过 20 条时显示查看全部按钮');
+  const firstRow = (html.match(/<tr class="erp-discount-flat-row[^"]*erp-discount-group-first[^"]*"[\s\S]*?<\/tr>/) || [''])[0];
+  assert.equal((firstRow.match(/<td[^>]*rowspan="20"/g) || []).length, 14, '左侧 14 列活动字段应 rowspan 合并为一份，不再每行重复');
+  assert.equal((html.match(/查看全部（另 5 条）/g) || []).length, 1, '查看全部按钮每组只出现一次');
+  const contRows = html.match(/<tr class="erp-discount-flat-row[^"]*erp-discount-cont-row[^"]*"[\s\S]*?<\/tr>/g) || [];
+  assert.equal(contRows.length, 19, '其余 19 条规格各自成紧凑行');
+  for (const row of contRows) {
+    assert.equal((row.match(/<td[ >]/g) || []).length, 11, '续行只铺 11 列商品 / 规格字段');
+  }
   host.onclick({ target: { closest: sel => (sel === '[data-promo-all]' ? { dataset: { promoAll: 's1:a1' } } : null) } });
   assert.match(nodes.get('tiktokPromotionDetailBody').innerHTML, /25 条/, '点查看全部在弹窗展示完整 25 条规格');
 });
