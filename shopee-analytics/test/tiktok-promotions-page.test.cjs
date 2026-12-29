@@ -146,7 +146,7 @@ test('后端路由与前端契约全部就位', () => {
   assert.ok(html.includes('id="view-tiktok-promotions"'));
   assert.ok(!html.includes('id="tiktokPromotionsSelect"'), '店铺活动页不应重复放店铺下拉');
   assert.ok(app.includes("'tiktok-promotions', 'tiktok-funnel'"), 'TikTok 视图集合缺少店铺活动');
-  assert.ok(app.includes("'tiktok-promotions': ['/tiktok-promotions-ui-v1.js']"), '缺少按需模块映射');
+  assert.ok(/['"]tiktok-promotions['"]: \['\/tiktok-promotions-ui-v1\.js(\?[^'"]*)?'\]/.test(app), '缺少按需模块映射');
   assert.ok(app.includes('loadTikTokPromotions'));
   assert.ok(!app.includes("'tiktokPromotionsSelect'"), 'app.js 不应再绑定已删除的店铺活动下拉');
   assert.ok(server.includes("'/tiktok-promotions-ui-v1.js'"), '静态资源白名单缺少新 UI 模块');
