@@ -2260,11 +2260,14 @@
     return `<div class="tiktok-product-skus">${shown}${rest}</div>`;
   }
 
+  // ★ 状态 Tab 当前值（Shopee 布局）。由 app.js 的状态 Tab 点击更新。
+  let tkStatusFilter = '';
+  let tkViewMode = 'list'; // list | grid
+
   function filterProductCatalogRows(rows) {
     const search = document.querySelector('#tiktokProductsSearch');
-    const statusSelect = document.querySelector('#tiktokProductsStatus');
     const needle = search ? String(search.value || '').trim().toLowerCase() : '';
-    const wanted = statusSelect ? String(statusSelect.value || '').trim().toUpperCase() : '';
+    const wanted = String(tkStatusFilter || '').trim().toUpperCase();
     return rows.filter((row) => {
       if (wanted && String(row.status || '').toUpperCase() !== wanted) return false;
       if (!needle) return true;
@@ -2277,47 +2280,41 @@
   }
 
   function renderProductCatalog(payload) {
-    const head = document.querySelector('#tiktokProductsHead');
-    const body = document.querySelector('#tiktokProductsBody');
+    const head = document.querySelector('#tkPmHead');
+    const body = document.querySelector('#tkPmBody');
+    const gridHost = document.querySelector('#tkPmGridView');
     const notice = document.querySelector('#tiktokProductsNotice');
     const summaryHost = document.querySelector('#tiktokProductsSummary');
     const countHost = document.querySelector('#tiktokProductsCount');
+    const metaHost = document.querySelector('#tkPmHeadMeta');
     if (!head || !body) return;
 
     currentProductCatalog = payload || null;
     const rows = (payload && payload.rows) || [];
     const summary = (payload && payload.summary) || {};
 
+    // 表头（Shopee 布局）。
     head.innerHTML = `<tr>
-      <th scope="col">商品名称</th>
-      <th scope="col">商品 ID</th>
-      <th scope="col">状态</th>
-      <th scope="col">售价（不含税）</th>
+      <th scope="col">商品</th>
+      <th scope="col">价格</th>
       <th scope="col">SKU 数</th>
-      <th scope="col">库存合计</th>
-      <th scope="col">SKU 明细</th>
-      <th scope="col">创建时间</th>
+      <th scope="col">库存</th>
+      <th scope="col">状态</th>
       <th scope="col">更新时间</th>
     </tr>`;
+
+    if (metaHost) {
+      metaHost.innerHTML = `TikTok 商品档案 · 共 <b>${escapeHtml(formatNumber(summary.total || rows.length))}</b> 个商品`;
+    }
 
     if (summaryHost) {
       if (rows.length) {
         const cards = [
-          {
-            label: '商品总数',
-            value: formatNumber(summary.total),
-            hint: summary.matched !== undefined && summary.matched !== summary.total
-              ? `当前筛选 ${formatNumber(summary.matched)} 个`
-              : `已删除 ${formatNumber(summary.deleted || 0)} 个`,
-          },
+          { label: '商品总数', value: formatNumber(summary.total), hint: summary.matched !== undefined && summary.matched !== summary.total ? `当前筛选 ${formatNumber(summary.matched)} 个` : `已删除 ${formatNumber(summary.deleted || 0)} 个` },
           { label: '在售', value: formatNumber(summary.active), hint: '状态 ACTIVATE' },
           { label: '草稿', value: formatNumber(summary.draft), hint: '状态 DRAFT' },
           { label: 'SKU 总数', value: formatNumber(summary.skuTotal), hint: '各商品 SKU 数合计' },
-          {
-            label: '库存合计',
-            value: formatNumber(summary.stockTotal),
-            hint: 'SKU 库存快照，非库存接口实时值',
-          },
+          { label: '库存合计', value: formatNumber(summary.stockTotal), hint: 'SKU 库存快照，非库存接口实时值' },
         ];
         summaryHost.innerHTML = kpiCardsHtml(cards);
         summaryHost.classList.remove('hidden');
@@ -2330,32 +2327,82 @@
     const tableRows = filterProductCatalogRows(rows);
     currentProductCatalogRows = tableRows;
 
-    if (!rows.length) {
-      body.innerHTML = '<tr><td colspan="9" class="empty">这家店还没有商品快照。请先同步 TikTok 商品（Product Basic），再回来刷新。</td></tr>';
-    } else if (!tableRows.length) {
-      body.innerHTML = '<tr><td colspan="9" class="empty">没有匹配当前筛选条件的商品。</td></tr>';
-    } else {
-      body.innerHTML = tableRows.map((row) => {
-        const tags = [];
-        if (row.hasDraft) tags.push('含草稿');
-        if (row.isNotForSale) tags.push('停售');
-        if (row.auditStatus && row.auditStatus !== 'NONE') tags.push(`审核 ${row.auditStatus}`);
-        const tagHtml = tags.map(tag => `<span class="tiktok-product-tag">${escapeHtml(tag)}</span>`).join('');
-        const created = isMissing(row.createdAt) ? MISSING : formatDate(row.createdAt);
-        const updated = isMissing(row.updatedAt) ? MISSING : formatDate(row.updatedAt);
-        return `<tr>
-          <td class="tiktok-product-title">${typeof window.productThumbHtml === 'function' ? window.productThumbHtml(row, { cls: 'product-thumb product-thumb-sm' }) : ''}<span class="tiktok-product-title-text">${escapeHtml(row.title || '')}${tagHtml}</span></td>
-          <td>${escapeHtml(row.productId || '')}</td>
-          <td><span class="tiktok-basis">${escapeHtml(productStatusLabel(row.status))}</span></td>
-          <td>${productPriceLabel(row)}</td>
-          <td>${escapeHtml(formatNumber(row.skuCount))}</td>
-          <td>${escapeHtml(isMissing(row.stockTotal) ? MISSING : formatNumber(row.stockTotal))}</td>
-          <td>${productSkuCell(row)}</td>
-          <td>${escapeHtml(created)}</td>
-          <td>${escapeHtml(updated)}</td>
-        </tr>`;
-      }).join('');
+    // ★ 状态标签颜色映射。
+    const statusTone = (status) => {
+      const s = String(status || '').toUpperCase();
+      if (s === 'ACTIVATE') return 'normal';
+      if (s === 'DRAFT') return 'warn';
+      if (s === 'DELETED') return 'muted';
+      return 'neutral';
+    };
+    const statusText = (row) => {
+      const label = productStatusLabel(row.status);
+      // TikTok 状态有 SELLER_DEACTIVATED 等英文，翻译成中文。
+      const map = { ACTIVATE: '在售', DRAFT: '草稿', DELETED: '已删除', SELLER_DEACTIVATED: '停售' };
+      const s = String(row.status || '').toUpperCase();
+      return map[s] || label;
+    };
+    const stockText = (row) => {
+      if (isMissing(row.stockTotal)) return MISSING;
+      const n = Number(row.stockTotal);
+      return n === 0 ? '<span class="pm-stock-out">0（缺货）</span>' : formatNumber(n);
+    };
+    const rowHtml = (row) => {
+      const tags = [];
+      if (row.hasDraft) tags.push('含草稿');
+      if (row.isNotForSale) tags.push('停售');
+      if (row.auditStatus && row.auditStatus !== 'NONE') tags.push(`审核 ${row.auditStatus}`);
+      const tagHtml = tags.map(tag => `<span class="tiktok-product-tag">${escapeHtml(tag)}</span>`).join('');
+      const updated = isMissing(row.updatedAt) ? MISSING : formatDate(row.updatedAt);
+      const thumb = typeof window.productThumbHtml === 'function' ? window.productThumbHtml(row, { cls: 'pm-thumb' }) : '';
+      const name = escapeHtml(row.title || '');
+      return `<tr class="pm-row">
+        <td class="pm-item-cell">
+          <span class="pm-item-link">
+            ${thumb}
+            <span class="pm-item-text">
+              <span class="pm-item-name">${name}${tagHtml}</span>
+              <span class="pm-item-meta">#${escapeHtml(row.productId || '')}</span>
+            </span>
+          </span>
+        </td>
+        <td class="pm-num">${productPriceLabel(row)}</td>
+        <td class="pm-num">${escapeHtml(formatNumber(row.skuCount))}</td>
+        <td class="pm-num">${stockText(row)}</td>
+        <td><span class="pm-status pm-status--${statusTone(row.status)}">${escapeHtml(statusText(row))}</span></td>
+        <td class="pm-muted">${escapeHtml(updated)}</td>
+      </tr>`;
+    };
+    const cardHtml = (row) => {
+      const tags = [];
+      if (row.hasDraft) tags.push('含草稿');
+      if (row.isNotForSale) tags.push('停售');
+      const tagHtml = tags.map(tag => `<span class="tiktok-product-tag">${escapeHtml(tag)}</span>`).join('');
+      const name = escapeHtml(row.title || '');
+      return `<article class="pm-card">
+        <div class="pm-card-thumb">${typeof window.productThumbHtml === 'function' ? window.productThumbHtml(row, { cls: 'pm-thumb' }) : ''}</div>
+        <div class="pm-card-body">
+          <span class="pm-card-name">${name}${tagHtml}</span>
+          <span class="pm-card-meta">#${escapeHtml(row.productId || '')}</span>
+          <div class="pm-card-price">${productPriceLabel(row)}</div>
+          <div class="pm-card-stats"><span>SKU ${escapeHtml(formatNumber(row.skuCount))}</span><span>库存 ${stockText(row)}</span></div>
+          <div class="pm-card-foot"><span class="pm-status pm-status--${statusTone(row.status)}">${escapeHtml(statusText(row))}</span></div>
+        </div>
+      </article>`;
+    };
+
+    const emptyHtml = !rows.length
+      ? '<div class="pm-grid-empty">这家店还没有商品快照。请先同步 TikTok 商品（Product Basic），再回来刷新。</div>'
+      : '<div class="pm-grid-empty">没有匹配当前筛选条件的商品。</div>';
+    const emptyRowHtml = !rows.length
+      ? '<tr><td colspan="6" class="empty">这家店还没有商品快照。请先同步 TikTok 商品（Product Basic），再回来刷新。</td></tr>'
+      : '<tr><td colspan="6" class="empty">没有匹配当前筛选条件的商品。</td></tr>';
+
+    body.innerHTML = tableRows.length ? tableRows.map(rowHtml).join('') : emptyRowHtml;
+    if (gridHost) {
+      gridHost.innerHTML = tableRows.length ? tableRows.map(cardHtml).join('') : emptyHtml;
     }
+    applyTkViewMode();
 
     if (countHost) {
       countHost.textContent = rows.length
@@ -2375,12 +2422,32 @@
       } else {
         notice.innerHTML = '<div class="tiktok-notice">'
           + '<strong>商品档案来自 TikTok 商品接口（Product Basic）的当前快照。</strong>'
-          + '<span>名称、状态、SKU、售价与库存都取自商品接口返回的 SKU 结构：售价是各 SKU 不含税价（tax_exclusive_price）的区间，'
-          + '库存是 SKU 库存快照、不是库存查询接口的实时值。商品数与状态按全部已落库商品统计。'
+          + '<span>名称、状态、SKU、售价与库存都取自商品接口返回的 SKU 结构。'
+          + '商品主图来自商品详情接口（Product Detail）。'
           + escapeHtml(syncHint) + '</span></div>';
       }
       notice.classList.remove('hidden');
     }
+  }
+
+  /** 列表/卡片视图切换（Shopee 布局）。 */
+  function applyTkViewMode() {
+    const list = document.querySelector('#tkPmListView');
+    const grid = document.querySelector('#tkPmGridView');
+    const listBtn = document.querySelector('#tkPmViewListBtn');
+    const gridBtn = document.querySelector('#tkPmViewGridBtn');
+    if (!list || !grid) return;
+    const isGrid = tkViewMode === 'grid';
+    list.classList.toggle('hidden', isGrid);
+    grid.classList.toggle('hidden', !isGrid);
+    if (listBtn) listBtn.classList.toggle('active', !isGrid);
+    if (gridBtn) gridBtn.classList.toggle('active', isGrid);
+  }
+
+  /** 切换视图模式。 */
+  function setTkViewMode(mode) {
+    tkViewMode = mode === 'grid' ? 'grid' : 'list';
+    applyTkViewMode();
   }
 
   /** 筛选输入变化时只重画列表，不重新请求。 */
@@ -2528,5 +2595,5 @@
   const exportHealthCsv = () => exportDomTable('tiktokHealthHead', 'tiktokHealthBody', `tiktok-health-${dateStamp()}.csv`);
   const exportCreatorsCsv = () => exportDomTable('tiktokCreatorsHead', 'tiktokCreatorsBody', `tiktok-creators-${dateStamp()}.csv`);
 
-  window.TikTokUI = { render, renderDiagnosis, renderAds, renderAdsDiagnosis, renderAdsDetails, renderHealth, renderCreators, renderLive, renderFunnel, exportCsv, exportFunnelCsv, renderOrders, exportOrdersCsv, openTikTokOrderDetail, renderProductCatalog, applyProductCatalogFilter, exportProductCatalogCsv, setTableState, exportAdsCsv, exportLiveCsv, exportStoreDiagnosisCsv, exportAdsDiagnosisCsv, exportAdsDetailsCsv, exportHealthCsv, exportCreatorsCsv };
+  window.TikTokUI = { render, renderDiagnosis, renderAds, renderAdsDiagnosis, renderAdsDetails, renderHealth, renderCreators, renderLive, renderFunnel, exportCsv, exportFunnelCsv, renderOrders, exportOrdersCsv, openTikTokOrderDetail, renderProductCatalog, applyProductCatalogFilter, exportProductCatalogCsv, setTableState, exportAdsCsv, exportLiveCsv, exportStoreDiagnosisCsv, exportAdsDiagnosisCsv, exportAdsDetailsCsv, exportHealthCsv, exportCreatorsCsv, setTkViewMode, setTkStatusFilter: (status) => { tkStatusFilter = status || ''; applyProductCatalogFilter(); } };
 })();

@@ -253,6 +253,29 @@ class TikTokSyncService {
       if (pageIndex > 1000) break;
     }
 
+    // ★ productSearch（Product Basic）不返回图片，商品主图需要 productDetail 的
+    //   main_images。逐件补拉一次详情，把 main_images 合并进商品对象，落库后
+    //   前端才能显示主图。单个失败不阻断整体（保留无图商品）。
+    for (const product of products) {
+      const productId = product && (product.id || product.product_id || product.productId);
+      if (!productId) continue;
+      try {
+        const detailEndpoint = resolveEndpoint('productDetail', { product_id: productId });
+        const detail = await this.client.request({
+          path: detailEndpoint.path,
+          method: detailEndpoint.method,
+          accessToken: credentials.accessToken,
+          requiresShopCipher: detailEndpoint.requiresShopCipher,
+          shopCipher: credentials.shopCipher,
+        });
+        if (detail && Array.isArray(detail.main_images)) {
+          product.main_images = detail.main_images;
+        }
+      } catch (error) {
+        // 单件商品详情失败不阻断整批同步；图片缺失由前端以占位图兜底。
+      }
+    }
+
     return { endpointKey: 'productSearch', shopId, count: products.length, products };
   }
 

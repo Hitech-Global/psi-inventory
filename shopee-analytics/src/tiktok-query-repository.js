@@ -209,9 +209,22 @@ function mapCatalogRow(row) {
     return new Date(seconds * 1000).toISOString();
   };
 
+  // ★ 商品主图：来自 productDetail 的 main_images（productSearch 不返回图片）。
+  //   结构：[{ uri, urls: [https...], thumb_urls: [...] }]，取第一张 urls[0]。
+  const firstImageUrl = (() => {
+    const images = Array.isArray(raw.main_images) ? raw.main_images : [];
+    for (const image of images) {
+      const urls = image && Array.isArray(image.urls) ? image.urls : [];
+      const url = urls.find(u => typeof u === 'string' && /^https?:\/\//i.test(u.trim()));
+      if (url) return url.trim();
+    }
+    return null;
+  })();
+
   return {
     productId: String(row.productId),
     title: String(raw.title || row.productName || `商品 ${row.productId}`),
+    imageUrl: firstImageUrl,
     status: String(raw.status || row.status || 'UNKNOWN').toUpperCase(),
     auditStatus: raw.audit && raw.audit.status ? String(raw.audit.status) : null,
     preApprovedReasons: raw.audit && Array.isArray(raw.audit.pre_approved_reasons)

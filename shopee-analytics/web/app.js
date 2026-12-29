@@ -6383,7 +6383,20 @@ $('#funnelProductsGroupToggle')?.addEventListener('click', () => {
   $('#tiktokProductsRefreshBtn')?.addEventListener('click', () => loadTikTokProductCatalog());
   $('#tiktokProductsExportBtn')?.addEventListener('click', () => window.TikTokUI?.exportProductCatalogCsv());
   $('#tiktokProductsSearch')?.addEventListener('input', () => window.TikTokUI?.applyProductCatalogFilter());
-  $('#tiktokProductsStatus')?.addEventListener('change', () => window.TikTokUI?.applyProductCatalogFilter());
+  // ★ TikTok 商品状态 Tab（Shopee 布局）：点击切换状态筛选。
+  document.querySelectorAll('[data-tk-status]').forEach(tab => {
+    tab.addEventListener('click', () => {
+      document.querySelectorAll('[data-tk-status]').forEach(t => {
+        const active = t === tab;
+        t.classList.toggle('active', active);
+        t.setAttribute('aria-selected', active ? 'true' : 'false');
+      });
+      window.TikTokUI?.setTkStatusFilter(tab.dataset.tkStatus || '');
+    });
+  });
+  // ★ TikTok 商品列表/卡片视图切换。
+  $('#tkPmViewListBtn')?.addEventListener('click', () => window.TikTokUI?.setTkViewMode('list'));
+  $('#tkPmViewGridBtn')?.addEventListener('click', () => window.TikTokUI?.setTkViewMode('grid'));
   // TikTok「经营总览」的二级页签（经营总览 / 直播与视频 / 商品与订单）：
   // 与 Shopee 订单页同一套 .view-tabs 交互，只切面板显隐，各块数据由自己的刷新按钮重读。
   $('#tiktokTabs')?.addEventListener('click', (event) => {

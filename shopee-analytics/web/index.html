@@ -54,7 +54,7 @@
           <button class="side-item" data-view="tiktok-ads" type="button">广告诊断</button>
           <button class="side-item" data-view="tiktok-funnel" type="button">流量漏斗</button>
           <button class="side-item" data-view="tiktok-orders" type="button">TikTok订单</button>
-          <button class="side-item" data-view="tiktok-products" type="button">商品信息</button>
+          <button class="side-item" data-view="tiktok-products" type="button">产品管理</button>
           <button class="side-item" data-view="tiktok-health" type="button">店铺健康</button>
           <button class="side-item" data-view="tiktok-creators" type="button">达人概览</button>
           <button class="side-item" data-view="tiktok-openapi" type="button">API 明细</button>
@@ -2048,13 +2048,13 @@
       </div>
     </section>
 
-    <section id="view-tiktok-products" class="view-section hidden">
-      <div class="tk-page-head">
-        <div>
-          <h2>TikTok 商品基础信息</h2>
-          <p>商品接口落库的当前商品档案：名称、状态、售价区间、SKU 与库存快照。它不依赖日期区间 —— 看的是商品库现在长什么样。</p>
+    <section id="view-tiktok-products" class="view-section hidden pm-workspace">
+      <div class="pm-page-head">
+        <div class="pm-page-title">
+          <h1>我的商品</h1>
+          <p class="pm-subline" id="tkPmHeadMeta">TikTok 商品档案 · 共 <b>0</b> 个商品</p>
         </div>
-        <div class="tk-page-head-actions">
+        <div class="pm-head-actions">
           <label class="tiktok-shop-picker">TikTok 店铺
             <select id="tiktokProductsSelect">
               <option value="">尚未接入店铺</option>
@@ -2064,35 +2064,41 @@
           <button id="tiktokProductsExportBtn" class="ghost" type="button">导出 CSV</button>
         </div>
       </div>
+
+      <div class="pm-filterbar">
+        <input id="tiktokProductsSearch" type="search" class="apps-search pm-search" placeholder="搜索商品名称 / 商品 ID / SKU" autocomplete="off">
+        <div class="pm-status-tabs" role="tablist" aria-label="商品状态">
+          <button class="pm-status-tab active" type="button" role="tab" aria-selected="true" data-tk-status="">全部</button>
+          <button class="pm-status-tab" type="button" role="tab" aria-selected="false" data-tk-status="ACTIVATE">在售</button>
+          <button class="pm-status-tab" type="button" role="tab" aria-selected="false" data-tk-status="DRAFT">草稿</button>
+          <button class="pm-status-tab" type="button" role="tab" aria-selected="false" data-tk-status="DELETED">已删除</button>
+        </div>
+        <span class="pm-spacer"></span>
+        <div class="pm-view-switch" role="group" aria-label="视图切换">
+          <button id="tkPmViewListBtn" class="pm-view-btn active" type="button" data-tk-view="list" title="列表视图" aria-label="列表视图"><svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><path d="M1 2.5A.5.5 0 0 1 1.5 2h13a.5.5 0 0 1 0 1h-13a.5.5 0 0 1-.5-.5Zm0 5.5a.5.5 0 0 1 .5-.5h13a.5.5 0 0 1 0 1h-13a.5.5 0 0 1-.5-.5Zm0 5.5a.5.5 0 0 1 .5-.5h13a.5.5 0 0 1 0 1h-13a.5.5 0 0 1-.5-.5Z" fill="currentColor"/></svg></button>
+          <button id="tkPmViewGridBtn" class="pm-view-btn" type="button" data-tk-view="grid" title="卡片视图" aria-label="卡片视图"><svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><path d="M1.5 1.5A.5.5 0 0 1 2 1h4a.5.5 0 0 1 .5.5v4A.5.5 0 0 1 6 6H2a.5.5 0 0 1-.5-.5v-4Zm8 0A.5.5 0 0 1 10 1h4a.5.5 0 0 1 .5.5v4A.5.5 0 0 1 14 6h-4a.5.5 0 0 1-.5-.5v-4Zm-8 8A.5.5 0 0 1 2 9h4a.5.5 0 0 1 .5.5v4A.5.5 0 0 1 6 14H2a.5.5 0 0 1-.5-.5v-4Zm8 0A.5.5 0 0 1 10 9h4a.5.5 0 0 1 .5.5v4a.5.5 0 0 1-.5.5h-4a.5.5 0 0 1-.5-.5v-4Z" fill="currentColor"/></svg></button>
+        </div>
+      </div>
+
       <div class="fx-mode-bar">
         <span class="fx-mode-label">金额显示</span>
         <div class="fx-mode-switch" id="fxModeSwitchTkProducts" role="group" aria-label="金额显示口径"></div>
         <span class="fx-mode-hint" id="fxModeHintTkProducts"></span>
       </div>
-      <div class="tiktok-products-toolbar tk-toolbar">
-        <input id="tiktokProductsSearch" type="search" placeholder="搜索商品名称 / 商品 ID / SKU" autocomplete="off">
-        <label>状态
-          <select id="tiktokProductsStatus">
-            <option value="">全部状态</option>
-            <option value="ACTIVATE">在售（ACTIVATE）</option>
-            <option value="DRAFT">草稿（DRAFT）</option>
-            <option value="DELETED">已删除（DELETED）</option>
-          </select>
-        </label>
-        <button id="tiktokProductsResetBtn" class="ghost filter-reset-btn" type="button" title="状态恢复全部、清空搜索、店铺恢复默认">重置</button>
-        <span class="tk-toolbar-spacer"></span>
-        <span id="tiktokProductsCount" class="tiktok-products-count tk-toolbar-count"></span>
-      </div>
-      <section id="tiktokProductsPanel" class="panel">
-        <div id="tiktokProductsNotice" class="tiktok-notice-wrap hidden"></div>
-        <section id="tiktokProductsSummary" class="kpi-grid hidden"></section>
-        <div class="table-wrap">
-          <table class="tiktok-table">
-            <thead id="tiktokProductsHead"></thead>
-            <tbody id="tiktokProductsBody"><tr><td class="empty">等待加载数据。</td></tr></tbody>
+
+      <div id="tiktokProductsNotice" class="content-notice hidden"></div>
+      <section id="tiktokProductsSummary" class="pm-kpi-grid hidden"></section>
+
+      <div id="tkPmListView" class="pm-list-view">
+        <div class="table-wrap content-table-wrap pm-table-wrap">
+          <table class="content-table pm-table pm-shopee-table" id="tkPmTable">
+            <thead id="tkPmHead"></thead>
+            <tbody id="tkPmBody"><tr><td class="empty">等待加载数据。</td></tr></tbody>
           </table>
         </div>
-      </section>
+      </div>
+      <div id="tkPmGridView" class="pm-grid-view hidden"></div>
+      <span id="tiktokProductsCount" class="pm-muted"></span>
     </section>
 
     <section id="view-tiktok-store" class="view-section hidden">
@@ -2374,6 +2380,7 @@
           <button id="openSellerCentreAdImportBtn" class="ghost" type="button">导入广告报告</button>
           <button id="refreshStatusPortfolioBtn" class="ghost" type="button">刷新全部</button>
         </div>
+        <div id="statusDomainSummary" class="status-domain-summary"></div>
       </div>
 
       <section id="statusPortfolioPanel" class="panel">
@@ -2400,7 +2407,7 @@
       </section>
 
       <details id="statusExtraDetails" class="status-fold">
-        <summary>数据域新鲜度与导入说明</summary>
+        <summary>导入说明与导入中心</summary>
         <div id="statusExtraHost"></div>
       </details>
 
