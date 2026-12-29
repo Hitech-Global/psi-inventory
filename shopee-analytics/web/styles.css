@@ -6172,7 +6172,7 @@ tbody td{padding:5px 9px;border-bottom-color:var(--ap-hairline-soft)}
 .pm-image-cell{width:48px;padding:5px 7px!important}
 .pm-image-cell img{display:block;width:38px;height:38px;object-fit:cover;border:1px solid var(--pm-line);border-radius:6px;background:#fff}
 .pm-image-empty{display:grid;place-items:center;width:38px;height:38px;border-radius:6px;background:#f4f4f6;color:#b0b0b5;font-size:9px}
-.pm-product-cell{min-width:200px;max-width:280px}
+.pm-product-cell{min-width:200px;max-width:280px;overflow:hidden}
 .pm-product-link{display:block;max-width:100%;padding:0;border:0;background:none;color:#242429;font:inherit;font-weight:650;line-height:1.4;text-align:left;cursor:pointer;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .pm-product-link:hover{color:var(--pm-red)}
 .pm-item-row td{background:#fff}
@@ -6908,10 +6908,10 @@ body[data-view="status"] #view-status .kpi .sub{font-size:10.5px;color:#8e8e93}
 .pm-thumb{width:44px;height:44px;border-radius:8px;object-fit:cover;background:#f2f4f7;flex:0 0 auto;border:1px solid #eaecf0}
 .pm-thumb--empty{display:inline-flex;align-items:center;justify-content:center;font-size:10px;color:#98a2b3;width:44px;height:44px;border-radius:8px;background:#f6f6f8;flex:0 0 auto;border:1px solid #eaecf0}
 .pm-thumb--broken{visibility:hidden}
-.pm-item-text{display:flex;flex-direction:column;gap:3px;min-width:0}
-.pm-item-name{font-size:13px;font-weight:550;color:#101828;line-height:1.3}
+.pm-item-text{display:flex;flex-direction:column;gap:3px;min-width:0;max-width:100%;overflow:hidden}
+.pm-item-name{font-size:13px;font-weight:550;color:#101828;line-height:1.3;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .pm-item-link:hover .pm-item-name{color:#175cd3}
-.pm-item-meta{font-size:11px;color:#98a2b3}
+.pm-item-meta{font-size:11px;color:#98a2b3;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 
 /* 状态标签 */
 .pm-status{display:inline-block;padding:2px 9px;border-radius:20px;font-size:11.5px;font-weight:600;white-space:nowrap}
