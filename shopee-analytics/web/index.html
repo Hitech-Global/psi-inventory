@@ -15,7 +15,7 @@
        于是出过这样的事：服务端早就改好，页面还在用旧的那份，
        读者按按钮看到的是几天前的提示，还以为没改好。
        HTML 通常不被这样缓存，所以这个标记多半是最新的那一份。 -->
-  <meta name="app-script-revision" content="20261229-tiktok-content-v4">
+  <meta name="app-script-revision" content="20261229-tiktok-content-v5">
   <div class="shell app-layout">
     <aside class="sidebar" aria-label="主导航">
       <div class="sidebar-brand">
@@ -2431,6 +2431,7 @@
         </div>
         <div class="panel-actions content-toolbar-actions">
           <button id="tiktokContentLiveApiBtn" class="ghost" type="button">实时拉取账号视频</button>
+          <button id="tiktokContentCoverBtn" class="ghost" type="button" data-tiktok-cover-refresh="1" title="按作品 ID 从 TikTok 公开页解析视频封面并缓存（需服务器能访问 TikTok）">刷新封面</button>
           <button id="tiktokContentExportBtn" class="ghost" type="button">导出 CSV</button>
           <button id="tiktokContentRefreshBtn" class="ghost" type="button">刷新</button>
         </div>
@@ -2456,7 +2457,7 @@
           <div class="panel-head">
             <div>
               <h2>视频表现</h2>
-              <p>视频明细来自 TikTok Accounts API（自有账号作品，按已授权字段展示文案/封面/时长/播放/互动/深度指标，结果落缓存）与 TikTok Marketing API 广告级整合报表（播放、2s/6s 播放、点赞、评论、分享、曝光、点击、CTR、花费等，按 ad_id 关联广告名称）；不同来源口径不同，分开列示、不混加。主表只放关键指标，点任意行或行尾「展开」在原位查看该视频全部已返回字段（封面/文案/链接/广告活动/投放指标/受众画像）与当前筛选范围内的按天趋势。点右上角「实时拉取账号视频」按当前授权刷新账号作品。</p>
+              <p>视频明细来自 TikTok Accounts API（自有账号作品，按已授权字段展示文案/封面/时长/播放/互动/深度指标，结果落缓存）与 TikTok Marketing API 广告级整合报表（播放、2s/6s 播放、点赞、评论、分享、曝光、点击、CTR、花费等，按 ad_id 关联广告名称）；不同来源口径不同，分开列示、不混加。主表只放关键指标，点任意行或行尾「展开」在原位查看该视频全部已返回字段（封面/文案/链接/广告活动/投放指标/受众画像）与当前筛选范围内的按天趋势。封面：Accounts API 账号作品自带封面；Marketing 广告视频的元数据不返回封面，缺封面时显示渐变播放占位（浏览器能访问 TikTok 时直接用官方播放器显示首帧），服务器能访问 TikTok 时点右上角「刷新封面」解析并缓存。点右上角「实时拉取账号视频」按当前授权刷新账号作品。</p>
             </div>
             <div class="panel-actions"><span class="content-meta" id="tiktokContentVideoMeta"></span></div>
           </div>

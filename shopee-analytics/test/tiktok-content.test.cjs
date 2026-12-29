@@ -74,6 +74,9 @@ function makePool() {
       if (sql.includes('FROM tiktok_account_videos')) {
         return { rows: pool.accountVideoRows || [] };
       }
+      if (sql.includes('FROM tiktok_video_covers')) {
+        return { rows: pool.videoCoverRows || [] };
+      }
       return { rows: [] };
     },
   };
@@ -142,6 +145,7 @@ function makeService(overrides = {}) {
     marketingExtrasService: null,
     accountOAuthService,
     tiktokQueryRepository: null,
+    videoCoverService: overrides.videoCoverService || null,
   });
 }
 
@@ -304,7 +308,7 @@ test('TikTok 内容营销页面结构与导航接入', () => {
 
   // app.js 接入
   assert.ok(app.includes("'tiktok-content'"), 'TIKTOK_VIEWS / 视图白名单缺少 tiktok-content');
-  assert.ok(app.includes("'/tiktok-content-ui-v1.js?v=20261229-tiktok-content-v4'"), '缺少按需模块映射或版本号未 bump');
+  assert.ok(app.includes("'/tiktok-content-ui-v1.js?v=20261229-tiktok-content-v5'"), '缺少按需模块映射或版本号未 bump');
   assert.ok(app.includes("'tiktokContentShopSelect'"), '店铺下拉未加入 TIKTOK_SHOP_PICKERS');
   assert.ok(app.includes('async function loadTikTokContent'), '缺少 loadTikTokContent');
   assert.ok(app.includes('/api/shopee-analytics/tiktok-content'), '缺少内容营销接口调用');
@@ -316,7 +320,7 @@ test('TikTok 内容营销页面结构与导航接入', () => {
   // 静态白名单与路由
   assert.ok(server.includes("'/tiktok-content-ui-v1.js'"), '静态资源白名单缺少内容营销 UI 模块');
   assert.ok(router.includes("router.get('/tiktok-content'"), '缺少 /tiktok-content 路由');
-  assert.ok(html.includes('20261229-tiktok-content-v4'), '页面资源版本号应 bump，避免旧 app.js 缓存');
+  assert.ok(html.includes('20261229-tiktok-content-v5'), '页面资源版本号应 bump，避免旧 app.js 缓存');
 });
 
 test('TikTok 内容营销 UI 模块：页签/子页签切换与分片事件', () => {
@@ -743,4 +747,205 @@ test('TikTok 内容营销 UI：行内展开渲染全部字段与按天趋势', (
   const closed = ui.toggleVideoRow(ui.videoDetailKey(account));
   assert.equal(closed, false, '再次点击应收起');
   assert.ok(!bodyHtml().includes('https://www.tiktok.com/@x/video/1'), '收起后不再渲染该行明细');
+});
+
+test('TikTok 视频封面服务：从公开页解析封面、识别过期时间并按缓存跳过重复请求', async () => {
+  const {
+    TikTokVideoCoverService, extractCoverFromHtml, extractCoverFromJson, expiryFromUrl, isCoverUrl,
+  } = require('../src/tiktok-video-cover-service');
+  const cover = 'https://p16-sign-va.tiktokcdn.com/obj/abc~tplv-tiktokx-origin.image?x-expires=1735948800&x-signature=x';
+  const html = `<html><head><meta property="og:image" content="https://p16-sign-va.tiktokcdn.com/obj/abc~tplv-tiktokx-origin.image?x-expires=1735948800&amp;x-signature=x"></head></html>`;
+  assert.equal(extractCoverFromHtml(html), cover);
+  assert.equal(extractCoverFromHtml('<meta property="og:image" content="https://p16-common-sign.tiktokcdn.com/tos-alisg-avt-0068/xx~tplv-tiktokx-cropcenter:100:100.webp">'), null,
+    '头像 / 裁切缩略图不算视频封面');
+  assert.equal(extractCoverFromJson(JSON.stringify({ thumbnail_url: cover })), cover);
+  assert.equal(extractCoverFromJson('{"version":"1.0","type":"video"}'), null, 'oEmbed 不给 thumbnail_url 时返回 null');
+  assert.equal(isCoverUrl('https://evil.example/cover.jpg'), false, '非 TikTok 图床地址不要');
+  const nowMs = Date.UTC(2025, 0, 1);
+  assert.equal(expiryFromUrl(cover, nowMs), 1735948800000, 'x-expires 秒 → 毫秒');
+  assert.equal(expiryFromUrl('https://p16-sign-va.tiktokcdn.com/a.jpg?x-expires=1893456000', nowMs), nowMs + 7 * 24 * 3600 * 1000,
+    '过期时间过远时最多信 7 天');
+  assert.equal(expiryFromUrl('https://p16-sign-va.tiktokcdn.com/a.jpg', nowMs), nowMs + 12 * 3600 * 1000, '无过期时间按默认 12 小时');
+
+  let nowMs2 = nowMs;
+  const saved = new Map();
+  const queries = [];
+  const pool = {
+    async query(sql, params) {
+      queries.push(sql);
+      if (sql.includes('FROM tiktok_video_covers')) {
+        const ids = params[0] || [];
+        return { rows: ids.map(id => saved.get(id)).filter(Boolean) };
+      }
+      if (sql.includes('INSERT INTO tiktok_video_covers')) {
+        saved.set(params[0], {
+          itemId: params[0], coverUrl: params[1], source: params[2],
+          expiresAt: params[3], lastError: params[4], updatedAt: new Date(nowMs2).toISOString(),
+        });
+        return { rows: [] };
+      }
+      return { rows: [] };
+    },
+  };
+  const calls = [];
+  const fetchImpl = async url => {
+    calls.push(url);
+    if (String(url).includes('/oembed')) {
+      return { ok: true, status: 200, text: async () => '{"version":"1.0","type":"video","html":"<iframe></iframe>"}' };
+    }
+    if (String(url).includes('/video/')) {
+      return { ok: true, status: 200, text: async () => html };
+    }
+    return { ok: false, status: 404, text: async () => '' };
+  };
+  const service = new TikTokVideoCoverService({ pool, fetchImpl, now: () => nowMs2 });
+  const first = await service.resolve(['7718657319617318165']);
+  assert.equal(first.covers['7718657319617318165'], cover);
+  assert.equal(first.resolved, 1);
+  assert.ok(calls.some(url => url.includes('/oembed')), '先试 oEmbed');
+  assert.ok(calls.some(url => url.includes('/video/7718657319617318165')), 'oEmbed 无封面时读作品页 og:image');
+  assert.ok(saved.get('7718657319617318165').coverUrl === cover, '封面写入缓存表');
+  assert.ok(!queries.some(sql => /SELECT item_id[\s\S]*WHERE item_id = ANY/.test(sql) && sql.includes('cover_url IS NOT NULL')), '解析走完整状态查询');
+
+  const before = calls.length;
+  nowMs2 += 60 * 1000;
+  const second = await service.resolve(['7718657319617318165']);
+  assert.equal(second.covers['7718657319617318165'], cover);
+  assert.equal(calls.length, before, '未过期缓存不应再打外部请求');
+});
+
+test('TikTok 视频封面服务：访问不了 TikTok 时记录失败原因，15 分钟内不重试，force 可强制重试', async () => {
+  const { TikTokVideoCoverService } = require('../src/tiktok-video-cover-service');
+  let nowMs = Date.UTC(2025, 0, 1);
+  const saved = new Map();
+  const pool = {
+    async query(sql, params) {
+      if (sql.includes('FROM tiktok_video_covers')) {
+        return { rows: (params[0] || []).map(id => saved.get(id)).filter(Boolean) };
+      }
+      if (sql.includes('INSERT INTO tiktok_video_covers')) {
+        saved.set(params[0], {
+          itemId: params[0], coverUrl: params[1], source: params[2],
+          expiresAt: params[3], lastError: params[4], updatedAt: new Date(nowMs).toISOString(),
+        });
+        return { rows: [] };
+      }
+      return { rows: [] };
+    },
+  };
+  let calls = 0;
+  const fetchImpl = async () => { calls += 1; throw new Error('fetch failed'); };
+  const service = new TikTokVideoCoverService({ pool, fetchImpl, now: () => nowMs });
+  const first = await service.resolve(['7718657319617318165']);
+  assert.deepEqual(first.covers, {});
+  assert.equal(first.errors['7718657319617318165'], 'fetch failed');
+  const callsAfterFirst = calls;
+  assert.ok(callsAfterFirst >= 1);
+  assert.equal(saved.get('7718657319617318165').lastError, 'fetch failed', '失败原因落库');
+
+  nowMs += 5 * 60 * 1000;
+  const second = await service.resolve(['7718657319617318165']);
+  assert.equal(second.errors['7718657319617318165'], 'fetch failed');
+  assert.equal(calls, callsAfterFirst, '失败 15 分钟内不重复请求');
+
+  await service.resolve(['7718657319617318165'], { force: true });
+  assert.ok(calls > callsAfterFirst, 'force 时强制重新解析');
+});
+
+test('TikTok 内容营销服务：缺封面的广告视频用 tiktok_video_covers 缓存回填，不覆盖已有封面', async () => {
+  const pool = makePool();
+  pool.videoCoverRows = [{ itemId: '7718657319617318165', coverUrl: 'https://p16-sign-va.tiktokcdn.com/cover.jpg' }];
+  const baseQuery = pool.query.bind(pool);
+  pool.query = async (sql, params) => {
+    if (sql.includes('FROM tiktok_marketing_report_rows')) {
+      return { rows: [{
+        advertiserId: 'ADV1', eventDate: '2026-12-27',
+        dimensions: { stat_time_day: '2026-12-27 00:00:00', ad_id: 'AD1' },
+        metrics: { video_play_actions: 10, likes: 1 },
+        adMeta: { ad_name: '广告视频', tiktok_item_id: '7718657319617318165' },
+        advertiserCurrency: 'THB',
+      }] };
+    }
+    return baseQuery(sql, params);
+  };
+  const service = makeService({ pool });
+  const data = await service.build({ section: 'video', isSuperAdmin: false, rateMap: {} });
+  const row = data.videos.find(item => item.source.includes('Marketing'));
+  assert.equal(row.coverUrl, 'https://p16-sign-va.tiktokcdn.com/cover.jpg');
+});
+
+test('TikTok 内容营销服务：刷新封面失败时如实返回原因，不伪造封面', async () => {
+  const service = makeService({
+    videoCoverService: {
+      getCached: async () => new Map(),
+      resolve: async () => ({ covers: {}, errors: { '7718657319617318165': 'fetch failed' }, resolved: 0 }),
+    },
+  });
+  const result = await service.refreshVideoCovers(['7718657319617318165']);
+  assert.deepEqual(result.covers, {});
+  assert.equal(result.failed['7718657319617318165'], 'fetch failed');
+  assert.ok(result.notice && result.notice.includes('封面解析失败') && result.notice.includes('VPN'));
+});
+
+test('TikTok 内容营销 UI：视频封面三种形态（封面图 / 播放器 iframe / 渐变占位）与自动补封面', async () => {
+  const source = read('web/tiktok-content-ui-v1.js');
+  const makeNode = () => ({
+    innerHTML: '', textContent: '', disabled: false, dataset: {},
+    classList: { add() {}, remove() {}, toggle() {}, contains() { return false; } },
+    addEventListener() {}, querySelector: () => null,
+  });
+  const nodes = {};
+  for (const sel of [
+    '#tiktokContentVideoBody', '#tiktokContentVideoHead', '#tiktokContentVideoMeta',
+    '#tiktokContentVideoPrev', '#tiktokContentVideoNext', '#tiktokContentVideoPageSize',
+  ]) nodes[sel] = makeNode();
+  const root = { querySelector: sel => nodes[sel] || null, querySelectorAll: () => [], addEventListener() {} };
+  const fetchCalls = [];
+  const sandbox = {
+    window: { addEventListener() {}, dispatchEvent() {}, localStorage: { getItem: () => null, setItem() {} } },
+    document: {
+      querySelector: sel => (sel === '#view-tiktok-content' ? root : (nodes[sel] || null)),
+      querySelectorAll: () => [], addEventListener() {},
+    },
+    CustomEvent: function CustomEvent(type, init) { this.type = type; this.detail = init && init.detail; },
+    setTimeout: () => {},
+    URL: { createObjectURL: () => '', revokeObjectURL() {} },
+    Blob: function Blob() {},
+    fetch: async (url, options) => {
+      fetchCalls.push({ url: String(url), options });
+      if (String(url).includes('/tiktok-content/covers')) {
+        return { ok: true, json: async () => ({ covers: { '7718657319617318165': 'https://p16-sign-va.tiktokcdn.com/cover.jpg' } }) };
+      }
+      return { ok: true, json: async () => ({}) };
+    },
+  };
+  sandbox.window.window = sandbox.window;
+  vm.runInNewContext(source, sandbox, { filename: 'tiktok-content-ui-v1.js' });
+  const ui = sandbox.window.TikTokContentUI;
+  const settle = () => new Promise(resolve => setImmediate(resolve));
+  const missing = {
+    source: 'TikTok Marketing API · 视频表现', advertiserId: 'ADV1', eventDate: '2026-12-27',
+    videoId: '7718657319617318165', adId: 'AD1', title: '缺封面的广告视频', views: 100,
+  };
+  const covered = {
+    source: 'TikTok Accounts API · 账号视频', openId: 'OPEN1', eventDate: '2026-12-25',
+    videoId: 'TTV1', title: '带封面的作品', coverUrl: 'https://p16.tiktokcdn.com/existing.jpg', views: 50,
+  };
+  ui.render({ videos: [missing, covered] });
+  const bodyHtml = () => nodes['#tiktokContentVideoBody'].innerHTML;
+  // 初始：有封面的渲染 <img>，缺封面的渲染渐变播放占位（不再出现空白虚线框）
+  assert.ok(bodyHtml().includes('https://p16.tiktokcdn.com/existing.jpg'), '有封面应直接显示封面图');
+  assert.ok(bodyHtml().includes('content-video-thumb-wrap is-empty'), '缺封面应先显示占位');
+  // 自动调用封面解析接口，拿到链接后写回并重绘为 <img>
+  await settle(); await settle(); await settle();
+  const coverCall = fetchCalls.find(call => call.url.includes('/tiktok-content/covers'));
+  assert.ok(coverCall, '应自动请求后端解析封面');
+  assert.ok(JSON.parse(coverCall.options.body).ids.includes('7718657319617318165'));
+  assert.ok(bodyHtml().includes('https://p16-sign-va.tiktokcdn.com/cover.jpg'), '解析到封面后应更新为封面图');
+  // 样式：占位 / 播放器 iframe / 封面图三种形态都有定义
+  const css = read('web/styles.css');
+  assert.ok(css.includes('.content-video-thumb-wrap.is-empty') && css.includes('.content-video-thumb-frame'),
+    '缺少封面占位与播放器 iframe 样式');
+  assert.ok(source.includes('https://www.tiktok.com/player/v1/') && source.includes("data-tiktok-cover-refresh"),
+    '缺少播放器 iframe 兜底与「刷新封面」按钮事件');
 });

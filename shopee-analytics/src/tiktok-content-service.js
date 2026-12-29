@@ -241,6 +241,7 @@ class TikTokContentService {
     marketingExtrasService = null,
     accountOAuthService = null,
     tiktokQueryRepository = null,
+    videoCoverService = null,
   }) {
     // 没有数据库连接时仍可工作（只返回空行），不因注入缺失把整个路由建不起来。
     this.pool = pool && typeof pool.query === 'function' ? pool : null;
@@ -249,6 +250,7 @@ class TikTokContentService {
     this.marketingExtrasService = marketingExtrasService;
     this.accountOAuthService = accountOAuthService;
     this.tiktokQueryRepository = tiktokQueryRepository;
+    this.videoCoverService = videoCoverService;
   }
 
   /** 读取店铺清单（含国家与区域组），按权限裁剪。 */
@@ -440,6 +442,8 @@ class TikTokContentService {
         adCreateTime: metaText(['create_time']),
         landingPageUrl: metaText(['landing_page_url']),
         playableUrl: metaText(['playable_url']),
+        // 部分广告元数据可能带封面字段（实测 /ad/get/ 多数视频广告不返回），有就先用。
+        coverUrl: metaText(['video_cover_url', 'cover_url', 'poster_url', 'thumbnail_url']),
         source: SOURCE_MARKETING,
       });
     }
@@ -620,6 +624,70 @@ class TikTokContentService {
       }
     }
     return rows;
+  }
+
+  /**
+   * 给缺封面的视频行补封面（只读 tiktok_video_covers 缓存，不打外部网络）。
+   * Marketing API 广告元数据不返回视频封面，封面要靠「刷新封面」解析后落缓存，或账号视频缓存回填。
+   */
+  async attachMissingCovers(videos, notices = []) {
+    const rows = Array.isArray(videos) ? videos : [];
+    const missingIds = [...new Set(rows
+      .filter(row => row && !row.coverUrl && /^\d{8,24}$/.test(String(row.videoId || '')))
+      .map(row => String(row.videoId)))];
+    if (!missingIds.length) return;
+    let covers = new Map();
+    if (this.videoCoverService && typeof this.videoCoverService.getCached === 'function') {
+      covers = await this.videoCoverService.getCached(missingIds).catch(() => new Map());
+    } else if (this.pool) {
+      try {
+        const result = await this.pool.query(
+          `SELECT item_id AS "itemId", cover_url AS "coverUrl"
+             FROM tiktok_video_covers
+            WHERE item_id = ANY($1::text[]) AND cover_url IS NOT NULL`,
+          [missingIds],
+        );
+        covers = new Map((result.rows || []).map(row => [String(row.itemId), row.coverUrl]));
+      } catch (error) { /* 表未建或查询失败：保持无封面 */ }
+    }
+    let stillMissing = 0;
+    for (const row of rows) {
+      if (!row || row.coverUrl) continue;
+      const url = covers.get(String(row.videoId || ''));
+      if (url) row.coverUrl = url;
+      else if (/^\d{8,24}$/.test(String(row.videoId || ''))) stillMissing += 1;
+    }
+    if (stillMissing > 0) {
+      notices.push(`有 ${stillMissing} 条视频暂无封面：TikTok Marketing API 广告元数据不返回封面图；服务器可连通 TikTok 时点短视频页「刷新封面」解析并缓存，或在「平台接入」点「实时拉取账号视频」用自有账号作品封面回填。`);
+    }
+  }
+
+  /**
+   * 解析指定作品 ID 的封面（短视频页「刷新封面」/ 自动补封面调用）。
+   * 只解析当前还没有封面的 ID；服务器访问不了 TikTok 时如实返回失败原因。
+   */
+  async refreshVideoCovers(ids = [], { force = false } = {}) {
+    const clean = [...new Set((Array.isArray(ids) ? ids : [])
+      .map(item => String(item == null ? '' : item).trim())
+      .filter(id => /^\d{8,24}$/.test(id)))].slice(0, 24);
+    if (!clean.length) return { covers: {}, failed: {}, notice: '没有需要解析封面的视频 ID' };
+    if (!this.videoCoverService || typeof this.videoCoverService.resolve !== 'function') {
+      return { covers: {}, failed: {}, notice: '封面解析服务未启用（缺少 tiktok_video_covers 缓存或网络环境受限）' };
+    }
+    const result = await this.videoCoverService.resolve(clean, { force }).catch(error => ({
+      covers: {}, errors: Object.fromEntries(clean.map(id => [id, error.message || String(error)])),
+    }));
+    const covers = result.covers || {};
+    const failed = result.errors || {};
+    const okCount = Object.keys(covers).length;
+    const failedCount = Object.keys(failed).length;
+    let notice = null;
+    if (okCount) notice = `已解析 ${okCount} 条视频封面`;
+    if (failedCount) {
+      const first = String(Object.values(failed)[0] || '未知原因').slice(0, 80);
+      notice = `${notice ? `${notice}；` : ''}${failedCount} 条封面解析失败：${first}（服务器当前访问不了 TikTok，需开 VPN 后重试）`;
+    }
+    return { covers, failed, notice };
   }
 
   /** 达人表现（Shop Open API 同步落库）；「全部店铺」时逐店读取后合并，避免缺 shopId 报错。 */
@@ -831,6 +899,7 @@ class TikTokContentService {
         if (row.durationSeconds == null && match.durationSeconds != null) row.durationSeconds = match.durationSeconds;
       }
       data.videos = [...accountVideos, ...marketingVideos];
+      await this.attachMissingCovers(data.videos, notices);
       data.videoDaily = derived.videoDaily;
       includedFields.push('videos', 'videoDaily');
       if (!marketingVideos.length) {

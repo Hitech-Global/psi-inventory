@@ -38,6 +38,10 @@
   };
   // 短视频行内展开（对齐店铺活动「商品折扣」：点行或行尾「展开」，在原位铺开全部字段 + 按天趋势）。
   const expandedVideoKeys = new Set();
+  // 视频封面：Marketing API 不返回封面，先读后端缓存；仍缺时探测浏览器能否连 TikTok，能连就用官方播放器 iframe 当缩略图。
+  let tiktokReachable = null; // null 未探测 / true 可连 / false 不可连
+  let tiktokReachProbe = null;
+  const coverRequested = new Set();
   const filters = {
     videoQuery: '', videoSource: '',
     liveQuery: '', liveDate: '',
@@ -160,6 +164,79 @@
     const url = String((row && row.coverUrl) || '');
     return /^https?:\/\//i.test(url) ? url : '';
   }
+  function isTikTokVideoId(value) {
+    return /^\d{8,24}$/.test(String(value == null ? '' : value).trim());
+  }
+  /** 列表缩略图：有封面用 <img>；没封面但浏览器能连 TikTok 时用官方播放器 iframe 显示首帧；否则显示渐变播放占位。 */
+  function videoThumbBoxHtml(row) {
+    const coverUrl = videoCoverUrl(row);
+    const videoId = String((row && row.videoId) || '');
+    if (coverUrl) {
+      return `<span class="content-video-thumb-wrap" title="视频封面"><img class="content-video-thumb-img" src="${esc(coverUrl)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()" /></span>`;
+    }
+    if (isTikTokVideoId(videoId) && tiktokReachable === true) {
+      return `<span class="content-video-thumb-wrap is-player" title="TikTok 视频预览"><iframe class="content-video-thumb-frame" src="https://www.tiktok.com/player/v1/${esc(videoId)}?autoplay=0&music_info=0&description=0" loading="lazy" tabindex="-1" aria-hidden="true" scrolling="no"></iframe></span>`;
+    }
+    return '<span class="content-video-thumb-wrap is-empty" title="暂无封面：TikTok Marketing API 不返回封面，服务器连通 TikTok 后可解析；点开可看视频链接"></span>';
+  }
+  /** 展开区大图：同上，有封面用图，否则能连 TikTok 时用播放器 iframe。 */
+  function videoHeroCoverHtml(row) {
+    const coverUrl = videoCoverUrl(row);
+    const videoId = String((row && row.videoId) || '');
+    if (coverUrl) {
+      return `<span class="content-video-expand-cover-wrap" title="视频封面"><img class="content-video-expand-cover-img" src="${esc(coverUrl)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()" /></span>`;
+    }
+    if (isTikTokVideoId(videoId) && tiktokReachable === true) {
+      return `<span class="content-video-expand-cover-wrap is-player" title="TikTok 视频预览"><iframe class="content-video-expand-cover-frame" src="https://www.tiktok.com/player/v1/${esc(videoId)}?autoplay=0&music_info=0&description=0" loading="lazy" tabindex="-1" aria-hidden="true" scrolling="no"></iframe></span>`;
+    }
+    return '';
+  }
+  /** 探测浏览器能否访问 TikTok（no-cors 请求只判断网络可达，不读响应）；能连则重绘让播放器 iframe 作为封面出现。 */
+  function probeTikTokReachability() {
+    if (tiktokReachable !== null || tiktokReachProbe) return;
+    if (typeof fetch !== 'function') { tiktokReachable = false; return; }
+    try {
+      tiktokReachProbe = fetch('https://www.tiktok.com/favicon.ico', { mode: 'no-cors', cache: 'no-store' })
+        .then(() => { tiktokReachable = true; })
+        .catch(() => { tiktokReachable = false; })
+        .then(() => {
+          tiktokReachProbe = null;
+          if (current && activeTab === 'video') paintTable('videos');
+        });
+    } catch (error) {
+      tiktokReachable = false;
+    }
+  }
+  /** 把缺封面的视频 ID 交给后端解析（读公开页 → 落 tiktok_video_covers），拿到后写回当前数据并重绘。 */
+  function resolveMissingCovers(options = {}) {
+    const force = Boolean(options && options.force);
+    const rows = (current && current.videos) || [];
+    const ids = [...new Set(rows
+      .filter(row => !videoCoverUrl(row) && isTikTokVideoId(row.videoId))
+      .map(row => String(row.videoId)))];
+    if (!ids.length) return;
+    probeTikTokReachability();
+    if (typeof fetch !== 'function') return;
+    const key = `${force ? 'force|' : ''}${ids.slice().sort().join(',')}`;
+    if (coverRequested.has(key)) return;
+    coverRequested.add(key);
+    fetch('/api/shopee-analytics/tiktok-content/covers', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      credentials: 'same-origin',
+      body: JSON.stringify({ ids: ids.slice(0, 24), force }),
+    }).then(response => (response && response.ok ? response.json() : null))
+      .then(payload => {
+        const covers = (payload && payload.covers) || {};
+        let changed = false;
+        for (const row of (current && current.videos) || []) {
+          const url = covers[String(row.videoId || '')];
+          if (url && !videoCoverUrl(row)) { row.coverUrl = url; changed = true; }
+        }
+        if (changed) paintTable('videos');
+      })
+      .catch(() => {});
+  }
   function sourceKind(row) {
     const source = String((row && row.source) || '');
     if (source.includes('Accounts')) return 'accounts';
@@ -264,9 +341,7 @@
   /** 行内展开正文：全部已返回字段 + 受众画像 + 当前筛选范围内的按天趋势（缺字段显示「—」不估算）。 */
   function videoExpandHtml(row) {
     const coverUrl = videoCoverUrl(row);
-    const cover = coverUrl
-      ? `<img class="content-video-expand-cover" src="${esc(coverUrl)}" alt="" loading="lazy" referrerpolicy="no-referrer" />`
-      : '';
+    const cover = videoHeroCoverHtml(row);
     const links = [
       ['原视频', row.shareUrl],
       ['嵌入链接', row.embedUrl],
@@ -413,10 +488,7 @@
           key: 'title', label: '视频', width: 230,
           render: row => {
             const title = row.title || row.videoId || '—';
-            const coverUrl = videoCoverUrl(row);
-            const cover = coverUrl
-              ? `<img class="content-video-thumb" src="${esc(coverUrl)}" alt="" loading="lazy" referrerpolicy="no-referrer" />`
-              : '<span class="content-video-thumb is-empty" aria-hidden="true"></span>';
+            const cover = videoThumbBoxHtml(row);
             const sub = [
               row.videoId ? `ID ${row.videoId}` : '',
               row.adId && row.adId !== row.videoId ? `广告 ${row.adId}` : '',
@@ -937,6 +1009,8 @@
     root.addEventListener('click', event => {
       const target = event.target;
       if (!target || typeof target.closest !== 'function') return;
+      const coverButton = target.closest('[data-tiktok-cover-refresh]');
+      if (coverButton) { resolveMissingCovers({ force: true }); return; }
       const toggleButton = target.closest('[data-tiktok-video-toggle]');
       if (toggleButton) { toggleVideoRow(toggleButton.dataset.tiktokVideoToggle); return; }
       const videoRow = target.closest('tr[data-tiktok-video-row]');
@@ -1030,6 +1104,7 @@
     paintTable('partners');
     paintTable('contents');
     paintTable('conversions');
+    resolveMissingCovers();
   }
 
   function csvCell(value) {
@@ -1086,6 +1161,8 @@
     videoExpandHtml,
     videoDetailKey,
     videoTrendRows,
+    videoThumbBoxHtml,
+    resolveMissingCovers,
     currentTab: () => activeTab,
     currentAffiliateSubtab: () => activeAffiliateSubtab,
     currentSection,

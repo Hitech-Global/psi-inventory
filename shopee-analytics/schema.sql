@@ -1866,3 +1866,18 @@ CREATE TABLE IF NOT EXISTS tiktok_account_videos (
 );
 CREATE INDEX IF NOT EXISTS idx_tiktok_account_videos_synced
   ON tiktok_account_videos (synced_at DESC);
+
+-- ============================================================================================
+-- TikTok 视频封面缓存（内容营销「短视频」页 · Marketing 广告视频封面兜底）
+-- ============================================================================================
+-- TikTok Marketing API 的广告元数据（/ad/get/）不返回视频封面图，只给 tiktok_item_id；
+-- 这里按作品 ID 缓存从 TikTok 公开页解析到的封面链接（带签名过期时间），或记录最近一次失败原因
+-- （失败 15 分钟内不重复请求，避免阻塞页面）。页面缺封面时读取本表回填。
+CREATE TABLE IF NOT EXISTS tiktok_video_covers (
+  item_id TEXT PRIMARY KEY,
+  cover_url TEXT,
+  source TEXT,
+  expires_at TIMESTAMPTZ,
+  last_error TEXT,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);

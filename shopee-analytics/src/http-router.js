@@ -84,6 +84,7 @@ const { describeTikTokConfig, shopConfigMissing } = require('./tiktok-config-rea
 const { ADVERTISER_STORE_MAP_KEY, parseAdvertiserStoreMap } = require('./tiktok-scheduled-sync');
 const { resolveDateRange, regionTimeZone } = require('./tiktok-query-repository');
 const { TikTokContentService } = require('./tiktok-content-service');
+const { TikTokVideoCoverService } = require('./tiktok-video-cover-service');
 const { loadOrderRegions } = require('./order-region-service');
 const { buildOverviewDashboard } = require('./overview-dashboard-service');
 const { loadOrderStats } = require('./order-stats-service');
@@ -620,13 +621,17 @@ function createShopeeAnalyticsRouter({
   const skillJobManager = new SkillJobManager();
   // ★ TikTok 内容营销（短视频 / 直播 / 联盟营销）：复用已注入的各 TikTok 服务，
   //   只读聚合，与 Shopee /shop-content 一样按页签分片响应。
+  const tiktokContentPool = pool || (queryRepository && queryRepository.pool) || null;
+  // 短视频广告行缺封面时：读 tiktok_video_covers 缓存；「刷新封面」按作品 ID 去 TikTok 公开页解析。
+  const tiktokVideoCoverService = new TikTokVideoCoverService({ pool: tiktokContentPool });
   const tiktokContentService = new TikTokContentService({
-    pool: pool || (queryRepository && queryRepository.pool) || null,
+    pool: tiktokContentPool,
     performanceRepository: tiktokPerformanceRepository,
     creatorRepository: tiktokCreatorRepository,
     marketingExtrasService: tiktokMarketingExtrasService,
     accountOAuthService: tiktokAccountOAuthService,
     tiktokQueryRepository,
+    videoCoverService: tiktokVideoCoverService,
   });
   // ★ 后台 App List 的原样 ——
   //   名字、类别、partner id 都在这儿算一次。
@@ -3220,6 +3225,20 @@ function createShopeeAnalyticsRouter({
         result.shops = (result.shops || []).filter(shop =>
           String(shop.countryCode || shop.region || '').toUpperCase() === country);
       }
+      res.json(result);
+    } catch (error) { next(error); }
+  });
+
+  /**
+   * 短视频封面补全：前端发现广告视频行缺封面时调用（body: { ids: [作品ID...] }）。
+   * 只解析 TikTok 公开页面并写入 tiktok_video_covers 缓存；失败返回原因，不伪造封面。
+   */
+  router.post('/tiktok-content/covers', async (req, res, next) => {
+    try {
+      const raw = req.body && Array.isArray(req.body.ids) ? req.body.ids : [];
+      const ids = raw.map(item => String(item == null ? '' : item).trim()).filter(id => /^\d{8,24}$/.test(id));
+      const force = Boolean(req.body && (req.body.force === true || req.body.force === '1'));
+      const result = await tiktokContentService.refreshVideoCovers(ids, { force });
       res.json(result);
     } catch (error) { next(error); }
   });
