@@ -224,6 +224,7 @@
     partners: {
       bodyId: 'tiktokContentPartnerBody', headId: 'tiktokContentPartnerHead', metaId: 'tiktokContentPartnerMeta',
       pagerId: 'tiktokContentPartner', rowsOf: data => data.affiliatePartners || [],
+      emptyText: '暂无达人明细：需 TikTok 应用具备 Read Seller Affiliate Collaboration 权限（缺权限时平台返回 105005），并在「平台接入」完成授权/达人同步后显示。',
       matches: row => {
         const q = filters.affiliateQuery.trim().toLowerCase();
         if (!q) return true;
@@ -280,6 +281,7 @@
     conversions: {
       bodyId: 'tiktokContentConversionBody', headId: 'tiktokContentConversionHead', metaId: 'tiktokContentConversionMeta',
       pagerId: 'tiktokContentConversion', rowsOf: data => data.affiliateConversions || [],
+      emptyText: '暂无达人订单明细：需 TikTok 应用具备 Read Seller Affiliate Collaboration 权限（缺权限时平台返回 105005），补授权并同步后显示逐笔转化订单。',
       matches: row => {
         const q = filters.affiliateQuery.trim().toLowerCase();
         if (filters.affiliateSource && String(row.source || '') !== filters.affiliateSource) return false;
@@ -377,7 +379,7 @@
     if (!result.rows.length) {
       const emptyText = result.allRows.length
         ? '当前筛选条件下没有数据。'
-        : '暂无数据：当前日期区间 / 店铺范围没有 TikTok 内容营销数据，可调整顶部筛选或点「刷新」。';
+        : (def.emptyText || '暂无数据：当前日期区间 / 店铺范围没有 TikTok 内容营销数据，可调整顶部筛选或点「刷新」。');
       body.innerHTML = `<tr><td class="empty" colspan="${def.columns.length}">${esc(emptyText)}</td></tr>`;
     } else {
       body.innerHTML = result.pageRows.map(row => `<tr>${def.columns.map(col => {
@@ -411,7 +413,10 @@
 
   function summaryCards(data) {
     const summary = (data && data.summary) || {};
-    const fxHint = '折人民币按系统当前汇率';
+    // 跨币种时后端已按各自汇率折算成人民币合计（summary.currency = CNY），这里如实标注口径。
+    const fxHint = summary.mixedCurrency
+      ? `多币种（${(summary.currencies || []).join(' / ')}）分别折人民币后合计`
+      : '折人民币按系统当前汇率';
     const shops = (data && data.shops) || [];
     if (activeTab === 'live') {
       const live = data.shopLivestreamDaily || [];
@@ -472,6 +477,10 @@
     const host = queryInView('#tiktokContentNotice');
     if (!host) return;
     const lines = Array.isArray(data.notices) ? data.notices.slice() : [];
+    const summary = (data && data.summary) || {};
+    if (summary.mixedCurrency) {
+      lines.push(`当前筛选跨多个币种（${(summary.currencies || []).join('、')}）：KPI 已按各店铺原币分别折算人民币后合计，原币金额请看各明细表的「原币」显示。`);
+    }
     const missingFx = (data.fx && data.fx.missingCurrencies) || [];
     if (missingFx.length) {
       lines.push(`系统设置里还没有 ${missingFx.join('、')} 的汇率：这些币种的折人民币显示为「未配置汇率」，原币金额照常显示。`);

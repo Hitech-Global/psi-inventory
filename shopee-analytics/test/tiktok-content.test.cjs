@@ -96,9 +96,10 @@ function makeService(overrides = {}) {
     },
   };
   const creatorRepository = overrides.creatorRepository || {
-    async listCreators() {
+    async listCreators({ shopId } = {}) {
+      if (shopId !== 'S1') return [];
       return [{
-        shopId: 'S1', eventDate: '2026-12-27', creatorUserId: 'CR1', username: 'creator_a',
+        eventDate: '2026-12-27', creatorUserId: 'CR1', username: 'creator_a',
         nickname: '达人A', followerCount: 50000, unitsSold: 12, gmv: 88000,
         liveGmv: 30000, videoGmv: 58000, gpm: 1200, liveGpm: 900, videoGpm: 1500, currency: 'IDR',
       }];
@@ -279,7 +280,7 @@ test('TikTok 内容营销页面结构与导航接入', () => {
 
   // app.js 接入
   assert.ok(app.includes("'tiktok-content'"), 'TIKTOK_VIEWS / 视图白名单缺少 tiktok-content');
-  assert.ok(app.includes("'tiktok-content': ['/tiktok-content-ui-v1.js']"), '缺少按需模块映射');
+  assert.ok(app.includes("'/tiktok-content-ui-v1.js?v=20261229-tiktok-content-v2'"), '缺少按需模块映射或版本号未 bump');
   assert.ok(app.includes("'tiktokContentShopSelect'"), '店铺下拉未加入 TIKTOK_SHOP_PICKERS');
   assert.ok(app.includes('async function loadTikTokContent'), '缺少 loadTikTokContent');
   assert.ok(app.includes('/api/shopee-analytics/tiktok-content'), '缺少内容营销接口调用');
@@ -291,7 +292,7 @@ test('TikTok 内容营销页面结构与导航接入', () => {
   // 静态白名单与路由
   assert.ok(server.includes("'/tiktok-content-ui-v1.js'"), '静态资源白名单缺少内容营销 UI 模块');
   assert.ok(router.includes("router.get('/tiktok-content'"), '缺少 /tiktok-content 路由');
-  assert.ok(html.includes('20261229-tiktok-content-v1'), '页面资源版本号应 bump，避免旧 app.js 缓存');
+  assert.ok(html.includes('20261229-tiktok-content-v2'), '页面资源版本号应 bump，避免旧 app.js 缓存');
 });
 
 test('TikTok 内容营销 UI 模块：页签/子页签切换与分片事件', () => {
@@ -326,4 +327,112 @@ test('TikTok 内容营销 UI 模块：页签/子页签切换与分片事件', ()
   ui.switchAffiliateSubtab('conversions');
   assert.equal(ui.currentSection(), 'affiliate:conversions');
   assert.equal(ui.currentTab(), 'affiliate');
+});
+
+test('TikTok 内容营销服务：跨币种 KPI 按币种分别折人民币后合计，不混加原币', async () => {
+  const service = makeService();
+  const data = await service.build({
+    regionGroup: 'ROW', startDate: '2026-12-01', endDate: '2026-12-29', section: 'video',
+    rateMap: { IDR: 2000, MYR: 0.6 },
+  });
+  const summary = data.summary;
+  assert.equal(summary.mixedCurrency, true, 'IDR + MYR 两币种应标记 mixedCurrency');
+  assert.equal(summary.currency, 'CNY');
+  assert.deepEqual(summary.currencies.slice().sort(), ['IDR', 'MYR']);
+  // 40000 IDR / 2000 = 20 CNY；200 MYR / 0.6 = 333.333... CNY
+  assert.ok(Math.abs(summary.videoGmv - (20 + 200 / 0.6)) < 1e-6, '视频 GMV 应为各币种折算后合计');
+  assert.ok(Math.abs(summary.videoGmvCny - summary.videoGmv) < 1e-6);
+  // 计数直接相加，不受币种影响
+  assert.equal(summary.ordersCount, 12);
+  assert.equal(summary.productClicks, 320);
+  assert.equal(summary.byCurrency.length, 2, '应给出分币种明细');
+  const idr = summary.byCurrency.find(item => item.currency === 'IDR');
+  const myr = summary.byCurrency.find(item => item.currency === 'MYR');
+  assert.equal(idr.videoGmv, 20);
+  assert.ok(Math.abs(myr.videoGmv - 200 / 0.6) < 1e-6);
+  // 达人 GMV = 达人直播 + 达人视频（折算后）
+  assert.ok(Math.abs(summary.creatorGmv - (12000 / 2000 + 0 + 15000 / 2000 + 80 / 0.6)) < 1e-6);
+});
+
+test('TikTok 内容营销服务：跨币种缺汇率时 cnyComplete=false 且不伪造合计', async () => {
+  const service = makeService();
+  const data = await service.build({
+    regionGroup: 'ROW', startDate: '2026-12-01', endDate: '2026-12-29', section: 'video',
+    rateMap: { IDR: 2000 },
+  });
+  assert.equal(data.summary.mixedCurrency, true);
+  assert.equal(data.summary.cnyComplete, false, 'MYR 没汇率时合计不完整');
+  assert.ok(data.summary.videoGmvCny === null || data.summary.cnyComplete === false);
+  assert.ok(data.fx.missingCurrencies.includes('MYR'));
+});
+
+test('TikTok 内容营销服务：单币种沿用单币种汇总，不标记 mixedCurrency', async () => {
+  const performanceRepository = {
+    async listDaily() {
+      return [{
+        shopId: 'S1', eventDate: '2026-12-27', currency: 'MYR',
+        gmv: 1000, ordersCount: 3, videoGmv: 200, videoAttributedGmv: 180,
+        creatorVideoGmv: 80, sellerVideoGmv: 120, creatorLiveGmv: 0, sellerLiveGmv: 0,
+        creatorGmv: 80, creatorAttributedGmv: 70, affiliateProductCardGmv: 10,
+        productImpressions: 500, productClicks: 20,
+      }];
+    },
+    async summarize() { throw new Error('单币种汇总应基于 listDaily 直接算，不再重复查库'); },
+  };
+  const service = makeService({ performanceRepository });
+  const data = await service.build({ section: 'video', rateMap: { MYR: 0.6, IDR: 2000 } });
+  assert.equal(data.summary.currency, 'MYR');
+  assert.ok(!data.summary.mixedCurrency);
+  assert.equal(data.summary.videoGmv, 200);
+  assert.ok(Math.abs(data.summary.videoGmvCny - 200 / 0.6) < 1e-6);
+});
+
+test('TikTok 内容营销服务：全部店铺时达人按店逐个读取后合并，并保留所属店铺', async () => {
+  const calls = [];
+  const creatorRepository = {
+    async listCreators({ shopId }) {
+      calls.push(shopId);
+      if (shopId === 'S1') {
+        return [{ eventDate: '2026-12-27', creatorUserId: 'CR1', nickname: '达人A', gmv: 100, currency: 'IDR' }];
+      }
+      if (shopId === 'S2') {
+        return [{ eventDate: '2026-12-27', creatorUserId: 'CR2', nickname: '达人B', gmv: 500, currency: 'MYR' }];
+      }
+      return [];
+    },
+  };
+  const service = makeService({ creatorRepository });
+  const data = await service.build({ section: 'affiliate:partners', rateMap: { IDR: 2000, MYR: 0.6 } });
+  assert.deepEqual(calls.slice().sort(), ['S1', 'S2'], '全部店铺时应逐店查询，不传空 shopId');
+  assert.equal(data.affiliatePartners.length, 2);
+  assert.equal(data.affiliatePartners[0].nickname, '达人B', '按 GMV 降序');
+  assert.equal(data.affiliatePartners[0].shopId, 'S2', '应补回所属店铺');
+  assert.equal(data.affiliatePartners[1].shopId, 'S1');
+});
+
+test('TikTok 内容营销服务：达人/达人订单为空时给出补权限说明', async () => {
+  const service = makeService({ creatorRepository: { async listCreators() { return []; } } });
+  const partners = await service.build({ section: 'affiliate:partners', rateMap: {} });
+  assert.ok(partners.notices.some(line => line.includes('Read Seller Affiliate Collaboration')),
+    '达人为空时应说明需要补 scope');
+  assert.ok(!partners.notices.some(line => line.includes('shopId is required')), '全部店铺不应再报缺 shopId');
+  const emptyPool = {
+    async query(sql) {
+      if (sql.includes('FROM tiktok_shop_tokens')) {
+        return { rows: [{ regionGroup: 'ROW', shopId: 'S1', region: 'ID', countryCode: 'ID', countryName: '印度尼西亚' }] };
+      }
+      return { rows: [] };
+    },
+  };
+  const noOrders = makeService({ creatorRepository: { async listCreators() { return []; } }, pool: emptyPool });
+  const conversions = await noOrders.build({ section: 'affiliate:conversions', rateMap: {} });
+  assert.ok(conversions.notices.some(line => line.includes('Read Seller Affiliate Collaboration')),
+    '达人订单为空时应说明需要补 scope');
+});
+
+test('TikTok 内容营销 UI：达人/达人订单空态与跨币种口径提示', () => {
+  const source = read('web/tiktok-content-ui-v1.js');
+  assert.ok(source.includes('def.emptyText'), '空态应支持表格级文案');
+  assert.ok(/emptyText: '[^']*Read Seller Affiliate Collaboration/.test(source), '达人与达人订单表应给出补权限说明');
+  assert.ok(source.includes('summary.mixedCurrency'), '跨币种汇总应在 KPI/提示中标注口径');
 });

@@ -39,6 +39,21 @@ const MONEY_FIELDS = Object.freeze([
   'commission', 'spend', 'purchaseValue',
 ]);
 
+// 店铺表现可汇总字段（与 tiktok-performance-service 的 SUMMABLE_FIELDS 对齐），
+// 分成「金额」和「计数」两类：金额必须先按币种分别折算再相加，计数可直接相加。
+const SUMMARY_MONEY_FIELDS = Object.freeze([
+  'gmv', 'refunds', 'shippingFees',
+  'liveGmv', 'liveAttributedGmv', 'creatorLiveGmv', 'creatorLiveAttributedGmv',
+  'sellerLiveGmv', 'sellerLiveAttributedGmv',
+  'videoGmv', 'videoAttributedGmv', 'creatorVideoGmv', 'creatorVideoAttributedGmv',
+  'sellerVideoGmv', 'searchGmv', 'shopTabGmv', 'otherTrafficGmv',
+  'sellerProductCardGmv', 'affiliateProductCardGmv',
+]);
+const SUMMARY_COUNT_FIELDS = Object.freeze([
+  'ordersCount', 'itemsSold', 'customersCount', 'productImpressions', 'uniqueProductImpressions',
+  'productClicks', 'uniqueClicks', 'avgVisitors',
+]);
+
 function toNumber(value) {
   if (value === null || value === undefined || value === '') return null;
   const number = Number(value);
@@ -94,6 +109,109 @@ function attachSummaryCny(summary, rateMap, missing) {
     'affiliateProductCardGmv']) {
     summary[`${field}Cny`] = convertToCny(summary[field], currency, rateMap, missing);
   }
+  return summary;
+}
+
+function sumNullable(left, right) {
+  const a = left === null || left === undefined ? null : Number(left);
+  const b = right === null || right === undefined ? null : Number(right);
+  if (a === null && b === null) return null;
+  return (a || 0) + (b || 0);
+}
+
+/**
+ * 把一组同币种的店铺表现日行汇总成 summary 形状（与 tiktok-performance-service.summarize 对齐）。
+ * 不做任何币种加法 —— 上层负责按币种分组。
+ */
+function summarizeRows(rows) {
+  const totals = {};
+  for (const field of [...SUMMARY_MONEY_FIELDS, ...SUMMARY_COUNT_FIELDS]) totals[field] = null;
+  let currency = null;
+  let latestDate = null;
+  for (const row of rows || []) {
+    for (const field of [...SUMMARY_MONEY_FIELDS, ...SUMMARY_COUNT_FIELDS]) {
+      totals[field] = sumNullable(totals[field], row[field]);
+    }
+    if (!currency && row.currency && row.currency !== 'UNKNOWN') currency = row.currency;
+    if (row.eventDate && (!latestDate || row.eventDate > latestDate)) latestDate = row.eventDate;
+  }
+  const creatorLive = totals.creatorLiveGmv;
+  const creatorVideo = totals.creatorVideoGmv;
+  const creatorAttributedLive = totals.creatorLiveAttributedGmv;
+  const creatorAttributedVideo = totals.creatorVideoAttributedGmv;
+  return {
+    currency,
+    dayCount: (rows || []).length,
+    latestDate,
+    ...totals,
+    creatorGmv: creatorLive === null && creatorVideo === null ? null : (creatorLive || 0) + (creatorVideo || 0),
+    creatorAttributedGmv: creatorAttributedLive === null && creatorAttributedVideo === null
+      ? null
+      : (creatorAttributedLive || 0) + (creatorAttributedVideo || 0),
+  };
+}
+
+/**
+ * 跨币种汇总：每个币种分别换成人民币后再相加（绝不用一个汇率去套所有币种）。
+ * 只有一种币种时返回 null，由调用方沿用单币种汇总；跨币种时返回
+ * 以 CNY 计价的 summary（mixedCurrency=true，并附 byCurrency 明细）。
+ */
+function summarizeByCurrency(rows, rateMap, missing) {
+  const codes = new Set();
+  for (const row of rows || []) {
+    codes.add(row.currency && row.currency !== 'UNKNOWN' ? row.currency : 'UNKNOWN');
+  }
+  if (codes.size <= 1) return null;
+
+  const groups = new Map();
+  for (const row of rows || []) {
+    const code = row.currency && row.currency !== 'UNKNOWN' ? row.currency : 'UNKNOWN';
+    if (!groups.has(code)) groups.set(code, []);
+    groups.get(code).push(row);
+  }
+
+  const cnyTotals = {};
+  const countTotals = {};
+  for (const field of SUMMARY_MONEY_FIELDS) cnyTotals[field] = null;
+  for (const field of SUMMARY_COUNT_FIELDS) countTotals[field] = null;
+  const byCurrency = [];
+  let latestDate = null;
+  let cnyComplete = true;
+
+  for (const [code, list] of groups) {
+    const part = summarizeRows(list);
+    if (part.latestDate && (!latestDate || part.latestDate > latestDate)) latestDate = part.latestDate;
+    for (const field of SUMMARY_COUNT_FIELDS) {
+      countTotals[field] = sumNullable(countTotals[field], part[field]);
+    }
+    const converted = { currency: code, dayCount: part.dayCount };
+    for (const field of SUMMARY_MONEY_FIELDS) {
+      const cny = convertToCny(part[field], code, rateMap, missing);
+      if (part[field] !== null && cny === null) cnyComplete = false;
+      converted[field] = cny;
+      cnyTotals[field] = sumNullable(cnyTotals[field], cny);
+    }
+    byCurrency.push(converted);
+  }
+
+  const summary = {
+    currency: 'CNY',
+    mixedCurrency: true,
+    cnyComplete,
+    currencies: [...groups.keys()],
+    dayCount: (rows || []).length,
+    latestDate,
+    ...countTotals,
+  };
+  for (const field of SUMMARY_MONEY_FIELDS) {
+    summary[field] = cnyTotals[field];
+    summary[`${field}Cny`] = cnyTotals[field];
+  }
+  summary.creatorGmv = sumNullable(cnyTotals.creatorLiveGmv, cnyTotals.creatorVideoGmv);
+  summary.creatorAttributedGmv = sumNullable(cnyTotals.creatorLiveAttributedGmv, cnyTotals.creatorVideoAttributedGmv);
+  summary.creatorGmvCny = summary.creatorGmv;
+  summary.creatorAttributedGmvCny = summary.creatorAttributedGmv;
+  summary.byCurrency = byCurrency;
   return summary;
 }
 
@@ -306,13 +424,22 @@ class TikTokContentService {
     return rows;
   }
 
-  /** 达人表现（Shop Open API 同步落库）。 */
-  async listAffiliatePartners({ regionGroup, shopId, startDate, endDate, limit = 500 } = {}) {
+  /** 达人表现（Shop Open API 同步落库）；「全部店铺」时逐店读取后合并，避免缺 shopId 报错。 */
+  async listAffiliatePartners({ regionGroup, shopId, shopIds = [], startDate, endDate, limit = 500 } = {}) {
     if (!this.creatorRepository || typeof this.creatorRepository.listCreators !== 'function') return [];
-    const rows = await this.creatorRepository.listCreators({
-      regionGroup, shopId: shopId || null, startDate, endDate,
-      limit: Math.min(limit, 1000),
-    });
+    const targets = shopId ? [String(shopId)] : (shopIds || []).map(String).filter(Boolean);
+    if (!targets.length) return [];
+    const cap = Math.min(limit, 1000);
+    const collected = [];
+    for (const target of targets) {
+      const part = await this.creatorRepository.listCreators({
+        regionGroup, shopId: target, startDate, endDate, limit: cap,
+      });
+      // 仓储的 listCreators 不返回 shop_id（按单店查的），这里补回所属店铺用于展示。
+      collected.push(...(part || []).map(row => ({ ...row, shopId: row.shopId || target })));
+    }
+    collected.sort((a, b) => (Number(b.gmv) || 0) - (Number(a.gmv) || 0));
+    const rows = collected.slice(0, cap);
     return (rows || []).map(row => ({
       shopId: String(row.shopId || ''),
       eventDate: row.eventDate || null,
@@ -446,17 +573,18 @@ class TikTokContentService {
     const allowedShopIds = shops.map(shop => String(shop.shopId));
 
     // 店铺表现是三个页签 KPI 的共同来源；只在允许访问的店铺有数据时返回。
+    // ★ 先按可见店铺过滤，再算汇总 —— 既避免跨店泄露，也保证 KPI 与明细范围一致。
     let daily = [];
     let summary = null;
     if (this.performanceRepository) {
-      [daily, summary] = await Promise.all([
-        this.performanceRepository.listDaily({ regionGroup: group, shopId: shopId || null, startDate, endDate }),
-        this.performanceRepository.summarize({ regionGroup: group, shopId: shopId || null, startDate, endDate }),
-      ]);
-      // 非超管 / 指定店铺时再按可见店铺白名单过滤一次，防止跨店泄露。
+      daily = await this.performanceRepository.listDaily({
+        regionGroup: group, shopId: shopId || null, startDate, endDate,
+      });
       if (shopId || !isSuperAdmin) {
         daily = daily.filter(row => allowedShopIds.includes(String(row.shopId)));
       }
+      // 多币种（如 MYR + IDR + SGD）不能直接相加：先按币种分别折人民币再合计。
+      summary = summarizeByCurrency(daily, rateMap, missing) || summarizeRows(daily);
     }
 
     const derived = this.dailyRowsFromPerformance(daily, shopsById);
@@ -497,11 +625,18 @@ class TikTokContentService {
       includedFields.push('affiliateDaily');
     }
     if (wants.affiliatePartners) {
-      data.affiliatePartners = await this.listAffiliatePartners({ regionGroup: group, shopId, startDate, endDate })
-        .catch(error => {
-          notices.push(`达人表现读取失败：${error.message || String(error)}（需 Read Seller Affiliate Collaboration scope）`);
-          return [];
-        });
+      let partnersError = null;
+      data.affiliatePartners = await this.listAffiliatePartners({
+        regionGroup: group, shopId, shopIds: allowedShopIds, startDate, endDate,
+      }).catch(error => {
+        partnersError = error;
+        return [];
+      });
+      if (partnersError) {
+        notices.push(`达人表现读取失败：${partnersError.message || String(partnersError)}（需 Read Seller Affiliate Collaboration scope）`);
+      } else if (!data.affiliatePartners.length) {
+        notices.push('暂无达人明细：达人搜索/表现端点需要 TikTok 应用具备 Read Seller Affiliate Collaboration 权限（缺权限时平台返回 105005）；补授权并完成达人同步后即可出数。');
+      }
       includedFields.push('affiliatePartners');
     }
     if (wants.affiliateContents) {
@@ -516,11 +651,17 @@ class TikTokContentService {
       includedFields.push('affiliateContents');
     }
     if (wants.affiliateConversions) {
+      let conversionsError = null;
       data.affiliateConversions = await this.listAffiliateConversions({ regionGroup: group, shopId })
         .catch(error => {
-          notices.push(`达人订单读取失败：${error.message || String(error)}（需 Read Seller Affiliate Collaboration scope）`);
+          conversionsError = error;
           return [];
         });
+      if (conversionsError) {
+        notices.push(`达人订单读取失败：${conversionsError.message || String(conversionsError)}（需 Read Seller Affiliate Collaboration scope）`);
+      } else if (!data.affiliateConversions.length) {
+        notices.push('暂无达人订单明细：达人订单端点需要 TikTok 应用具备 Read Seller Affiliate Collaboration 权限（缺权限时平台返回 105005）；补授权并同步后可查看逐笔转化订单。');
+      }
       includedFields.push('affiliateConversions');
     }
 
