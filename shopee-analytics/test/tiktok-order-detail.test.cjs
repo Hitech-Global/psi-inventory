@@ -40,6 +40,16 @@ function createPool() {
         return { rows: [{ raw_json: { order_id: 'O-1', currency: 'MYR', revenue_amount: '100',
           fee_and_tax_amount: '-10', settlement_amount: '90', sku_transactions: [] } }] };
       }
+      if (sql.includes("dataset = 'orderTracking'")) {
+        return { rows: [{ raw_json: { order_id: 'O-1', tracking: [
+          { description: 'Delivered', action_code: 50101, update_time_millis: 1767000000000 },
+        ] } }] };
+      }
+      if (sql.includes("dataset = 'affiliateOrders'")) {
+        return { rows: [{ raw_json: { id: 'O-1', order_id: 'O-1', product_id: 'P-1',
+          settlement_status: 'SETTLED', commission_rate: '1550',
+          estimated_paid_commission: { amount: '15.5', currency: 'MYR' } } }] };
+      }
       if (sql.includes("dataset = 'productDetail'")) {
         return { rows: [{ raw_json: { id: 'P-1', title: 'Keyboard', brand: 'Brand', package_weight: { value: 1, unit: 'kg' } } }] };
       }
@@ -60,6 +70,10 @@ test('订单详情返回买家、支付、物流、商品费用、退货与结�
   assert.equal(row.items[0].platformDiscount, 5);
   assert.equal(row.returns[0].return_id, 'R-1');
   assert.equal(row.settlement.settlement_amount, '90');
+  assert.equal(row.tracking[0].description, 'Delivered');
+  assert.equal(row.tracking[0].occurredAt, new Date(1767000000000).toISOString());
+  assert.equal(row.affiliateOrders[0].commissionRate, 15.5);
+  assert.equal(row.affiliateOrders[0].estimatedPaidCommission.amount, 15.5);
   assert.equal(row.productDetails[0].brand, 'Brand');
 });
 
@@ -72,6 +86,7 @@ test('订单详情人民币换算覆盖主订单、商品、退款与结算', as
   assert.equal(result.payment.fees.find(x => x.key === 'platform_discount').valueCny, 10);
   assert.equal(result.returns[0].refundTotalCny, 40);
   assert.equal(result.settlement.settlement_amountCny, 180);
+  assert.equal(result.affiliateOrders[0].estimatedPaidCommission.amountCny, 31);
 });
 
 test('订单不存在时返回 null', async () => {

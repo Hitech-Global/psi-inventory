@@ -140,6 +140,12 @@ function toIsoFromUnixSeconds(value) {
   return new Date(seconds * 1000).toISOString();
 }
 
+function toIsoFromUnixMillis(value) {
+  const millis = Number(value);
+  if (!Number.isFinite(millis) || millis <= 0) return null;
+  return new Date(millis).toISOString();
+}
+
 function objectValue(value) {
   return value && typeof value === 'object' && !Array.isArray(value) ? value : {};
 }
@@ -222,6 +228,48 @@ function normalizeOrderLogistics(raw) {
     deliverySlaTime: toIsoFromUnixSeconds(source.delivery_sla_time),
     rtsTime: toIsoFromUnixSeconds(source.rts_time),
     packages: arrayValue(source.packages).map(item => objectValue(item)),
+  };
+}
+
+function normalizeTracking(raw) {
+  const source = objectValue(raw);
+  return arrayValue(source.tracking).map(item => objectValue(item)).map(item => ({
+    description: textValue(item.description),
+    actionCode: toNumber(item.action_code),
+    occurredAt: toIsoFromUnixMillis(item.update_time_millis),
+  })).filter(item => item.description || item.occurredAt || item.actionCode !== null)
+    .sort((a, b) => String(a.occurredAt || '').localeCompare(String(b.occurredAt || '')));
+}
+
+function normalizeMoneyObject(value) {
+  const money = objectValue(value);
+  return {
+    amount: toNumber(money.amount),
+    currency: textValue(money.currency),
+  };
+}
+
+function normalizeAffiliateOrder(raw) {
+  const source = objectValue(raw);
+  const rate = value => {
+    const number = Number(value);
+    return Number.isFinite(number) ? number / 100 : null;
+  };
+  return {
+    orderId: textValue(source.id || source.order_id),
+    productId: textValue(source.product_id),
+    skuName: textValue(source.sku_name),
+    sellerSku: textValue(source.seller_sku),
+    contentType: textValue(source.content_type),
+    contentId: textValue(source.content_id),
+    settlementStatus: textValue(source.settlement_status),
+    commissionRate: rate(source.commission_rate),
+    partnerCommissionRate: rate(source.partner_commission_rate),
+    shopAdsCommissionRate: rate(source.shop_ads_commission_rate),
+    estimatedCommissionBase: normalizeMoneyObject(source.estimated_commission_base),
+    estimatedPaidCommission: normalizeMoneyObject(source.estimated_paid_commission),
+    estimatedPaidPartnerCommission: normalizeMoneyObject(source.estimated_paid_partner_commission),
+    deliveryTime: toIsoFromUnixSeconds(source.delivery_time),
   };
 }
 
@@ -907,10 +955,12 @@ class TikTokQueryRepository {
       items: [],
       returns: [],
       settlement: null,
+      tracking: [],
+      affiliateOrders: [],
       productDetails: [],
     };
 
-    const [itemsResult, returnsResult, settlementResult] = await Promise.all([
+    const [itemsResult, returnsResult, settlementResult, trackingResult, affiliateResult] = await Promise.all([
       this.pool.query(
         `SELECT product_id AS "productId", sku_id AS "skuId", product_name AS "productName",
                 sku_name AS "skuName", raw_json AS "rawJson", quantity,
@@ -933,6 +983,20 @@ class TikTokQueryRepository {
           WHERE region_group = $1 AND shop_id = $2 AND dataset = 'statementTransactions'
             AND (raw_json->>'order_id' = $3 OR record_key = $3)
           ORDER BY synced_at DESC LIMIT 1`,
+        [regionGroup, String(row.shopId), id],
+      ),
+      this.pool.query(
+        `SELECT raw_json FROM tiktok_openapi_details
+          WHERE region_group = $1 AND shop_id = $2 AND dataset = 'orderTracking'
+            AND (raw_json->>'order_id' = $3 OR record_key = $3)
+          ORDER BY synced_at DESC LIMIT 1`,
+        [regionGroup, String(row.shopId), id],
+      ),
+      this.pool.query(
+        `SELECT raw_json FROM tiktok_openapi_details
+          WHERE region_group = $1 AND shop_id = $2 AND dataset = 'affiliateOrders'
+            AND (raw_json->>'order_id' = $3 OR raw_json->>'id' = $3 OR record_key = $3)
+          ORDER BY synced_at DESC`,
         [regionGroup, String(row.shopId), id],
       ),
     ]);
@@ -970,6 +1034,9 @@ class TikTokQueryRepository {
     row.skuCount = new Set(row.items.map(item => item.skuId || item.sellerSku || item.skuName).filter(Boolean)).size;
     row.returns = returnsResult.rows.map(item => objectValue(item.raw_json));
     row.settlement = settlementResult.rows[0] ? objectValue(settlementResult.rows[0].raw_json) : null;
+    row.tracking = trackingResult.rows[0] ? normalizeTracking(trackingResult.rows[0].raw_json) : [];
+    row.affiliateOrders = affiliateResult.rows.map(item => normalizeAffiliateOrder(item.raw_json))
+      .filter(item => item.orderId === id);
     const productIds = [...new Set(row.items.map(item => String(item.productId || '')).filter(Boolean))];
     const productsResult = productIds.length ? await this.pool.query(
       `SELECT raw_json FROM tiktok_openapi_details

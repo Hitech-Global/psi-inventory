@@ -266,6 +266,10 @@ renderTikTokOrderDetailEnriched({
   payment: { fees: [{ label: '平台折扣', value: 10, valueCny: 15 }] },
   returns: [{ return_id: 'R-1', return_status: 'REQUESTED', return_reason_text: 'Not needed', refund_amount: { currency: 'MYR', refund_total: '20' }, refundTotalCny: 30 }],
   settlement: { currency: 'MYR', revenue_amount: '100', fee_and_tax_amount: '-10', settlement_amount: '90', sku_transactions: [] },
+  tracking: [{ description: 'Package delivered', occurredAt: '2026-12-29T08:00:00.000Z', actionCode: 50101 }],
+  affiliateOrders: [{ orderId: PAYLOAD.rows[0].orderId, productId: 'P-1', contentType: 'VIDEO',
+    settlementStatus: 'SETTLED', commissionRate: 15.5,
+    estimatedPaidCommission: { amount: 15.5, currency: 'MYR', amountCny: 31 } }],
   productDetails: [{
     id: 'P-1',
     title: 'Test Product',
@@ -286,6 +290,9 @@ assert.match(enrichedHtml, /净结算/, '完整详情要显示结算金额');
 assert.match(enrichedHtml, /重量 0\.1 KILOGRAM/, '包装重量必须格式化为可读文本');
 assert.match(enrichedHtml, /尺寸 长 10 × 宽 10 × 高 10 CENTIMETER/, '包装尺寸必须格式化为可读文本');
 assert.doesNotMatch(enrichedHtml, /&quot;unit&quot;/, '包装信息不能直接展示原始 JSON');
+assert.match(enrichedHtml, /Package delivered/, '完整详情要显示物流轨迹');
+assert.match(enrichedHtml, /联盟推广与佣金/, '完整详情要显示联盟佣金区块');
+assert.match(enrichedHtml, /15\.5%/, '联盟佣金率必须按百分比显示');
 assert.match(enrichedHtml, /商品成本与利润未由当前平台接口提供/, '不可提供的字段必须如实说明');
 
 // ★ 不存在的订单号不能把弹窗打开（否则会弹一个空壳）

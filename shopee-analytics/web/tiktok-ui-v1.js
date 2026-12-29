@@ -2208,6 +2208,18 @@
     return parts.join('；');
   }
 
+  function orderDetailTrackingTimeline(tracking) {
+    const rows = Array.isArray(tracking) ? tracking : [];
+    if (!rows.length) {
+      return '<div class="order-detail-row"><span class="order-detail-row-value is-muted">尚未同步到完整物流轨迹。</span></div>';
+    }
+    return '<div class="tk-detail-timeline">' + rows.map(function (item) {
+      return '<div class="tk-detail-timeline-item"><span class="tk-detail-timeline-dot"></span>'
+        + '<time>' + escapeHtml(orderDetailTime(item.occurredAt)) + '</time>'
+        + '<p>' + escapeHtml(item.description || ('轨迹节点 ' + (item.actionCode ?? ''))) + '</p></div>';
+    }).join('') + '</div>';
+  }
+
   const ORDER_ITEM_MONEY_FIELDS = [
     ['originalPrice', '原价'], ['salePrice', '销售价'], ['unitPrice', '下单单价'],
     ['sellerDiscount', '卖家折扣'], ['platformDiscount', '平台折扣'],
@@ -2364,6 +2376,8 @@
       + orderDetailLine('预计送达', orderDetailTime(logistics.deliverySlaTime))
       + orderDetailLine('退仓时间', orderDetailTime(logistics.rtsTime))
       + orderDetailLine('包裹数量', logistics.packages && logistics.packages.length ? logistics.packages.length : null)
+      + '<div class="tk-detail-subtitle">完整物流轨迹</div>'
+      + orderDetailTrackingTimeline(row.tracking)
       + '</section>';
 
     html += '<section class="order-detail-card"><div class="order-detail-card-title">商品明细</div>'
@@ -2425,6 +2439,29 @@
             + orderDetailMoneyLine('SKU 净结算', line.settlement_amount, line.settlement_amountCny, statement.currency || currency)
             + fees + '</div>';
         }).join('') + '</div></details>';
+    }
+    html += '</section>';
+
+    const affiliateOrders = Array.isArray(row.affiliateOrders) ? row.affiliateOrders : [];
+    html += '<section class="order-detail-card"><div class="order-detail-card-title">联盟推广与佣金（' + affiliateOrders.length + '）</div>';
+    if (!affiliateOrders.length) {
+      html += '<div class="order-detail-row"><span class="order-detail-row-value is-muted">该订单暂无已同步的联盟记录；若已开通联盟，请补 Read Seller Affiliate Collaboration 授权后同步。</span></div>';
+    } else {
+      html += affiliateOrders.map(function (affiliate) {
+        const moneyCurrency = affiliate.estimatedPaidCommission?.currency || currency;
+        return '<div class="tk-detail-refund">'
+          + orderDetailLine('联盟订单号', affiliate.orderId, true)
+          + orderDetailLine('商品 ID', affiliate.productId, true)
+          + orderDetailLine('SKU', affiliate.skuName || affiliate.sellerSku)
+          + orderDetailLine('内容类型', affiliate.contentType)
+          + orderDetailLine('内容 ID', affiliate.contentId, true)
+          + orderDetailLine('结算状态', affiliate.settlementStatus)
+          + orderDetailLine('联盟佣金率', isMissing(affiliate.commissionRate) ? null : formatNumber(affiliate.commissionRate) + '%')
+          + orderDetailLine('合伙人佣金率', isMissing(affiliate.partnerCommissionRate) ? null : formatNumber(affiliate.partnerCommissionRate) + '%')
+          + orderDetailMoneyLine('预估佣金', affiliate.estimatedPaidCommission?.amount, affiliate.estimatedPaidCommission?.amountCny, moneyCurrency)
+          + orderDetailMoneyLine('预估合伙人佣金', affiliate.estimatedPaidPartnerCommission?.amount, affiliate.estimatedPaidPartnerCommission?.amountCny, moneyCurrency)
+          + '</div>';
+      }).join('');
     }
     html += '</section>';
 

@@ -275,6 +275,13 @@ function attachTikTokOrderDetailCny(detail, rateMap) {
       line.refundTotalCny = refundConvert(line.refund_amount?.refund_total);
     }
   }
+  for (const affiliate of detail.affiliateOrders || []) {
+    const affiliateCurrency = affiliate.estimatedPaidCommission?.currency || currency;
+    const affiliateConvert = value => convertToCny(value, affiliateCurrency, rateMap, missing);
+    affiliate.estimatedCommissionBase.amountCny = affiliateConvert(affiliate.estimatedCommissionBase.amount);
+    affiliate.estimatedPaidCommission.amountCny = affiliateConvert(affiliate.estimatedPaidCommission.amount);
+    affiliate.estimatedPaidPartnerCommission.amountCny = affiliateConvert(affiliate.estimatedPaidPartnerCommission.amount);
+  }
   const statement = detail.settlement;
   if (statement) {
     for (const key of ['revenue_amount', 'fee_and_tax_amount', 'shipping_cost_amount', 'settlement_amount']) {

@@ -84,6 +84,13 @@ const ENDPOINTS = Object.freeze({
     regionGroups: [REGION_GROUPS.ROW, REGION_GROUPS.US],
     scope: 'Order Information',
   },
+  orderTracking: {
+    method: 'GET',
+    path: '/fulfillment/202309/orders/{order_id}/tracking',
+    requiresShopCipher: true,
+    regionGroups: [REGION_GROUPS.ROW, REGION_GROUPS.US],
+    scope: 'Fulfillment Information',
+  },
 
   // ---- 商品 ----
   productSearch: {

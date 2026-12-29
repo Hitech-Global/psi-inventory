@@ -77,6 +77,15 @@ const DATASET_CATALOG = Object.freeze([
     ],
   },
   {
+    dataset: 'orderTracking', endpointKey: 'orderTracking', name: '物流轨迹',
+    domain: '物流', availability: 'live', source: 'details', scope: 'Fulfillment Information',
+    note: '按订单同步平台物流轨迹；未发货或平台尚未生成轨迹时返回空数组',
+    columns: [
+      { key: 'order_id', label: '订单号' },
+      { key: 'tracking', label: '轨迹节点数', format: 'arrayLen' },
+    ],
+  },
+  {
     dataset: 'productSearch', endpointKey: 'productSearch', name: '商品搜索',
     domain: '商品', availability: 'live', source: 'existing', scope: 'Product Basic',
     note: '「商品信息」页已完整显示商品名/ID/状态/售价/SKU/库存',
@@ -917,17 +926,20 @@ class TikTokOpenApiDetailsService {
       return { records, snapshots };
     }
 
-    if (dataset === 'statementTransactions') {
+    if (dataset === 'statementTransactions' || dataset === 'orderTracking') {
       const orders = await this.pool.query(
         `SELECT order_id, order_date FROM tiktok_orders WHERE shop_id=$1 ORDER BY order_date DESC NULLS LAST LIMIT $2`,
         [shopId, limit],
       );
       for (const row of orders.rows) {
         const { data, request } = await this.request({
-          endpointKey: 'statementTransactions', params: { order_id: row.order_id }, credentials,
+          endpointKey: spec.endpointKey, params: { order_id: row.order_id }, credentials,
         });
         snapshots.push({ request, response: data });
-        push(data.order_id || row.order_id, data, row.order_date);
+        const record = dataset === 'orderTracking'
+          ? { ...(data && typeof data === 'object' ? data : {}), order_id: (data && data.order_id) || row.order_id }
+          : data;
+        push(record.order_id || row.order_id, record, row.order_date);
         if (records.length >= limit) break;
       }
       return { records, snapshots };

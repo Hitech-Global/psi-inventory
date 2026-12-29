@@ -2226,6 +2226,14 @@ details.shop-add>.connections-add-note{margin-top:10px}
 .tk-detail-fee-line b .fx-cny,.tk-detail-fee-line b .fx-original{display:block;margin:0;white-space:nowrap}
 .tk-detail-refund{padding:10px 0;border-top:1px dashed var(--line)}
 .tk-detail-refund:first-child{border-top:0}
+.tk-detail-subtitle{margin:12px 0 8px;color:var(--ink-3);font-size:10.5px;font-weight:700;letter-spacing:.02em}
+.tk-detail-timeline{position:relative;margin:4px 0 2px;padding-left:18px}
+.tk-detail-timeline:before{content:"";position:absolute;left:4px;top:5px;bottom:5px;width:1px;background:var(--line)}
+.tk-detail-timeline-item{position:relative;padding:0 0 11px}
+.tk-detail-timeline-item:last-child{padding-bottom:0}
+.tk-detail-timeline-dot{position:absolute;left:-17px;top:4px;width:7px;height:7px;border:2px solid var(--card);border-radius:50%;background:var(--accent,#ee4d2d);box-sizing:content-box}
+.tk-detail-timeline-item time{display:block;color:var(--ink-3);font-size:10px;font-variant-numeric:tabular-nums;line-height:1.5}
+.tk-detail-timeline-item p{margin:2px 0 0;font-size:11.5px;line-height:1.55;overflow-wrap:anywhere}
 @media(max-width:680px){.tk-detail-table{min-width:760px}.order-detail-row-label{flex-basis:74px}}
 @media(max-width:800px){.order-detail-body{padding:12px}.order-detail-facts{grid-template-columns:1fr 1fr}}
 

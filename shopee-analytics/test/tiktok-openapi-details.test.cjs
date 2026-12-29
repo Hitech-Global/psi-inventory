@@ -16,19 +16,19 @@ const {
 const root = path.join(__dirname, '..');
 const read = p => fs.readFileSync(path.join(root, p), 'utf8');
 
-test('目录覆盖 19 个只读端点，状态分类与汇总一致', () => {
-  assert.equal(DATASET_CATALOG.length, 19);
+test('目录覆盖 20 个只读端点，状态分类与汇总一致', () => {
+  assert.equal(DATASET_CATALOG.length, 20);
   const summary = catalogSummary();
-  assert.equal(summary.total, 19);
-  assert.equal(summary.live + summary.scope + summary.region, 19);
+  assert.equal(summary.total, 20);
+  assert.equal(summary.live + summary.scope + summary.region, 20);
   assert.equal(summary.scope, 6, '订单 3 项 + 达人 3 项需补 scope');
   assert.equal(summary.region, 2, 'SPS 概览与指标仅美国站开放');
-  assert.equal(summary.live, 11);
+  assert.equal(summary.live, 12);
   // 精确分布由目录本身决定，避免后续新增端点时断言失效
   assert.equal(DATASET_CATALOG.filter(x => x.availability === 'scope').length, summary.scope);
   assert.equal(DATASET_CATALOG.filter(x => x.availability === 'region').length, summary.region);
   const datasets = new Set(DATASET_CATALOG.map(x => x.dataset));
-  assert.equal(datasets.size, 19, 'dataset 必须唯一');
+  assert.equal(datasets.size, 20, 'dataset 必须唯一');
 });
 
 test('错误分类区分 scope 缺失、区域限制与网络不可达', () => {
@@ -66,6 +66,7 @@ test('syncShop 按实测参数调用端点并把结果落明细表与原始快�
       if (opts.path.includes('/promotion/202309/activities/search')) return { activities: [{ id: 'a1', title: '折扣' }], total_count: 1 };
       if (opts.path.includes('/analytics/202509/shop_skus/performance')) return { skus: [{ id: 'sku1', gmv: '100' }], total_count: 1 };
       if (opts.path.includes('/finance/202501/orders/')) return { order_id: '587116914562795460', settlement_amount: '10' };
+      if (opts.path.includes('/fulfillment/202309/orders/') && opts.path.includes('/tracking')) return { order_id: '587116914562795460', tracking: [{ description: 'Delivered', action_code: 50101, update_time_millis: 1767000000000 }] };
       if (opts.path.includes('/product/202309/products/')) return { id: '1734579213432095801', title: '键盘' };
       throw new Error(`unexpected path ${opts.path}`);
     },
@@ -76,13 +77,13 @@ test('syncShop 按实测参数调用端点并把结果落明细表与原始快�
   const service = new TikTokOpenApiDetailsService({ pool, client, tokenManager, appKey: 'k', regionGroup: 'ROW' });
   const result = await service.syncShop({
     shopId: '7494467895408886841',
-    datasets: ['inventorySearch', 'promotionActivities', 'shopSkuPerformance', 'statementTransactions', 'productDetail'],
+    datasets: ['inventorySearch', 'promotionActivities', 'shopSkuPerformance', 'statementTransactions', 'orderTracking', 'productDetail'],
     startDate: '2026-12-01',
     endDate: '2026-12-25',
     limit: 10,
   });
   assert.equal(result.ok, true, JSON.stringify(result.steps));
-  assert.equal(result.syncedCount, 5);
+  assert.equal(result.syncedCount, 6);
   assert.ok(queries.some(q => q.sql.includes('CREATE TABLE IF NOT EXISTS tiktok_openapi_details')));
   assert.ok(queries.some(q => q.sql.includes('INSERT INTO tiktok_openapi_details')));
   assert.ok(queries.some(q => q.sql.includes('INSERT INTO tiktok_raw_api_snapshots')));
@@ -94,6 +95,8 @@ test('syncShop 按实测参数调用端点并把结果落明细表与原始快�
   const sku = calls.find(c => c.path.includes('/analytics/202509/shop_skus/performance'));
   assert.equal(sku.query.start_date_ge, '2026-12-01');
   assert.equal(sku.query.end_date_lt, '2026-12-26');
+  const tracking = calls.find(c => c.path.includes('/fulfillment/202309/orders/') && c.path.includes('/tracking'));
+  assert.ok(tracking, '物流轨迹必须按订单调用 tracking 接口');
 });
 
 test('shopSkuPerformance 未提供日期时自动补平台必填时间窗', async () => {
