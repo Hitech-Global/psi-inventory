@@ -571,6 +571,7 @@ function switchView(view) {
   if (view === 'traffic') view = 'ads';
   releaseHiddenHeavyViews(view);
   state.view = view;
+  document.body.dataset.view = view;
   const globalFilter = document.querySelector('.app-main > .filter-card.multi-filter');
   if (globalFilter) globalFilter.hidden = view === 'tiktok-orders';
   // ★ 侧边栏「流量诊断」在这三个页签下都要保持高亮。
@@ -5924,6 +5925,7 @@ function restoreLocaleUiState() {
   const adsType = ['manual', 'auto', 'groups'].includes(saved.adsType) ? saved.adsType : 'manual';
   const adStatus = ['all', 'ongoing', 'paused', 'ended', 'deleted'].includes(saved.adStatus) ? saved.adStatus : 'all';
   state.view = view;
+  document.body.dataset.view = view;
   const globalFilter = document.querySelector('.app-main > .filter-card.multi-filter');
   if (globalFilter) globalFilter.hidden = view === 'tiktok-orders';
   state.adsType = adsType;

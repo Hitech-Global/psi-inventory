@@ -412,7 +412,7 @@
   }
   function freshnessHtml(data) {
     const rows = (data.items || []).map(i => {
-      const tone = i.state === 'fresh' ? 'good' : (i.state === 'stale' ? 'warn' : 'bad');
+      const tone = i.state === 'fresh' ? 'good' : (i.state === 'stale' || i.state === 'old' ? 'warn' : 'bad');
       const label = { fresh: '新鲜', stale: '陈旧', old: '过期', never: '从未同步', unavailable: '不可查' }[i.state] || i.state;
       const syncText = i.hoursAgo === null ? '—' : `${i.hoursAgo} 小时前`;
       const dateLine = i.lastDate ? `<small class="opt-fresh-sub">截至 ${esc(i.lastDate)}</small>` : '';
@@ -432,7 +432,7 @@
         <td>${esc(i.label)}</td>
         <td><strong>${syncText}</strong>${dateLine}</td>
         <td class="opt-fresh-coverage">${coverage}</td>
-        <td><span class="matrix-pill tone-${tone}">${label}</span></td>
+        <td><span class="status-dot-text tone-${tone}"><i class="status-dot" aria-hidden="true"></i>${label}</span></td>
         <td>${reason}</td>
       </tr>`;
     }).join('');
