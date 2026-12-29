@@ -265,24 +265,21 @@
     const key = rowKey('activities', row);
     if (state.detailLoading.has(key)) return '<span class="apps-note-detail">补全中…</span>';
     if (state.detailCache.has(key)) {
+      if (!items.length) return '<span class="apps-note-detail">官方未返回商品明细</span>';
       return `<span class="erp-cell-stack"><span class="erp-count-text">${num(new Set(items.map(x => x.productId)).size)} 个商品 / ${num(items.length)} 个规格</span>`
         + `<button type="button" class="erp-expand-btn" data-promo-all="${esc(key)}">查看全部明细</button></span>`;
     }
     return `<button type="button" class="erp-expand-btn erp-fetch-btn" data-promo-fetch="${esc(key)}">补全详情</button>`;
   }
-  function discountRowHtml(row, items, extraCount) {
-    const key = rowKey('activities', row);
-    const loaded = state.detailCache.has(key);
+  function discountRowHtml(row, items) {
+    const loaded = state.detailCache.has(rowKey('activities', row));
     const skuTail = loaded && items.length ? skuCells(items[0], row.discountSummary) : emptySkuCells();
     const first = `<tr class="erp-discount-main-row">${activityHeadCells(row).map(x => `<td>${x}</td>`).join('')}<td>${countCell(row, items)}</td>`
       + skuTail.map(x => `<td>${x}</td>`).join('') + '</tr>';
     if (!loaded || items.length < 2) return first;
-    const preview = items.slice(1, 3).map(sku =>
+    // 仅预览 1 条规格；完整明细统一由主行「查看全部明细」进入，避免重复行与重复按钮。
+    return first + items.slice(1, 2).map(sku =>
       `<tr class="erp-discount-continuation"><td colspan="6" class="erp-discount-continuation-gap"></td>${skuCells(sku, '').map(x => `<td>${x}</td>`).join('')}</tr>`).join('');
-    const extra = extraCount > 0
-      ? `<tr class="erp-discount-continuation"><td colspan="6" class="erp-discount-continuation-gap"></td><td colspan="11"><button type="button" class="erp-expand-btn" data-promo-all="${esc(key)}">查看全部（另 ${num(extraCount)} 条规格）</button></td></tr>`
-      : '';
-    return first + preview + extra;
   }
 
   function rowsOf(tab) {
@@ -337,7 +334,7 @@
     const scope = state.shopId
       ? (shop ? (shop.displayName || `Shop ${state.shopId}`) : `Shop ${state.shopId}`)
       : `全部店铺汇总（${state.shops.length} 家）`;
-    el.textContent = `${scope} · 最近同步 ${synced}（合计与明细按筛选；能力覆盖为累计）`;
+    el.textContent = `${scope} · 最近同步 ${synced}`;
   }
   function mountPager(tab, total) {
     const size = Number(state.size[tab]) || 20;
@@ -407,11 +404,11 @@
     const html = pageRows.map(row => {
       const items = productSkuRows(row);
       if (state.detailCache.has(rowKey('activities', row))) detailCount += items.length;
-      return discountRowHtml(row, items, Math.max(0, items.length - 3));
+      return discountRowHtml(row, items);
     }).join('');
     host.innerHTML = html || `<tr><td colspan="17" class="empty">${all.length ? '没有符合筛选条件的结果。' : '暂无商品折扣活动，可点击右上角「刷新」重新读取。'}</td></tr>`;
     const detailInfo = $('tiktokPromoDiscountDetailTotal');
-    if (detailInfo) detailInfo.textContent = detailCount ? ` · 当前页已补全 ${num(detailCount)} 条规格` : '';
+    if (detailInfo) detailInfo.textContent = detailCount ? ` · 已补全 ${num(detailCount)} 条规格` : '';
     host.onclick = event => {
       const fetchBtn = event.target.closest && event.target.closest('[data-promo-fetch]');
       if (fetchBtn) { fetchActivityDetail(fetchBtn.dataset.promoFetch); return; }
@@ -716,9 +713,8 @@
     });
   }
   async function renderView({ shopId } = {}) {
+    // 店铺范围由顶部全局「店铺」框统一控制，本页不再放重复下拉。
     if (shopId !== undefined) state.shopId = shopId === null ? '' : String(shopId);
-    const select = $('tiktokPromotionsSelect');
-    if (select) select.value = state.shopId || '';
     if (!state.shops.length) await loadShops();
     await load();
   }

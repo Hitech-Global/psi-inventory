@@ -65,7 +65,7 @@ const TIKTOK_VIEWS = Object.freeze([
 // ★ TikTok 各页签各自的店铺下拉框。
 const TIKTOK_SHOP_PICKERS = Object.freeze([
   'tiktokShopSelect', 'tiktokOrdersSelect', 'tiktokProductsSelect', 'tiktokStoreSelect', 'tiktokAdsDiagnosisSelect',
-  'tiktokHealthSelect', 'tiktokCreatorsSelect', 'tiktokPromotionsSelect', 'tiktokFunnelSelect', 'tiktokOpenApiSelect',
+  'tiktokHealthSelect', 'tiktokCreatorsSelect', 'tiktokFunnelSelect', 'tiktokOpenApiSelect',
 ]);
 
 function isTikTokView(view) {
@@ -6916,7 +6916,6 @@ $('#funnelProductsGroupToggle')?.addEventListener('click', () => {
     }],
     ['tiktokProductsSelect', loadTikTokProductCatalog],
     ['tiktokFunnelSelect', loadTikTokFunnel],
-    ['tiktokPromotionsSelect', loadTikTokPromotions],
     ['tiktokOpenApiSelect', loadTikTokOpenApi],
   ]) {
     $('#' + id)?.addEventListener('change', (event) => {

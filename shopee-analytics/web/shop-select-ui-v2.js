@@ -22,7 +22,7 @@
     'shopSelect',
     'tiktokShopSelect', 'tiktokOrdersSelect', 'tiktokProductsSelect', 'tiktokStoreSelect',
     'tiktokAdsDiagnosisSelect', 'tiktokHealthSelect', 'tiktokCreatorsSelect',
-    'tiktokPromotionsSelect', 'tiktokFunnelSelect', 'tiktokOpenApiSelect',
+    'tiktokFunnelSelect', 'tiktokOpenApiSelect',
     'adGroupTargetShop', 'shopTrafficTargetShop', 'sellerCentreAdShop',
   ];
   const SELECTOR = ['select[data-shop-picker]', ...PICKER_IDS.map(id => '#' + id)].join(',');

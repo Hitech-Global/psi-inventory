@@ -144,11 +144,11 @@ test('后端路由与前端契约全部就位', () => {
   assert.ok(router.includes("router.get('/tiktok/shops/:shopId/promotions/:activityId/detail'"));
   assert.ok(html.includes('data-view="tiktok-promotions"'));
   assert.ok(html.includes('id="view-tiktok-promotions"'));
-  assert.ok(html.includes('id="tiktokPromotionsSelect"'));
+  assert.ok(!html.includes('id="tiktokPromotionsSelect"'), '店铺活动页不应重复放店铺下拉');
   assert.ok(app.includes("'tiktok-promotions', 'tiktok-funnel'"), 'TikTok 视图集合缺少店铺活动');
   assert.ok(app.includes("'tiktok-promotions': ['/tiktok-promotions-ui-v1.js']"), '缺少按需模块映射');
   assert.ok(app.includes('loadTikTokPromotions'));
-  assert.ok(app.includes("'tiktokPromotionsSelect'"));
+  assert.ok(!app.includes("'tiktokPromotionsSelect'"), 'app.js 不应再绑定已删除的店铺活动下拉');
   assert.ok(server.includes("'/tiktok-promotions-ui-v1.js'"), '静态资源白名单缺少新 UI 模块');
   assert.ok(ui.includes('/promotions/:activityId/detail'), '详情弹窗缺少官方补全入口');
   assert.ok(ui.includes('exportCsv'), '页面应支持 CSV 导出');
@@ -161,7 +161,7 @@ test('后端路由与前端契约全部就位', () => {
   const discountsSection = html.slice(html.indexOf('id="tiktokPromoDiscountsPanel"'), html.indexOf('id="tiktokPromotionDetailModal"'));
   assert.equal((discountsSection.match(/<th scope="col"/g) || []).length, 17, '商品折扣表应为 17 列');
   assert.ok(discountsSection.includes('id="tiktokPromoDiscountPagerInfo"'), '商品折扣表缺少分页条');
-  assert.ok(read('web/styles.css').includes('#view-tiktok-promotions .tk-promo-shopbar'), '缺少店铺活动页店铺栏样式');
+  assert.ok(!read('web/styles.css').includes('#view-tiktok-promotions .tk-promo-shopbar'), '重复的店铺栏样式应已删除');
   assert.ok(!html.includes('tiktokPromotionsSyncBtn'), '冗余的「同步活动与优惠券」按钮应已删除');
   assert.ok(!app.includes('tiktokPromotionsSyncBtn'), 'app.js 应已移除同步按钮绑定');
   assert.ok(!ui.includes('tiktokPromotionsSyncBtn') && !ui.includes('同步活动与优惠券'), '店铺活动 UI 应已移除同步功能');
@@ -170,6 +170,8 @@ test('后端路由与前端契约全部就位', () => {
   const css = read('web/styles.css');
   assert.ok(!css.includes('.erp-discounts-table tbody td:nth-child(6){display:flex'), '折扣表第 6 列使用 display:flex 会导致整行列错位');
   assert.ok(css.includes('.erp-discounts-table tbody td{padding:7px 9px;vertical-align:top'), '折扣表单元格应保持 table-cell 并紧凑对齐');
+  assert.ok(css.includes('#view-tiktok-promotions .erp-discounts-table tbody td{padding:5px 8px'), '商品折扣页应以 ID 作用域覆盖 comfortable 密度，避免行高被撑大');
+  assert.ok(!ui.includes('查看全部（另'), '规格预览行不应重复放置「查看全部」按钮');
 });
 
 test('店铺下拉与店铺活动页支持「全部店铺」筛选', () => {
@@ -182,7 +184,7 @@ test('店铺下拉与店铺活动页支持「全部店铺」筛选', () => {
   const list = app.match(/async function loadTikTokShopList\([\s\S]*?\n\}/);
   assert.ok(list, '找不到 loadTikTokShopList');
   assert.match(list[0], /全部店铺（\$\{shops\.length\} 家）/, '页签内店铺下拉缺少「全部店铺」选项');
-  assert.ok(picker.includes("'tiktokPromotionsSelect'"), '自定义店铺选择器未覆盖店铺活动页下拉');
+  assert.ok(!picker.includes("'tiktokPromotionsSelect'"), '自定义店铺选择器不应包含已删除的店铺活动下拉');
   assert.ok(ui.includes('全部店铺'), '店铺活动页缺少全部店铺文案');
   assert.ok(ui.includes('mergeShopData'), '店铺活动页缺少跨店汇总逻辑');
   assert.match(ui, /Promise\.allSettled/, '全部店铺应并发汇总各店数据');
@@ -314,6 +316,7 @@ test('商品折扣活动表行列对齐、状态时间分行且搜索独立生�
   assert.match(mainRows[0], /2026-12-14 ~ 2027-06-12<\/span><small>10:09:58 ~ 09:58:00<\/small>/, '起止时间应日期与时间分行');
   assert.match(mainRows[0], /erp-fetch-btn[^>]*>补全详情<\/button>/, '未补全时应提供轻量补全详情按钮');
   assert.match(mainRows[0], /class="erp-dash">—<\/span>/, '未返回的 SKU 字段应以浅灰占位');
+  assert.ok(!html.includes('查看全部（另'), '规格预览不应生成重复的「查看全部」行');
 
   const search = nodes.get('tiktokPromoDiscountSearch');
   assert.equal(typeof search.listeners.input, 'function', '商品折扣搜索框应已绑定输入事件');
