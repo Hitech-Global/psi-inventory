@@ -266,7 +266,12 @@ renderTikTokOrderDetailEnriched({
   payment: { fees: [{ label: '平台折扣', value: 10, valueCny: 15 }] },
   returns: [{ return_id: 'R-1', return_status: 'REQUESTED', return_reason_text: 'Not needed', refund_amount: { currency: 'MYR', refund_total: '20' }, refundTotalCny: 30 }],
   settlement: { currency: 'MYR', revenue_amount: '100', fee_and_tax_amount: '-10', settlement_amount: '90', sku_transactions: [] },
-  productDetails: [],
+  productDetails: [{
+    id: 'P-1',
+    title: 'Test Product',
+    packageWeight: { unit: 'KILOGRAM', value: 0.1 },
+    packageDimensions: { unit: 'CENTIMETER', width: 10, height: 10, length: 10 },
+  }],
 }, 'Test Shop');
 const enrichedHtml = byId('orderDetailBody').innerHTML;
 assert.doesNotMatch(enrichedHtml, /order-detail-row-value>/, '详情行属性引号必须完整，避免字段值被吞进属性');
@@ -278,6 +283,9 @@ assert.match(enrichedHtml, /JT123456/, '完整详情要显示物流单号');
 assert.match(enrichedHtml, /平台折扣/, '完整详情要显示费用拆分');
 assert.match(enrichedHtml, /Not needed/, '完整详情要显示退款原因');
 assert.match(enrichedHtml, /净结算/, '完整详情要显示结算金额');
+assert.match(enrichedHtml, /重量 0\.1 KILOGRAM/, '包装重量必须格式化为可读文本');
+assert.match(enrichedHtml, /尺寸 长 10 × 宽 10 × 高 10 CENTIMETER/, '包装尺寸必须格式化为可读文本');
+assert.doesNotMatch(enrichedHtml, /&quot;unit&quot;/, '包装信息不能直接展示原始 JSON');
 assert.match(enrichedHtml, /商品成本与利润未由当前平台接口提供/, '不可提供的字段必须如实说明');
 
 // ★ 不存在的订单号不能把弹窗打开（否则会弹一个空壳）

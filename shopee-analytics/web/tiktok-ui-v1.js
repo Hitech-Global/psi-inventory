@@ -2191,6 +2191,23 @@
     return date.toLocaleString('zh-CN', { hour12: false });
   }
 
+  function orderDetailPackageInfo(product) {
+    const parts = [];
+    const weight = product && product.packageWeight;
+    if (weight && Number.isFinite(Number(weight.value))) {
+      parts.push('重量 ' + formatNumber(Number(weight.value))
+        + (weight.unit ? ' ' + String(weight.unit) : ''));
+    }
+    const dimensions = product && product.packageDimensions;
+    if (dimensions && ['width', 'height', 'length'].every(key => Number.isFinite(Number(dimensions[key])))) {
+      parts.push('尺寸 长 ' + formatNumber(Number(dimensions.length))
+        + ' × 宽 ' + formatNumber(Number(dimensions.width))
+        + ' × 高 ' + formatNumber(Number(dimensions.height))
+        + (dimensions.unit ? ' ' + String(dimensions.unit) : ''));
+    }
+    return parts.join('；');
+  }
+
   const ORDER_ITEM_MONEY_FIELDS = [
     ['originalPrice', '原价'], ['salePrice', '销售价'], ['unitPrice', '下单单价'],
     ['sellerDiscount', '卖家折扣'], ['platformDiscount', '平台折扣'],
@@ -2420,8 +2437,7 @@
         return '<div class="tk-detail-refund">' + orderDetailLine('商品 ID', product.id, true)
           + orderDetailLine('商品名称', product.title) + orderDetailLine('品牌', product.brand)
           + orderDetailLine('商品状态', product.productStatus || product.status)
-          + orderDetailLine('包装信息', [product.packageWeight ? '重量 ' + JSON.stringify(product.packageWeight) : '',
-            product.packageDimensions ? '尺寸 ' + JSON.stringify(product.packageDimensions) : ''].filter(Boolean).join('；'))
+          + orderDetailLine('包装信息', orderDetailPackageInfo(product))
           + '</div>';
       }).join('');
     }
