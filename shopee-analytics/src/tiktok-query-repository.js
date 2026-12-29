@@ -1461,20 +1461,61 @@ class TikTokQueryRepository {
    * 一个店铺授权了但从没同步过，和同步过但某天缺数据，是两回事。
    * 页面必须能分开说，否则用户会以为"没数据 = 没生意"。
    *
+   * ★ 覆盖天数不能只数 tiktok_shop_daily 的日期：
+   *   零订单的日子本来就不会有日汇总行（rebuildOrderDaily 只聚合有订单的日期），
+   *   按行数算会把这类「确实没单」的日子误判成缺口。
+   *   口径改为：区间内每一天，只要满足下面任一条就算已覆盖 ——
+   *     1) 有日汇总行（报表里有数）；
+   *     2) 日期在订单同步水位 completedThrough 之前、且在首单日之后，且当天没有订单（已同步、确实零单）；
+   *   某天有订单却没有日汇总行（例如同步窗口边界漏建）不算覆盖，会进 missingDates 暴露出来。
+   *
    * @param {object} options
    * @returns {Promise<object>}
    */
   async getDataCoverage({ regionGroup, shopId, startDate, endDate } = {}) {
     if (!regionGroup) throw new Error('regionGroup is required');
     const result = await this.pool.query(
-      `SELECT (SELECT COUNT(*)::int FROM tiktok_orders
+      `WITH cal AS (
+         SELECT generate_series($3::date, $4::date, interval '1 day')::date AS day
+       ),
+       daily AS (
+         SELECT DISTINCT event_date AS day FROM tiktok_shop_daily
+          WHERE region_group = $1 AND ($2::text IS NULL OR shop_id = $2)
+            AND event_date BETWEEN $3::date AND $4::date
+       ),
+       order_days AS (
+         SELECT DISTINCT order_date AS day FROM tiktok_orders
+          WHERE region_group = $1 AND ($2::text IS NULL OR shop_id = $2)
+            AND order_date BETWEEN $3::date AND $4::date
+       ),
+       watermark AS (
+         SELECT MAX(CASE WHEN (cursor_json->>'completedThrough') ~ '^\\d{4}-\\d{2}-\\d{2}$'
+                         THEN (cursor_json->>'completedThrough')::date END) AS through
+           FROM tiktok_sync_state
+          WHERE region_group = $1 AND ($2::text IS NULL OR shop_id = $2)
+            AND endpoint_key = 'orderSearch'
+       ),
+       first_order AS (
+         SELECT MIN(order_date) AS first_day FROM tiktok_orders
+          WHERE region_group = $1 AND ($2::text IS NULL OR shop_id = $2)
+       ),
+       flags AS (
+         SELECT cal.day,
+                (cal.day IN (SELECT day FROM daily)
+                 OR (cal.day NOT IN (SELECT day FROM order_days)
+                     AND cal.day <= (SELECT through FROM watermark)
+                     AND cal.day >= COALESCE((SELECT first_day FROM first_order), cal.day))) AS covered
+           FROM cal
+       )
+       SELECT (SELECT COUNT(*)::int FROM tiktok_orders
                 WHERE region_group = $1 AND ($2::text IS NULL OR shop_id = $2)
                   AND order_date BETWEEN $3::date AND $4::date) AS "orderCount",
               (SELECT COUNT(*)::int FROM tiktok_products
                 WHERE region_group = $1 AND ($2::text IS NULL OR shop_id = $2)) AS "productCount",
-              (SELECT COUNT(DISTINCT event_date)::int FROM tiktok_shop_daily
-                WHERE region_group = $1 AND ($2::text IS NULL OR shop_id = $2)
-                  AND event_date BETWEEN $3::date AND $4::date) AS "coveredDayCount",
+              (SELECT COUNT(*)::int FROM flags WHERE covered) AS "coveredDayCount",
+              (SELECT COUNT(*)::int FROM flags WHERE NOT covered) AS "missingDayCount",
+              COALESCE((SELECT array_agg(to_char(day, 'YYYY-MM-DD') ORDER BY day) FROM flags WHERE NOT covered), ARRAY[]::text[]) AS "missingDates",
+              (SELECT through FROM watermark) AS "syncedThrough",
               (SELECT COUNT(*)::int FROM tiktok_sync_state
                 WHERE region_group = $1 AND ($2::text IS NULL OR shop_id = $2)) AS "syncStateCount",
               (SELECT MIN(order_date) FROM tiktok_orders
@@ -1484,10 +1525,14 @@ class TikTokQueryRepository {
       [regionGroup, shopId ? String(shopId) : null, startDate, endDate],
     );
     const row = result.rows[0] || {};
+    const missingDates = Array.isArray(row.missingDates) ? row.missingDates.map(String) : [];
     return {
       orderCount: row.orderCount ?? 0,
       productCount: row.productCount ?? 0,
       coveredDayCount: row.coveredDayCount ?? 0,
+      missingDayCount: row.missingDayCount ?? missingDates.length,
+      missingDates,
+      syncedThrough: toDateString(row.syncedThrough),
       syncStateCount: row.syncStateCount ?? 0,
       firstOrderDate: toDateString(row.firstOrderDate),
       lastOrderDate: toDateString(row.lastOrderDate),

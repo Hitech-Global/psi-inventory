@@ -77,6 +77,50 @@ function isoDate(value, name) {
 }
 
 /**
+ * 订单落库用的 UTC 日期，与 tiktok-data-repository 里 order_date 的口径保持一致。
+ *
+ * @param {*} value 订单 create_time（秒/毫秒时间戳或日期字符串）
+ * @returns {string|null} YYYY-MM-DD
+ */
+function orderUtcDate(value) {
+  if (value === null || value === undefined || value === '') return null;
+  if (typeof value === 'object' && typeof value.toISOString === 'function') {
+    return Number.isNaN(value.getTime()) ? null : value.toISOString().slice(0, 10);
+  }
+  if (typeof value === 'number' || /^\d+$/.test(String(value).trim())) {
+    const n = Number(value);
+    if (!Number.isFinite(n) || n <= 0) return null;
+    const d = new Date(n > 1e11 ? n : n * 1000);
+    return Number.isNaN(d.getTime()) ? null : d.toISOString().slice(0, 10);
+  }
+  const text = String(value).trim();
+  if (/^\d{4}-\d{2}-\d{2}/.test(text)) return text.slice(0, 10);
+  const d = new Date(text);
+  return Number.isNaN(d.getTime()) ? null : d.toISOString().slice(0, 10);
+}
+
+/**
+ * 订单日汇总的重建范围 = 请求窗口 ∪ 本页订单实际落库日期。
+ * 防止窗口边界外的订单（跨天、时区差）进不了 tiktok_shop_daily。
+ *
+ * @param {{ startDate: string, endDate: string }} window
+ * @param {Array<object>} items 订单接口返回的原始订单
+ * @returns {{ startDate: string, endDate: string }}
+ */
+function orderDailyRebuildRange(window, items = []) {
+  let startDate = window.startDate;
+  let endDate = window.endDate;
+  for (const order of items || []) {
+    if (!order) continue;
+    const date = orderUtcDate(order.create_time ?? order.createTime ?? order.order_date ?? order.orderDate);
+    if (!date) continue;
+    if (date < startDate) startDate = date;
+    if (date > endDate) endDate = date;
+  }
+  return { startDate, endDate };
+}
+
+/**
  * TikTok 同步 runner。
  */
 class TikTokSyncRunner {
@@ -548,10 +592,15 @@ class TikTokSyncRunner {
       });
       // 日汇总由订单表重新聚合 —— 这样它永远与订单表一致，
       // 不会因为"只拉到一半"而出现一个看似完整的日汇总。
+      // ★ 重建范围不能只取请求窗口：订单接口按时间过滤，窗口边界附近的订单
+      //   落库的 order_date 可能比 windowEnd 晚一天（或比 windowStart 早一天），
+      //   只按窗口重建会让这些订单永远进不了 tiktok_shop_daily，
+      //   报表少一天、覆盖度误报缺口。这里扩到「窗口 ∪ 本页订单实际落库日期」。
+      const range = orderDailyRebuildRange(window, items);
       await this.dataRepository.rebuildOrderDaily({
         regionGroup, shopId, shopCipher,
-        startDate: window.startDate,
-        endDate: window.endDate,
+        startDate: range.startDate,
+        endDate: range.endDate,
       });
       return written.orders;
     }
@@ -691,4 +740,6 @@ module.exports = {
   SYNC_ENDPOINTS,
   TikTokSyncRunner,
   addNullable,
+  orderDailyRebuildRange,
+  orderUtcDate,
 };

@@ -311,12 +311,22 @@ const COUPON_SEGMENT_LABELS = { ALL: '全部买家', NEW: '新客', REPEAT_CUSTO
 const PARTICIPATION_LABELS = { BUYER_NO_LIMIT: '不限购', BUYER_LIMIT_ONLY_ONE: '每人限 1 单' };
 const DISCOUNT_TYPE_LABELS = { PERCENTAGE_OFF: '折扣', PERCENT_OFF: '折扣', AMOUNT_OFF: '直减', FIXED_PRICE: '固定价' };
 
+// 平台时间戳统一按 ROW 时区（UTC+8，与 TikTok 商家后台显示的当地时间一致）输出。
+// 之前直接用 toISOString() 输出 UTC，比商家后台早 8 小时，和活动标题里的时间对不上。
+const PROMO_DISPLAY_TZ = 'Asia/Singapore';
+const promoTimeFormatter = new Intl.DateTimeFormat('en-CA', {
+  timeZone: PROMO_DISPLAY_TZ,
+  year: 'numeric', month: '2-digit', day: '2-digit',
+  hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23',
+});
 function tsString(value) {
   const n = Number(value);
   if (!Number.isFinite(n) || n <= 0) return '-';
   const d = new Date(n > 1e12 ? n : n * 1000);
   if (Number.isNaN(d.getTime())) return '-';
-  return d.toISOString().replace('T', ' ').slice(0, 19);
+  const parts = {};
+  for (const part of promoTimeFormatter.formatToParts(d)) parts[part.type] = part.value;
+  return `${parts.year}-${parts.month}-${parts.day} ${parts.hour}:${parts.minute}:${parts.second}`;
 }
 function tsSeconds(value) {
   const n = Number(value);

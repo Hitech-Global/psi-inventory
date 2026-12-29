@@ -241,8 +241,9 @@
       + (clock ? `<small>${esc(clock)}</small>` : '') + '</span>';
   }
   function activityHeadCells(row) {
-    const summary = row.discountSummary && !row.discountSummary.includes('未返回')
-      ? `<small class="erp-discount-summary">${esc(row.discountSummary)}</small>` : '';
+    const summaryText = effectiveDiscountSummary(row);
+    const summary = summaryText && !isPlaceholderSummary(summaryText)
+      ? `<small class="erp-discount-summary">${esc(summaryText)}</small>` : '';
     return [
       countryHtml(row.shopId),
       shopCell(row.shopId),
@@ -273,7 +274,9 @@
   }
   function discountRowHtml(row, items) {
     const loaded = state.detailCache.has(rowKey('activities', row));
-    const skuTail = loaded && items.length ? skuCells(items[0], row.discountSummary) : emptySkuCells();
+    const summaryText = effectiveDiscountSummary(row);
+    const discountText = isPlaceholderSummary(summaryText) ? '' : summaryText;
+    const skuTail = loaded && items.length ? skuCells(items[0], discountText) : emptySkuCells();
     const first = `<tr class="erp-discount-main-row">${activityHeadCells(row).map(x => `<td>${x}</td>`).join('')}<td>${countCell(row, items)}</td>`
       + skuTail.map(x => `<td>${x}</td>`).join('') + '</tr>';
     if (!loaded || items.length < 2) return first;
@@ -553,6 +556,33 @@
       renderDiscounts();
     }
   }
+  function isPlaceholderSummary(text) {
+    const value = String(text || '').trim();
+    if (!value) return true;
+    return value.includes('未返回') || value === '待向官方补全' || value === '官方未返回';
+  }
+  // 官方详情只给了 SKU 活动价（没有折扣对象），用不同促销价拼出「活动价 X ~ Y」当折扣摘要。
+  function detailDiscountSummary(detail) {
+    const prices = [];
+    for (const product of (detail && Array.isArray(detail.products) ? detail.products : [])) {
+      const skus = Array.isArray(product.skus) && product.skus.length ? product.skus : [product];
+      for (const sku of skus) {
+        const text = priceText((sku && sku.activity_price) || product.activity_price);
+        if (text !== '—' && !prices.includes(text)) prices.push(text);
+      }
+    }
+    if (prices.length === 1) return `活动价 ${prices[0]}`;
+    if (prices.length > 1) return `活动价 ${prices[0]} ~ ${prices[prices.length - 1]}`;
+    return '';
+  }
+  // 搜索接口不返回 discount：未补全时提示待补全，补全后改用官方明细推导，不再停留在「未返回」。
+  function effectiveDiscountSummary(row) {
+    const summary = String(row.discountSummary || '').trim();
+    if (summary && !summary.includes('未返回')) return summary;
+    const detail = state.detailCache.get(rowKey('activities', row));
+    if (!detail) return '待向官方补全';
+    return detailDiscountSummary(detail) || '官方未返回';
+  }
   function detailFieldsHtml(row, kind) {
     const fields = kind === 'coupons'
       ? [['券 ID', row.id], ['标题', row.title], ['券类型', row.displayTypeLabel], ['状态', row.statusLabel],
@@ -560,87 +590,113 @@
         ['用量限制', row.usageSummary], ['领取时间', row.claimRange], ['兑换有效期', row.redemptionSummary],
         ['目标人群', row.targetSegmentLabel], ['促销码', row.promoCode], ['创建来源', row.creationSource],
         ['创建时间', row.createTime], ['更新时间', row.updateTime]]
-      : [['活动 ID', row.id], ['标题', row.title], ['活动类型', row.activityTypeLabel], ['状态', row.statusLabel],
-        ['折扣摘要', row.discountSummary], ['商品层级', row.productLevelLabel], ['开始时间', row.beginTime],
-        ['结束时间', row.endTime], ['持续时间', row.durationText], ['参与限制', row.participationLimit],
-        ['活动指令', row.activityCommands], ['创建时间', row.createTime], ['更新时间', row.updateTime]];
-    return '<div class="tk-promo-detail-grid">' + fields.map(([k, v]) =>
-      '<div class="tk-promo-detail-item"><span>' + esc(k) + '</span><strong>' + esc(dash(v)) + '</strong></div>'
+      // 活动 ID、标题、状态已在弹窗标题栏，这里不再重复；空字段直接不占格子，减少留白。
+      : [['活动类型', row.activityTypeLabel], ['商品层级', row.productLevelLabel],
+        ['折扣摘要', effectiveDiscountSummary(row)], ['持续时间', row.durationText],
+        ['开始时间', row.beginTime], ['结束时间', row.endTime],
+        ['参与限制', row.participationLimit], ['活动指令', row.activityCommands],
+        ['创建时间', row.createTime], ['更新时间', row.updateTime]];
+    const visible = fields.filter(([, value]) => {
+      const text = String(value ?? '').trim();
+      return text && text !== '-' && text !== '—';
+    });
+    return '<div class="tk-promo-detail-grid">' + visible.map(([k, v]) =>
+      '<div class="tk-promo-detail-item"><span>' + esc(k) + '</span><strong>' + esc(v) + '</strong></div>'
     ).join('') + '</div>';
+  }
+  function detailSkusHtml(items) {
+    return '<div class="apps-table-wrap"><table class="apps-table erp-detail-table">'
+      + '<thead><tr>'
+      + ['商品 ID', '规格 ID', '促销价', '促销库存', '限购']
+        .map(label => `<th data-no-sort>${label}</th>`).join('')
+      + '</tr></thead><tbody>'
+      + items.map(sku => '<tr><td class="tk-mono" title="' + esc(sku.productId) + '">' + esc(sku.productId) + '</td>'
+        + '<td class="tk-mono" title="' + esc(sku.skuId) + '">' + esc(sku.skuId) + '</td>'
+        + '<td>' + esc(sku.promoPrice) + '</td><td>' + esc(sku.promoStock)
+        + '</td><td>' + esc(sku.limit) + '</td></tr>').join('')
+      + '</tbody></table></div>';
+  }
+  function rawJsonHtml(row, detail) {
+    let html = '<div class="tk-promo-raw-title">已落库字段（列表接口）</div><pre>'
+      + esc(JSON.stringify(row.raw || {}, null, 2)) + '</pre>';
+    if (detail) {
+      html += '<div class="tk-promo-raw-title">官方详情响应（Get Activity）</div><pre>'
+        + esc(JSON.stringify(detail, null, 2)) + '</pre>';
+    }
+    return '<details class="tk-promo-raw"><summary>查看原始 JSON</summary>' + html + '</details>';
+  }
+  function renderDetailBody(kind, key) {
+    const body = $('tiktokPromotionDetailBody');
+    if (!body) return;
+    const row = rowOf(kind, key);
+    if (!row) return;
+    const cacheKey = rowKey(kind, row);
+    let html = detailFieldsHtml(row, kind);
+    if (kind === 'activities') {
+      const detail = state.detailCache.get(cacheKey) || null;
+      const items = productSkuRows(row);
+      const loading = state.detailLoading.has(cacheKey);
+      let hint = '';
+      if (!items.length) {
+        hint = loading ? '正在向官方拉取商品 / 规格明细…'
+          : (detail ? '官方未返回该活动的商品明细。' : '列表接口不含商品与规格价格，点「向官方补全」从 TikTok 拉取。');
+      }
+      html += '<section class="tk-promo-live">'
+        + '<div class="tk-promo-live-head"><span>商品 / 规格明细</span>'
+        + (items.length ? `<small>${num(items.length)} 条</small>` : '')
+        + (loading
+          ? '<span class="tk-promo-live-loading">拉取中…</span>'
+          : `<button type="button" class="tk-promo-refetch" data-promo-fetch-detail="${esc(cacheKey)}">${detail ? '重新拉取官方详情' : '向官方补全'}</button>`)
+        + '</div>'
+        + (items.length ? detailSkusHtml(items) : `<div class="tk-promo-live-empty">${esc(hint)}</div>`)
+        + '</section>'
+        + rawJsonHtml(row, detail);
+    } else {
+      html += rawJsonHtml(row, null);
+    }
+    body.innerHTML = html;
+    body.querySelector('[data-promo-fetch-detail]')?.addEventListener('click', () => {
+      fetchLiveDetail(cacheKey);
+    });
   }
   function openDetail(kind, key) {
     const modal = $('tiktokPromotionDetailModal');
-    const title = $('tiktokPromotionDetailTitle');
-    const sub = $('tiktokPromotionDetailSub');
     const body = $('tiktokPromotionDetailBody');
     if (!modal || !body) return;
     const row = rowOf(kind, key);
     if (!row) return;
-    const cacheKey = rowKey(kind, row);
+    const title = $('tiktokPromotionDetailTitle');
+    const sub = $('tiktokPromotionDetailSub');
     const shop = shopById(row.shopId);
     const shopLabel = shop ? (shop.displayName || `Shop ${row.shopId}`) : `Shop ${row.shopId || '—'}`;
     if (title) title.textContent = row.title || row.id;
-    if (sub) sub.textContent = (kind === 'coupons' ? '优惠券' : '商品折扣活动') + ' · #' + row.id
-      + ' · ' + shopLabel + ' · ' + (row.statusLabel || '');
-    const items = kind === 'activities' ? productSkuRows(row) : [];
-    let html = detailFieldsHtml(row, kind);
-    if (kind === 'activities') {
-      html += '<div class="tk-promo-detail-actions"><button type="button" class="primary" data-promo-fetch-detail="'
-        + esc(cacheKey) + '">向官方补全商品 / 折扣明细</button></div><div id="tiktokPromotionLiveDetail"></div>';
-      if (items.length) {
-        html += '<div class="tk-promo-live-head">官方活动详情（Get Activity）商品 / 规格明细 · 共 '
-          + num(items.length) + ' 条</div><div class="apps-table-wrap"><table class="apps-table erp-detail-table">'
-          + '<thead><tr><th>商品 ID</th><th>规格 ID</th><th>促销价</th><th>促销库存</th><th>限购</th></tr></thead><tbody>'
-          + items.map(sku => '<tr><td>' + esc(sku.productId) + '</td><td>' + esc(sku.skuId)
-            + '</td><td>' + esc(sku.promoPrice) + '</td><td>' + esc(sku.promoStock)
-            + '</td><td>' + esc(sku.limit) + '</td></tr>').join('')
-          + '</tbody></table></div>';
-      }
+    if (sub) {
+      sub.textContent = (kind === 'coupons' ? '优惠券' : '商品折扣活动')
+        + ' #' + row.id + ' · ' + shopLabel + ' · ' + (row.statusLabel || '');
     }
-    html += '<details class="tk-promo-raw"><summary>查看已落库原始字段</summary><pre>'
-      + esc(JSON.stringify(row.raw || {}, null, 2)) + '</pre></details>';
-    body.innerHTML = html;
+    renderDetailBody(kind, key);
     modal.classList.remove('hidden');
-    body.querySelector('[data-promo-fetch-detail]')?.addEventListener('click', event => {
-      event.currentTarget.disabled = true;
-      event.currentTarget.textContent = '拉取中…';
-      fetchLiveDetail(cacheKey, event.currentTarget);
-    });
   }
-  async function fetchLiveDetail(key, btn) {
-    const host = $('tiktokPromotionLiveDetail');
-    if (!host) return;
+  async function fetchLiveDetail(key) {
     const row = rowOf('activities', key);
     if (!row) return;
-    const shopId = String(row.shopId || state.shopId || '');
     const cacheKey = rowKey('activities', row);
+    if (state.detailLoading.has(cacheKey)) return;
+    const shopId = String(row.shopId || state.shopId || '');
+    state.detailLoading.add(cacheKey);
+    renderDetailBody('activities', cacheKey);
     try {
       const res = await json(`${BASE}/tiktok/shops/${encodeURIComponent(shopId)}/promotions/${encodeURIComponent(String(row.id))}/detail`);
-      const data = (res && res.data) || {};
-      state.detailCache.set(cacheKey, data);
-      let html = '<div class="tk-promo-live-head">官方活动详情（Get Activity）已补全</div>';
-      const products = Array.isArray(data.products) ? data.products : [];
-      if (products.length) {
-        const skuCount = products.reduce((n, p) => n + (Array.isArray(p.skus) ? p.skus.length : 1), 0);
-        html += `<div class="tk-promo-live-sub">${num(products.length)} 个商品 / ${num(skuCount)} 个规格（已同步到表格）</div>`;
-      } else {
-        html += '<div class="tk-promo-live-sub">该活动官方未返回商品明细</div>';
-      }
-      if (data.discount) {
-        html += '<div class="tk-promo-live-sub">折扣明细</div><pre>'
-          + esc(JSON.stringify(data.discount, null, 2)) + '</pre>';
-      }
-      html += '<details class="tk-promo-raw"><summary>官方完整响应</summary><pre>'
-        + esc(JSON.stringify(data, null, 2)) + '</pre></details>';
-      host.innerHTML = html;
-      renderDiscounts();
-      if (btn) { btn.disabled = false; btn.textContent = '重新拉取官方详情'; }
+      state.detailCache.set(cacheKey, (res && res.data) || {});
     } catch (error) {
-      const msg = error.status === 403
-        ? '仅超级管理员可触发官方实时详情拉取。'
-        : '官方详情拉取失败：' + error.message;
-      host.innerHTML = '<div class="tiktok-notice warn">' + esc(msg) + '</div>';
-      if (btn) { btn.disabled = false; btn.textContent = '重试补全详情'; }
+      notice('warn', error.status === 403
+        ? '仅超级管理员可向官方补全商品 / 规格明细。'
+        : '官方详情拉取失败：' + error.message);
+    } finally {
+      state.detailLoading.delete(cacheKey);
+      // 弹窗与表格都要重绘：弹窗里折扣摘要与明细要立刻出现，表格里的「补全详情」也要变成已补全。
+      renderDetailBody('activities', cacheKey);
+      renderDiscounts();
     }
   }
   function closeDetail() {

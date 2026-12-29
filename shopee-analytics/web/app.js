@@ -3616,15 +3616,26 @@ function renderTikTokFreshness(coverage, filters) {
     ? Math.max(1, Math.round((new Date(`${end}T00:00:00Z`) - new Date(`${start}T00:00:00Z`)) / 86400000) + 1)
     : null;
   const covered = Number(coverage.coveredDayCount || 0);
-  const complete = !span || covered >= span;
+  const missing = Array.isArray(coverage.missingDates) ? coverage.missingDates : [];
+  const missingCount = Number(coverage.missingDayCount ?? missing.length) || missing.length;
+  const complete = span ? covered >= span && !missingCount : !missingCount;
   const lastDate = coverage.lastOrderDate || coverage.firstOrderDate || '';
+  const syncedThrough = coverage.syncedThrough || '';
+  // 缺口直接点名日期（最多列 3 天，其余用「等 N 天」），悬停看完整清单。
+  const missingText = missing.length
+    ? (missing.length <= 3 ? missing.join('、') : `${missing.slice(0, 3).join('、')} 等 ${missing.length} 天`)
+    : '';
+  const badge = complete
+    ? '<span class="tk-fresh-badge">数据完整</span>'
+    : `<span class="tk-fresh-badge warn" title="${escapeHtml(missing.join('、'))}">${missingText ? '缺 ' + escapeHtml(missingText) : '存在缺口'}</span>`;
   bar.innerHTML = [
     `<span class="tk-fresh-title">TikTok · Shop ${escapeHtml(state.tiktokShopId)}</span>`,
     span ? `<span class="tk-fresh-item">区间 ${escapeHtml(start)} ~ ${escapeHtml(end)}（${span} 天）</span>` : '',
     `<span class="tk-fresh-item">已覆盖 ${covered}${span ? ` / ${span}` : ''} 天</span>`,
     lastDate ? `<span class="tk-fresh-item">最新订单日 ${escapeHtml(lastDate)}</span>` : '',
-    `<span class="tk-fresh-badge${complete ? '' : ' warn'}">${complete ? '数据完整' : '存在缺口'}</span>`,
-    '<span class="tk-fresh-help">数据来自已落库报表；缺口可点页面内的「同步」补录</span>',
+    syncedThrough ? `<span class="tk-fresh-item">订单同步至 ${escapeHtml(syncedThrough)}</span>` : '',
+    badge,
+    `<span class="tk-fresh-help">${complete ? '数据来自已落库报表' : '数据来自已落库报表；缺口可点页面内的「同步」补录'}</span>`,
   ].filter(Boolean).join('');
   bar.classList.remove('hidden');
 }
