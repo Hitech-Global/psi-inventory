@@ -4305,50 +4305,55 @@ body[data-density="comfortable"] .view-section .panel{margin-bottom:14px}
 .erp-vouchers-table thead th:nth-child(8){width:8%}
 .erp-vouchers-table thead th:nth-child(9){width:11%}
 /* 折扣活动：17 列宽表；文字左对齐、数字右对齐，保持横向滚动 */
-.erp-discounts-table{min-width:2240px;table-layout:fixed;font-size:11.5px}
-.erp-discounts-table thead th:nth-child(1){width:4%}
-.erp-discounts-table thead th:nth-child(2){width:7%}
-.erp-discounts-table thead th:nth-child(3){width:9%}
-.erp-discounts-table thead th:nth-child(4){width:5%}
-.erp-discounts-table thead th:nth-child(5){width:7%}
-.erp-discounts-table thead th:nth-child(6){width:8%}
-.erp-discounts-table thead th:nth-child(7){width:6%}
-.erp-discounts-table thead th:nth-child(8){width:14%}
-.erp-discounts-table thead th:nth-child(9){width:5%}
-.erp-discounts-table thead th:nth-child(10){width:7%}
+.erp-discounts-table{min-width:2000px;table-layout:fixed;font-size:11.5px}
+.erp-discounts-table thead th:nth-child(1){width:5%}
+.erp-discounts-table thead th:nth-child(2){width:9%}
+.erp-discounts-table thead th:nth-child(3){width:11%}
+.erp-discounts-table thead th:nth-child(4){width:6%}
+.erp-discounts-table thead th:nth-child(5){width:9%}
+.erp-discounts-table thead th:nth-child(6){width:9%}
+.erp-discounts-table thead th:nth-child(7){width:8%}
+.erp-discounts-table thead th:nth-child(8){width:5%}
+.erp-discounts-table thead th:nth-child(9){width:8%}
+.erp-discounts-table thead th:nth-child(10){width:4%}
 .erp-discounts-table thead th:nth-child(11){width:5%}
-.erp-discounts-table thead th:nth-child(12){width:5%}
-.erp-discounts-table thead th:nth-child(13){width:5%}
-.erp-discounts-table thead th:nth-child(14){width:4%}
+.erp-discounts-table thead th:nth-child(12){width:4%}
+.erp-discounts-table thead th:nth-child(13){width:4%}
+.erp-discounts-table thead th:nth-child(14){width:3%}
 .erp-discounts-table thead th:nth-child(15){width:4%}
 .erp-discounts-table thead th:nth-child(16){width:3%}
-.erp-discounts-table thead th:nth-child(17){width:2%}
-.erp-discounts-table thead th{padding:8px 10px;font-size:11px;font-weight:600;line-height:1.35;text-align:left!important}
+.erp-discounts-table thead th:nth-child(17){width:3%}
+.erp-discounts-table thead th{padding:7px 9px;font-size:11px;font-weight:600;line-height:1.35;text-align:left!important}
 .erp-discounts-table thead th.num{text-align:right!important}
 .erp-discounts-table thead th .erp-sort-btn{display:inline-flex;align-items:center;gap:4px;text-align:left!important;white-space:normal;line-height:1.35}
 .erp-discounts-table thead th .erp-sort-btn .erp-sort-arrow{position:static;transform:none;font-size:9px;color:#aeaeb2}
-.erp-discounts-table tbody td{overflow:hidden;overflow-wrap:anywhere;text-align:left!important}
+/* ★ td 必须保持 table-cell：display:flex 会生成匿名单元格导致整行列错位 */
+.erp-discounts-table tbody td{padding:7px 9px;vertical-align:top;line-height:1.35;overflow:hidden;overflow-wrap:anywhere;text-align:left!important}
 .erp-discounts-table tbody td.num{white-space:nowrap;overflow-wrap:normal;text-align:right!important;font-variant-numeric:tabular-nums}
-/* 「活动商品 / 规格数」列：数字与「查看全部」按钮纵向堆叠，禁止按钮横向溢出压住「商品 ID」列 */
-.erp-discounts-table tbody td:nth-child(6){display:flex;flex-direction:column;align-items:flex-end;gap:4px;vertical-align:top}
-.erp-discounts-table tbody td:nth-child(6) .erp-expand-btn{
-  max-width:100%;white-space:normal;text-align:right;line-height:1.35;padding:2px 6px;font-size:10.5px;overflow-wrap:anywhere
-}
 .erp-discounts-table tbody td:nth-child(7),.erp-discounts-table tbody td:nth-child(9){font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:10.5px;color:var(--ink-2);font-variant-numeric:tabular-nums}
 .erp-discounts-table tbody td:nth-child(11){font-size:10.5px;color:var(--ink-2)}
 .erp-discounts-table tbody td .erp-cell-stack{align-items:flex-start!important;text-align:left;gap:2px}
 .erp-discounts-table tbody td .erp-cell-stack>*{text-align:left}
-.erp-discounts-table tbody td .erp-pill{margin-left:0;margin-right:auto;padding:3px 7px;font-size:10px;line-height:1.4}
+.erp-discounts-table tbody td .erp-pill{margin-left:0;margin-right:auto;padding:2px 7px;font-size:10px;line-height:1.5}
+.erp-discounts-table tbody td .erp-expand-btn{margin-top:2px;max-width:100%;padding:2px 7px;font-size:10.5px;line-height:1.5;text-align:left;white-space:normal;overflow-wrap:anywhere}
+.erp-discounts-table tbody td .erp-fetch-btn{border-color:#cfe4ff;background:#f0f7ff;color:#0071e3;font-weight:600}
+.erp-discounts-table tbody td .erp-fetch-btn:hover{background:#e4f1ff}
+.erp-discounts-table tbody td .erp-count-text{font-weight:600;color:#344054}
+.erp-discounts-table tbody td .erp-discount-summary{color:#0071e3;font-weight:500}
 .erp-discounts-table tbody td .apps-app{align-items:flex-start}
 .erp-discounts-table tbody td .erp-discount-item-cell{justify-content:flex-start;gap:8px}
 .erp-discounts-table tbody td .erp-discount-item-text{text-align:left;align-items:flex-start;gap:1px;min-width:0}
 .erp-discounts-table .erp-discount-item-text strong{font-size:11.5px;font-weight:600;line-height:1.4}
 .erp-discounts-table .erp-discount-item-text small{max-width:100%;font-size:10px;line-height:1.35;color:var(--ink-3)}
+.erp-discounts-table .erp-dash{color:#c7c7cc}
 .erp-discounts-table .erp-discount-group-alt>td{background:#fbfbfc}
-.erp-discounts-table .erp-discount-merged-row:hover>td{background:#f5f9ff}
-.erp-discounts-table .erp-discount-item-text small{max-width:100%}
-#erpDiscountsPanel .apps-table-wrap{overflow:auto;scrollbar-width:thin;scrollbar-color:#c7c7cc transparent;-webkit-overflow-scrolling:touch}
-#erpDiscountsPanel .apps-table-wrap:focus-visible{outline:2px solid rgba(0,113,227,.3);outline-offset:-2px}
+.erp-discounts-table .erp-discount-continuation>td{background:#fafbfc}
+.erp-discounts-table .erp-discount-continuation-gap{border-left:2px solid #e8f1ff}
+.erp-discounts-table .erp-discount-merged-row:hover>td,
+.erp-discounts-table .erp-discount-main-row:hover>td,
+.erp-discounts-table .erp-discount-continuation:hover>td{background:#f5f9ff}
+#erpDiscountsPanel .apps-table-wrap,#tiktokPromoDiscountsPanel .apps-table-wrap{overflow:auto;scrollbar-width:thin;scrollbar-color:#c7c7cc transparent;-webkit-overflow-scrolling:touch}
+#erpDiscountsPanel .apps-table-wrap:focus-visible,#tiktokPromoDiscountsPanel .apps-table-wrap:focus-visible{outline:2px solid rgba(0,113,227,.3);outline-offset:-2px}
 
 /* ★ ERP 数据页：筛选条 / 分页 / 排序表头 / 提示条 / 联动按钮 / 原因展开 */
 .erp-toolbar{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:8px}
@@ -7386,16 +7391,12 @@ body[data-view="status"] #view-status .domain-summary-items{
   height:30px;min-width:240px;max-width:360px;border-color:#d9dce2;border-radius:8px;
   padding:0 26px 0 10px;font-size:12px;color:#1d2939;
 }
-#view-tiktok-promotions .tk-promo-shopbar .primary{
-  height:30px;border:0;border-radius:8px;font-size:12px;padding:0 14px;
-}
 #view-tiktok-promotions .erp-tabs{margin-bottom:12px}
 #view-tiktok-promotions .apps-table-wrap{max-height:520px}
-#view-tiktok-promotions .erp-discounts-table thead th:nth-child(7){width:7.5%}
-#view-tiktok-promotions .erp-discounts-table thead th:nth-child(8){width:10%}
-#view-tiktok-promotions .erp-discounts-table thead th:nth-child(9){width:7.5%}
 #view-tiktok-promotions .erp-discounts-table tbody td:nth-child(7),
 #view-tiktok-promotions .erp-discounts-table tbody td:nth-child(9){white-space:nowrap;overflow-wrap:normal}
+#view-tiktok-promotions .erp-discounts-table tbody td .erp-period{min-width:0}
+#view-tiktok-promotions .erp-discounts-table tbody td .erp-period small{color:#8e8e93;font-size:10px;font-variant-numeric:tabular-nums}
 #view-tiktok-promotions .erp-pill.good{background:#e7f6ec;color:#166534}
 #view-tiktok-promotions [data-promo-coupon-id]{cursor:pointer}
 #view-tiktok-promotions [data-promo-coupon-id]:hover strong{color:#007aff}

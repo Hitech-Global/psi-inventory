@@ -6671,7 +6671,6 @@ $('#funnelProductsGroupToggle')?.addEventListener('click', () => {
   $('#tiktokFunnelSyncBtn')?.addEventListener('click', () => syncTikTokFunnel());
   $('#tiktokFunnelExportBtn')?.addEventListener('click', () => window.TikTokUI?.exportFunnelCsv());
   $('#tiktokPromotionsRefreshBtn')?.addEventListener('click', () => loadTikTokPromotions());
-  $('#tiktokPromotionsSyncBtn')?.addEventListener('click', () => window.TikTokPromotionsUI?.sync());
   $('#tiktokPromotionsExportBtn')?.addEventListener('click', () => window.TikTokPromotionsUI?.exportCsv());
   $('#tiktokOpenApiRefreshBtn')?.addEventListener('click', () => loadTikTokOpenApi());
   $('#tiktokOpenApiSyncBtn')?.addEventListener('click', () => window.TikTokOpenApiUI?.syncAll());

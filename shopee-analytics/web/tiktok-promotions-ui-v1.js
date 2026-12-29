@@ -41,7 +41,8 @@
   const state = {
     shopId: '',
     tab: 'coupons',
-    keyword: '',
+    couponKeyword: '',
+    discountKeyword: '',
     couponStatus: '',
     discountStatus: '',
     type: '',
@@ -221,45 +222,65 @@
     }
     return out;
   }
+  function splitDateTime(text) {
+    const raw = String(text || '').trim();
+    if (!raw || raw === '-') return ['', ''];
+    const parts = raw.split(/\s+/);
+    return [parts[0] || '', parts.slice(1).join(' ') || ''];
+  }
+  function activityStatusCell(row) {
+    const [label, hint] = String(row.statusLabel || STATUS_TEXT[row.status] || '—').split(' · ');
+    return `<span class="erp-cell-stack">${statusPill(row.status, label)}${hint ? `<small>${esc(hint)}</small>` : ''}</span>`;
+  }
+  function activityPeriodCell(row) {
+    const [beginDate, beginTime] = splitDateTime(row.beginTime);
+    const [endDate, endTime] = splitDateTime(row.endTime);
+    if (!beginDate && !endDate) return '<span class="erp-dash">—</span>';
+    const clock = (beginTime || endTime) ? `${beginTime || '—'} ~ ${endTime || '—'}` : '';
+    return `<span class="erp-cell-stack erp-period"><span>${esc(beginDate || '—')} ~ ${esc(endDate || '—')}</span>`
+      + (clock ? `<small>${esc(clock)}</small>` : '') + '</span>';
+  }
   function activityHeadCells(row) {
-    const [start, end] = splitPeriod(`${dash(row.beginTime)} ~ ${dash(row.endTime)}`);
+    const summary = row.discountSummary && !row.discountSummary.includes('未返回')
+      ? `<small class="erp-discount-summary">${esc(row.discountSummary)}</small>` : '';
     return [
       countryHtml(row.shopId),
       shopCell(row.shopId),
-      `<span class="erp-cell-stack"><strong>${esc(row.title || `活动 #${row.id}`)}</strong><small class="erp-voucher-code">#${esc(row.id)}</small>${row.discountSummary && !row.discountSummary.includes('未返回') ? `<small>${esc(row.discountSummary)}</small>` : ''}</span>`,
-      statusPill(row.status, row.statusLabel),
-      `<span class="erp-cell-stack erp-period"><span>${esc(start)}</span>${end ? `<span>${esc(end)}</span>` : ''}</span>`,
+      `<span class="erp-cell-stack"><strong>${esc(row.title || `活动 #${row.id}`)}</strong><small class="erp-voucher-code">#${esc(row.id)}</small>${summary}</span>`,
+      activityStatusCell(row),
+      activityPeriodCell(row),
     ];
   }
+  const DASH = '<span class="erp-dash">—</span>';
   function emptySkuCells() {
-    return ['—', '—', '—', '—', '—', '—', '—', '—', '—', '—', '—'];
+    return Array(11).fill(DASH);
   }
   function skuCells(sku, discountText) {
     return [
-      esc(sku.productId), '—', esc(sku.skuId), '—', '—', '—',
-      esc(sku.promoPrice), esc(discountText || '—'), esc(sku.promoStock), '—', esc(sku.limit),
+      esc(sku.productId), DASH, esc(sku.skuId), DASH, DASH, DASH,
+      esc(sku.promoPrice), discountText ? esc(discountText) : DASH, esc(sku.promoStock), DASH, esc(sku.limit),
     ];
   }
   function countCell(row, items) {
     const key = rowKey('activities', row);
-    if (state.detailLoading.has(key)) return '<span class="apps-note-detail">补全详情中…</span>';
+    if (state.detailLoading.has(key)) return '<span class="apps-note-detail">补全中…</span>';
     if (state.detailCache.has(key)) {
-      return `<span class="erp-cell-stack"><span>${num(new Set(items.map(x => x.productId)).size)} 个商品 / ${num(items.length)} 个规格</span>`
+      return `<span class="erp-cell-stack"><span class="erp-count-text">${num(new Set(items.map(x => x.productId)).size)} 个商品 / ${num(items.length)} 个规格</span>`
         + `<button type="button" class="erp-expand-btn" data-promo-all="${esc(key)}">查看全部明细</button></span>`;
     }
-    return `<button type="button" class="erp-expand-btn" data-promo-fetch="${esc(key)}">补全详情</button>`;
+    return `<button type="button" class="erp-expand-btn erp-fetch-btn" data-promo-fetch="${esc(key)}">补全详情</button>`;
   }
   function discountRowHtml(row, items, extraCount) {
     const key = rowKey('activities', row);
     const loaded = state.detailCache.has(key);
     const skuTail = loaded && items.length ? skuCells(items[0], row.discountSummary) : emptySkuCells();
-    const first = `<tr>${activityHeadCells(row).join('')}<td>${countCell(row, items)}</td>`
+    const first = `<tr class="erp-discount-main-row">${activityHeadCells(row).map(x => `<td>${x}</td>`).join('')}<td>${countCell(row, items)}</td>`
       + skuTail.map(x => `<td>${x}</td>`).join('') + '</tr>';
     if (!loaded || items.length < 2) return first;
     const preview = items.slice(1, 3).map(sku =>
-      `<tr><td colspan="6"></td>${skuCells(sku, '').map(x => `<td>${x}</td>`).join('')}</tr>`).join('');
+      `<tr class="erp-discount-continuation"><td colspan="6" class="erp-discount-continuation-gap"></td>${skuCells(sku, '').map(x => `<td>${x}</td>`).join('')}</tr>`).join('');
     const extra = extraCount > 0
-      ? `<tr><td colspan="6"></td><td colspan="11"><button type="button" class="erp-expand-btn" data-promo-all="${esc(key)}">查看全部（另 ${num(extraCount)} 条规格）</button></td></tr>`
+      ? `<tr class="erp-discount-continuation"><td colspan="6" class="erp-discount-continuation-gap"></td><td colspan="11"><button type="button" class="erp-expand-btn" data-promo-all="${esc(key)}">查看全部（另 ${num(extraCount)} 条规格）</button></td></tr>`
       : '';
     return first + preview + extra;
   }
@@ -269,7 +290,7 @@
     return tab === 'coupons' ? (data.coupons || []) : (data.activities || []);
   }
   function filteredRows(tab = state.tab) {
-    const keyword = state.keyword.trim().toLowerCase();
+    const keyword = (tab === 'coupons' ? state.couponKeyword : state.discountKeyword).trim().toLowerCase();
     return rowsOf(tab).filter(row => {
       if (tab === 'coupons') {
         if (state.couponStatus && row.status !== state.couponStatus) return false;
@@ -278,7 +299,7 @@
           .filter(Boolean).join(' ').toLowerCase().includes(keyword)) return false;
       } else {
         if (state.discountStatus && row.status !== state.discountStatus) return false;
-        if (keyword && ![row.title, row.id, row.activityTypeLabel, row.discountSummary]
+        if (keyword && ![row.title, row.id, row.activityTypeLabel, row.discountSummary, row.shopId]
           .filter(Boolean).join(' ').toLowerCase().includes(keyword)) return false;
       }
       return true;
@@ -362,7 +383,7 @@
     const pageRows = list.slice(state.page.coupons * size, (state.page.coupons + 1) * size);
     host.innerHTML = pageRows.length
       ? pageRows.map(row => `<tr>${couponCells(row).map(x => `<td>${x}</td>`).join('')}</tr>`).join('')
-      : `<tr><td colspan="9" class="empty">${all.length ? '没有符合筛选条件的结果。' : '暂无已同步的优惠券，点击「同步活动与优惠券」从 TikTok 拉取。'}</td></tr>`;
+      : `<tr><td colspan="9" class="empty">${all.length ? '没有符合筛选条件的结果。' : '暂无优惠券数据，可点击右上角「刷新」重新读取。'}</td></tr>`;
     host.onclick = event => {
       const btn = event.target.closest && event.target.closest('[data-promo-coupon-id]');
       if (btn) openDetail('coupons', btn.dataset.promoCouponId);
@@ -388,9 +409,9 @@
       if (state.detailCache.has(rowKey('activities', row))) detailCount += items.length;
       return discountRowHtml(row, items, Math.max(0, items.length - 3));
     }).join('');
-    host.innerHTML = html || `<tr><td colspan="17" class="empty">${all.length ? '没有符合筛选条件的结果。' : '暂无已同步的促销活动，点击「同步活动与优惠券」从 TikTok 拉取。'}</td></tr>`;
+    host.innerHTML = html || `<tr><td colspan="17" class="empty">${all.length ? '没有符合筛选条件的结果。' : '暂无商品折扣活动，可点击右上角「刷新」重新读取。'}</td></tr>`;
     const detailInfo = $('tiktokPromoDiscountDetailTotal');
-    if (detailInfo) detailInfo.textContent = ` · 当前页 ${num(detailCount)} 条规格明细`;
+    if (detailInfo) detailInfo.textContent = detailCount ? ` · 当前页已补全 ${num(detailCount)} 条规格` : '';
     host.onclick = event => {
       const fetchBtn = event.target.closest && event.target.closest('[data-promo-fetch]');
       if (fetchBtn) { fetchActivityDetail(fetchBtn.dataset.promoFetch); return; }
@@ -513,44 +534,6 @@
       notice('error', '读取店铺活动失败：' + error.message);
       state.data = EMPTY_DATA;
       render();
-    }
-  }
-  async function sync() {
-    if (!state.shops.length) await loadShops();
-    const targets = state.shopId ? [String(state.shopId)] : state.shops.map(s => String(s.shopId));
-    if (!targets.length) { notice('error', '请先接入 TikTok 店铺再同步'); return; }
-    const btn = $('tiktokPromotionsSyncBtn');
-    if (btn) { btn.disabled = true; btn.textContent = '同步中…'; }
-    notice('info', targets.length > 1
-      ? `正在从 TikTok 逐店同步 ${num(targets.length)} 家店铺的促销活动与优惠券…`
-      : '正在从 TikTok 同步促销活动与优惠券…');
-    try {
-      let syncedCount = 0;
-      const failed = [];
-      // ★ 全部店铺模式逐店串行同步，避免并发触发平台限流；单店失败不中断其余店铺。
-      for (const shopId of targets) {
-        try {
-          const res = await json(`${BASE}/tiktok/shops/${encodeURIComponent(shopId)}/openapi/sync`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ datasets: ['promotionActivities', 'promotionCoupons'], limit: 100 }),
-          });
-          syncedCount += Number(res.syncedCount) || 0;
-          for (const step of (res.steps || [])) if (!step.ok) failed.push({ shopId, ...step });
-        } catch (error) {
-          failed.push({ shopId, dataset: '', code: error.code || '', message: error.message });
-        }
-      }
-      notice(failed.length ? 'warn' : 'info',
-        `同步完成：成功 ${num(syncedCount)} 项${targets.length > 1 ? `（${num(targets.length)} 家店铺）` : ''}`
-        + (failed.length
-          ? `，失败 ${num(failed.length)} 项（首个：${failed[0].shopId ? 'Shop ' + failed[0].shopId + ' ' : ''}${failed[0].dataset} ${failed[0].code || ''} ${failed[0].message || ''}）`
-          : ''));
-      await load();
-    } catch (error) {
-      notice('error', '同步失败：' + error.message);
-    } finally {
-      if (btn) { btn.disabled = false; btn.textContent = '同步活动与优惠券'; }
     }
   }
   async function fetchActivityDetail(key) {
@@ -701,9 +684,6 @@
     document.querySelectorAll('[data-promo-tab]').forEach(btn => {
       btn.addEventListener('click', () => {
         state.tab = btn.dataset.promoTab;
-        state.keyword = '';
-        const search = $('tiktokPromotionsSearch');
-        if (search) search.value = '';
         render();
       });
     });
@@ -711,17 +691,19 @@
     $('tiktokPromotionsType')?.addEventListener('change', e => { state.type = e.target.value; state.page.coupons = 0; renderCoupons(); });
     $('tiktokPromoDiscountStatus')?.addEventListener('change', e => { state.discountStatus = e.target.value; state.page.activities = 0; renderDiscounts(); });
     $('tiktokPromotionsSearch')?.addEventListener('input', e => {
-      state.keyword = e.target.value;
+      state.couponKeyword = e.target.value;
       state.page.coupons = 0;
-      state.page.activities = 0;
       renderCoupons();
+    });
+    $('tiktokPromoDiscountSearch')?.addEventListener('input', e => {
+      state.discountKeyword = e.target.value;
+      state.page.activities = 0;
       renderDiscounts();
     });
     $('tiktokPromoCouponPrev')?.addEventListener('click', () => { state.page.coupons = Math.max(0, state.page.coupons - 1); renderCoupons(); });
     $('tiktokPromoCouponNext')?.addEventListener('click', () => { state.page.coupons += 1; renderCoupons(); });
     $('tiktokPromoDiscountPrev')?.addEventListener('click', () => { state.page.activities = Math.max(0, state.page.activities - 1); renderDiscounts(); });
     $('tiktokPromoDiscountNext')?.addEventListener('click', () => { state.page.activities += 1; renderDiscounts(); });
-    $('tiktokPromotionsSyncBtn')?.addEventListener('click', sync);
     $('tiktokPromotionsRefreshBtn')?.addEventListener('click', load);
     $('tiktokPromotionsExportBtn')?.addEventListener('click', exportCsv);
     $('tiktokPromoDiscountExportBtn')?.addEventListener('click', exportCsv);
@@ -741,5 +723,5 @@
     await load();
   }
   bindEvents();
-  window.TikTokPromotionsUI = { render: renderView, load, sync, exportCsv, openDetail, closeDetail, state };
+  window.TikTokPromotionsUI = { render: renderView, load, exportCsv, openDetail, closeDetail, state };
 })();

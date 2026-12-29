@@ -162,6 +162,14 @@ test('后端路由与前端契约全部就位', () => {
   assert.equal((discountsSection.match(/<th scope="col"/g) || []).length, 17, '商品折扣表应为 17 列');
   assert.ok(discountsSection.includes('id="tiktokPromoDiscountPagerInfo"'), '商品折扣表缺少分页条');
   assert.ok(read('web/styles.css').includes('#view-tiktok-promotions .tk-promo-shopbar'), '缺少店铺活动页店铺栏样式');
+  assert.ok(!html.includes('tiktokPromotionsSyncBtn'), '冗余的「同步活动与优惠券」按钮应已删除');
+  assert.ok(!app.includes('tiktokPromotionsSyncBtn'), 'app.js 应已移除同步按钮绑定');
+  assert.ok(!ui.includes('tiktokPromotionsSyncBtn') && !ui.includes('同步活动与优惠券'), '店铺活动 UI 应已移除同步功能');
+  assert.ok(html.includes('id="tiktokPromoDiscountSearch"'), '商品折扣页缺少搜索框');
+  assert.ok(ui.includes('tiktokPromoDiscountSearch') && ui.includes('discountKeyword'), '商品折扣搜索框未绑定独立筛选');
+  const css = read('web/styles.css');
+  assert.ok(!css.includes('.erp-discounts-table tbody td:nth-child(6){display:flex'), '折扣表第 6 列使用 display:flex 会导致整行列错位');
+  assert.ok(css.includes('.erp-discounts-table tbody td{padding:7px 9px;vertical-align:top'), '折扣表单元格应保持 table-cell 并紧凑对齐');
 });
 
 test('店铺下拉与店铺活动页支持「全部店铺」筛选', () => {
@@ -257,4 +265,61 @@ test('全部店铺模式并发汇总各店活动并回填所属店铺（vm）', 
   assert.ok(nodes.get('tiktokPromoDiscountRows').innerHTML !== undefined);
   assert.ok(requests.some(url => url.includes('/tiktok/shops/s2/promotions/a1/detail')),
     '补全详情应按活动所属店铺（s2）发起请求');
+});
+
+test('商品折扣活动表行列对齐、状态时间分行且搜索独立生效（vm）', async () => {
+  const vm = require('node:vm');
+  const source = read('web/tiktok-promotions-ui-v1.js');
+  const nodes = new Map();
+  const makeNode = () => ({
+    innerHTML: '', textContent: '', value: '', disabled: false, onclick: null, listeners: {},
+    classList: { add() {}, remove() {}, toggle() {}, contains() { return false; } },
+    addEventListener(type, fn) { this.listeners[type] = fn; },
+    querySelector() { return null; }, querySelectorAll() { return []; }, setAttribute() {},
+  });
+  const document = {
+    getElementById(id) { if (!nodes.has(id)) nodes.set(id, makeNode()); return nodes.get(id); },
+    querySelectorAll() { return []; }, addEventListener() {},
+  };
+  const fetch = async url => {
+    const text = String(url);
+    if (text.endsWith('/tiktok/shops')) {
+      return { ok: true, json: async () => ({ shops: [{ shopId: 's1', displayName: 'Shop A', countryCode: 'MY' }] }) };
+    }
+    if (text.endsWith('/tiktok/shops/s1/promotions')) {
+      return { ok: true, json: async () => ({
+        activities: [
+          { id: 'a1', title: '夏季大促', status: 'ONGOING', statusLabel: '进行中 · 剩约 165 天',
+            beginTime: '2026-12-14 10:09:58', endTime: '2027-06-12 09:58:00', discountSummary: '满 2 件 3% OFF' },
+          { id: 'a2', title: '清仓专区', status: 'EXPIRED', statusLabel: '已结束',
+            beginTime: '2026-10-01 13:06:00', endTime: '2026-12-03 13:06:00' },
+        ],
+        coupons: [{ id: 'c1', title: '新客券', status: 'ONGOING' }],
+        summary: { syncedAt: '2026-12-29T00:00:00Z' }, meta: [],
+      }) };
+    }
+    return { ok: false, status: 404, statusText: 'Not Found', json: async () => ({}) };
+  };
+  const window = {};
+  const sandbox = { window, document, fetch, console, URLSearchParams, Event: class {}, Blob: class {}, URL: { createObjectURL: () => '', revokeObjectURL() {} } };
+  vm.createContext(sandbox);
+  vm.runInContext(source, sandbox, { filename: 'tiktok-promotions-ui-v1.js' });
+  const api = window.TikTokPromotionsUI;
+  await api.render({ shopId: 's1' });
+  const html = nodes.get('tiktokPromoDiscountRows').innerHTML;
+  const mainRows = html.match(/<tr class="erp-discount-main-row">[\s\S]*?<\/tr>/g) || [];
+  assert.equal(mainRows.length, 2, '两条活动应各渲染一条主行');
+  for (const row of mainRows) assert.equal((row.match(/<td[ >]/g) || []).length, 17, '每条活动主行必须恰好 17 列');
+  assert.match(mainRows[0], /erp-pill[^>]*>进行中<\/span><small>剩约 165 天<\/small>/, '剩余天数应拆成状态小字，避免撑高列宽');
+  assert.match(mainRows[0], /2026-12-14 ~ 2027-06-12<\/span><small>10:09:58 ~ 09:58:00<\/small>/, '起止时间应日期与时间分行');
+  assert.match(mainRows[0], /erp-fetch-btn[^>]*>补全详情<\/button>/, '未补全时应提供轻量补全详情按钮');
+  assert.match(mainRows[0], /class="erp-dash">—<\/span>/, '未返回的 SKU 字段应以浅灰占位');
+
+  const search = nodes.get('tiktokPromoDiscountSearch');
+  assert.equal(typeof search.listeners.input, 'function', '商品折扣搜索框应已绑定输入事件');
+  search.value = '清仓';
+  search.listeners.input({ target: search });
+  const filtered = nodes.get('tiktokPromoDiscountRows').innerHTML;
+  assert.ok(filtered.includes('清仓专区') && !filtered.includes('夏季大促'), '商品折扣搜索应独立按活动名筛选');
+  assert.equal(nodes.get('tiktokPromoCouponRows').innerHTML.includes('新客券'), true, '商品折扣搜索不应影响优惠券列表');
 });
