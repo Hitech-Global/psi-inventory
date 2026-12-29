@@ -4,7 +4,7 @@ const read=p=>fs.readFileSync(require('path').join(__dirname,'..',p),'utf8');
 const server=read('quotation-server.js');
 let ledger;
 const queries=[];
-vm.runInNewContext(server.slice(server.indexOf('  // Read the invoice lines'),server.indexOf("  app.get('/api/quotation-management/sku")),{
+require('../procurement-ledger')({
  app:{get:(path,auth,h)=>{ledger=h}},requireApiPermission:k=>assert.equal(k,'quotation_view'),asyncHandler:x=>x,
  activeSkuJoinSql:'',activeSkuWhereSql:'1=1',query:sql=>{queries.push(sql);return {rows:[]}}
 });
