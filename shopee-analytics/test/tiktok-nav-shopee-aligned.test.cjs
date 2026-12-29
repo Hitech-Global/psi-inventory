@@ -30,9 +30,9 @@ const langs = read('web/i18n-langs-v1.js');
   assert.ok(group, '找不到 TikTok 侧栏分组');
   const views = [...group[1].matchAll(/data-view="(tiktok[^"]*)"/g)].map(m => m[1]);
   assert.deepStrictEqual(views, [
-    'tiktok', 'tiktok-store', 'tiktok-ads', 'tiktok-funnel',
-    'tiktok-orders', 'tiktok-products', 'tiktok-health', 'tiktok-creators', 'tiktok-openapi',
-  ], 'TikTok 侧栏顺序应参照 Shopee：经营 → 诊断 → 漏斗 → 订单 → 商品 → 健康/达人，末位为 API 明细');
+    'tiktok', 'tiktok-products', 'tiktok-store', 'tiktok-ads', 'tiktok-funnel',
+    'tiktok-orders', 'tiktok-health', 'tiktok-creators', 'tiktok-openapi',
+  ], 'TikTok 侧栏顺序：经营 → 产品 → 诊断 → 广告 → 漏斗 → 订单 → 健康/达人，末位为 API 明细');
 }
 
 // ── 2. 每个页面都有统一页头 ─────────────────────────────────────
