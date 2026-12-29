@@ -1908,6 +1908,21 @@ function createShopeeAnalyticsRouter({
   });
 
   /**
+   * 全部店铺商品成交排行：不带 shopId，聚合可见店铺的订单侧商品汇总。
+   */
+  router.get('/tiktok/products', async (req, res, next) => {
+    try {
+      if (!tiktokQueryRepository) throw scopeError('TIKTOK_DATA_UNAVAILABLE', 'TikTok data registry is unavailable', 503);
+      const regionGroup = String(req.query.region_group || 'ROW').trim().toUpperCase();
+      const { startDate, endDate } = resolveTikTokDateRange(req.query);
+      const products = await tiktokQueryRepository.listProductSummary({
+        regionGroup, shopId: null, startDate, endDate, limit: 100,
+      });
+      res.json(attachTikTokProductSummaryCny({ products, startDate, endDate }, await rateMapForOrders()));
+    } catch (error) { next(error); }
+  });
+
+  /**
    * TikTok 商品基础信息（商品库当前快照）。
    *
    * 与上面的 /products 分开：
@@ -1936,6 +1951,106 @@ function createShopeeAnalyticsRouter({
     } catch (error) { next(error); }
   });
 
+  /**
+   * 全部店铺商品档案：不带 shopId，聚合当前用户**可见**的所有 TikTok 店铺商品。
+   *
+   * ★ 与单店 /products/catalog 同一套字段，只是跨店返回、每行带 shopId。
+   *   权限口径与 /tiktok/shops 一致：只返回 canSeeTikTokShop 的店铺商品。
+   *   前端「全部店铺」选项选中后走这里，单店明细仍走上面的单店接口。
+   */
+  router.get('/tiktok/products/catalog', async (req, res, next) => {
+    try {
+      if (!tiktokQueryRepository) throw scopeError('TIKTOK_DATA_UNAVAILABLE', 'TikTok data registry is unavailable', 503);
+      const regionGroup = String(req.query.region_group || 'ROW').trim().toUpperCase();
+      const shops = await tiktokQueryRepository.listShops();
+      const visibleShopIds = shops
+        .filter(shop => canSeeTikTokShop(req, shop.shopId))
+        .map(shop => shop.shopId);
+      const result = await tiktokQueryRepository.listProductCatalog({
+        regionGroup,
+        status: req.query.status,
+        query: req.query.q || req.query.query,
+        limit: req.query.limit,
+        offset: req.query.offset,
+      });
+      // ★ 跨店查询拿到的可能含不可见店铺，这里按可见名单过滤。
+      const rows = (result.rows || []).filter(row => visibleShopIds.includes(String(row.shopId)));
+      const summary = result.summary || {};
+      res.json(attachTikTokProductCatalogCny({ ...result, rows, summary, shopId: null, regionGroup, shops: visibleShopIds }, await rateMapForOrders()));
+    } catch (error) { next(error); }
+  });
+
+  /**
+   * 全部店铺经营数据：不带 shopId，聚合当前用户**可见**的所有 TikTok 店铺的
+   * overview / daily / coverage。字段与单店 /tiktok/shops/:shopId/overview 一致。
+   */
+  router.get('/tiktok/overview', async (req, res, next) => {
+    try {
+      if (!tiktokQueryRepository) throw scopeError('TIKTOK_DATA_UNAVAILABLE', 'TikTok data registry is unavailable', 503);
+      const regionGroup = String(req.query.region_group || 'ROW').trim().toUpperCase();
+      const { startDate, endDate } = resolveTikTokDateRange(req.query);
+      const [overview, daily, coverage] = await Promise.all([
+        tiktokQueryRepository.getShopOverview({ regionGroup, shopId: null, startDate, endDate }),
+        tiktokQueryRepository.listDailySummary({ regionGroup, shopId: null, startDate, endDate }),
+        tiktokQueryRepository.getDataCoverage({ regionGroup, shopId: null, startDate, endDate }),
+      ]);
+      res.json(attachTikTokOverviewCny({ ...overview, daily, coverage }, await rateMapForOrders()));
+    } catch (error) { next(error); }
+  });
+
+  /**
+   * 全部店铺订单：不带 shopId，聚合当前用户**可见**的所有 TikTok 店铺订单。
+   */
+  router.get('/tiktok/orders/query', async (req, res, next) => {
+    try {
+      if (!tiktokQueryRepository) throw scopeError('TIKTOK_DATA_UNAVAILABLE', 'TikTok data registry is unavailable', 503);
+      const regionGroup = String(req.query.region_group || 'ROW').trim().toUpperCase();
+      const { startDate, endDate } = resolveTikTokDateRange(req.query);
+      const page = Math.max(1, Number(req.query.page) || 1);
+      const pageSize = Math.max(1, Math.min(Number(req.query.page_size) || 50, 100));
+      const status = String(req.query.status || '').trim();
+      const q = String(req.query.q || '').trim();
+      const result = await tiktokQueryRepository.listOrders({
+        regionGroup, shopId: null, startDate, endDate, page, pageSize, status, q,
+      });
+      const statuses = await tiktokQueryRepository.listOrderStatuses({ regionGroup, shopId: null });
+      const canSync = Boolean(req.auth && req.auth.role === ROLE_SUPER_ADMIN);
+      const payload = { ...result, statuses, status, canSync, regionGroup, startDate, endDate };
+      res.json(attachTikTokOrdersCny(payload, await rateMapForOrders()));
+    } catch (error) { next(error); }
+  });
+
+  router.get('/tiktok/orders/stats', async (req, res, next) => {
+    try {
+      if (!tiktokQueryRepository) throw scopeError('TIKTOK_DATA_UNAVAILABLE', 'TikTok data registry is unavailable', 503);
+      const regionGroup = String(req.query.region_group || 'ROW').trim().toUpperCase();
+      const { startDate, endDate } = resolveTikTokDateRange(req.query);
+      const result = await tiktokQueryRepository.listOrderStats({ regionGroup, shopId: null, startDate, endDate });
+      const payload = { ...result, regionGroup, shopId: null, startDate, endDate };
+      res.json(attachStatsCny(payload, await rateMapForOrders()));
+    } catch (error) { next(error); }
+  });
+
+  router.get('/tiktok/orders/regions', async (req, res, next) => {
+    try {
+      if (!tiktokQueryRepository) throw scopeError('TIKTOK_DATA_UNAVAILABLE', 'TikTok data registry is unavailable', 503);
+      const regionGroup = String(req.query.region_group || 'ROW').trim().toUpperCase();
+      const { startDate, endDate } = resolveTikTokDateRange(req.query);
+      const shops = await tiktokQueryRepository.listShops();
+      const visible = shops.filter(shop => canSeeTikTokShop(req, shop.shopId));
+      const result = await loadOrderRegions({
+        pool,
+        shopIds: [],
+        tiktokShops: visible.map(shop => ({ regionGroup, shopId: shop.shopId, region: shop.region || shop.countryCode || null })),
+        startDate,
+        endDate,
+        timezone: regionTimeZone(regionGroup),
+      });
+      const payload = { ...result, regionGroup, shopId: null, startDate, endDate };
+      res.json(attachRegionsCny(payload, await rateMapForOrders()));
+    } catch (error) { next(error); }
+  });
+
   router.get('/tiktok/shops/:shopId/orders', async (req, res, next) => {
     try {
       if (!tiktokQueryRepository) throw scopeError('TIKTOK_DATA_UNAVAILABLE', 'TikTok data registry is unavailable', 503);
@@ -1948,6 +2063,21 @@ function createShopeeAnalyticsRouter({
       const { startDate, endDate } = resolveTikTokDateRange(req.query);
       const orders = await tiktokQueryRepository.listRecentOrders({
         regionGroup, shopId, startDate, endDate, limit: 50,
+      });
+      res.json(attachTikTokRecentOrdersCny({ orders, startDate, endDate }, await rateMapForOrders()));
+    } catch (error) { next(error); }
+  });
+
+  /**
+   * 全部店铺最近订单：不带 shopId，聚合可见店铺的最近订单快照（经营数据页小表用）。
+   */
+  router.get('/tiktok/orders', async (req, res, next) => {
+    try {
+      if (!tiktokQueryRepository) throw scopeError('TIKTOK_DATA_UNAVAILABLE', 'TikTok data registry is unavailable', 503);
+      const regionGroup = String(req.query.region_group || 'ROW').trim().toUpperCase();
+      const { startDate, endDate } = resolveTikTokDateRange(req.query);
+      const orders = await tiktokQueryRepository.listRecentOrders({
+        regionGroup, shopId: null, startDate, endDate, limit: 50,
       });
       res.json(attachTikTokRecentOrdersCny({ orders, startDate, endDate }, await rateMapForOrders()));
     } catch (error) { next(error); }
@@ -2190,6 +2320,30 @@ function createShopeeAnalyticsRouter({
       });
       const diagnosis = diagnoseTikTokShop({
         rows, thresholds, shopId,
+        shopName: req.query.shop_name ? String(req.query.shop_name) : null,
+      });
+      res.json({ ...diagnosis, startDate, endDate, thresholds });
+    } catch (error) { next(error); }
+  });
+
+  /**
+   * 全部店铺诊断：不带 shopId，聚合当前用户**可见**的所有 TikTok 店铺的
+   * 日粒度数据后做一次合并诊断。结论针对「全部店铺」整体。
+   */
+  router.get('/tiktok/diagnosis', async (req, res, next) => {
+    try {
+      if (!tiktokQueryRepository) throw scopeError('TIKTOK_DATA_UNAVAILABLE', 'TikTok data registry is unavailable', 503);
+      const regionGroup = String(req.query.region_group || 'ROW').trim().toUpperCase();
+      const { startDate, endDate } = resolveTikTokDateRange(req.query);
+      const thresholds = {
+        adSpendRatioLimit: readThreshold(req.query.ad_spend_ratio_limit, 0.15),
+        settledNetRoasLimit: readThreshold(req.query.settled_net_roas_limit, 1),
+      };
+      const rows = await tiktokQueryRepository.listDailySummary({
+        regionGroup, shopId: null, startDate, endDate,
+      });
+      const diagnosis = diagnoseTikTokShop({
+        rows, thresholds, shopId: null,
         shopName: req.query.shop_name ? String(req.query.shop_name) : null,
       });
       res.json({ ...diagnosis, startDate, endDate, thresholds });
@@ -2800,6 +2954,38 @@ function createShopeeAnalyticsRouter({
   });
 
   /**
+   * 全部店铺广告诊断：不带 shopId，聚合可见店铺的广告口径 daily 后做合并诊断。
+   * ★ 广告明细（details）按店铺存，跨店时降级为空态 —— 诊断主体照常返回。
+   */
+  router.get('/tiktok/ads-diagnosis', async (req, res, next) => {
+    try {
+      if (!tiktokQueryRepository) throw scopeError('TIKTOK_DATA_UNAVAILABLE', 'TikTok data registry is unavailable', 503);
+      const regionGroup = String(req.query.region_group || 'ROW').trim().toUpperCase();
+      const { startDate, endDate } = resolveTikTokDateRange(req.query);
+      const rows = await tiktokQueryRepository.listDailySummary({
+        regionGroup, shopId: null, startDate, endDate,
+      });
+      const thresholds = {
+        adSpendRatioLimit: readThreshold(req.query.ad_spend_ratio_limit, 0.15),
+        settledNetRoasLimit: readThreshold(req.query.settled_net_roas_limit, 1),
+      };
+      const diagnosis = diagnoseTikTokAds({ rows, thresholds });
+      const payload = {
+        ...diagnosis,
+        startDate,
+        endDate,
+        details: null,
+        detailsError: '全部店铺模式下不逐店拉取广告明细；请选择具体店铺查看明细。',
+      };
+      res.json(attachTikTokAdsDiagnosisCny(
+        payload,
+        await rateMapForOrders(),
+        firstCurrency(rows) || '',
+      ));
+    } catch (error) { next(error); }
+  });
+
+  /**
    * TikTok 达人概览。
    */
   router.get('/tiktok/shops/:shopId/creators', async (req, res, next) => {
@@ -2883,6 +3069,24 @@ function createShopeeAnalyticsRouter({
       const [rows, summary] = await Promise.all([
         tiktokPerformanceRepository.listDaily({ regionGroup, shopId, startDate, endDate }),
         tiktokPerformanceRepository.summarize({ regionGroup, shopId, startDate, endDate }),
+      ]);
+      res.json(attachTikTokLiveCny({ rows, summary, startDate, endDate }, await rateMapForOrders()));
+    } catch (error) { next(error); }
+  });
+
+  /**
+   * 全部店铺直播与视频成交：不带 shopId，聚合可见店铺的店铺表现。
+   */
+  router.get('/tiktok/live', async (req, res, next) => {
+    try {
+      if (!tiktokPerformanceRepository) {
+        throw scopeError('TIKTOK_PERFORMANCE_UNAVAILABLE', 'TikTok performance registry is unavailable', 503);
+      }
+      const regionGroup = String(req.query.region_group || 'ROW').trim().toUpperCase();
+      const { startDate, endDate } = resolveTikTokDateRange(req.query);
+      const [rows, summary] = await Promise.all([
+        tiktokPerformanceRepository.listDaily({ regionGroup, shopId: null, startDate, endDate }),
+        tiktokPerformanceRepository.summarize({ regionGroup, shopId: null, startDate, endDate }),
       ]);
       res.json(attachTikTokLiveCny({ rows, summary, startDate, endDate }, await rateMapForOrders()));
     } catch (error) { next(error); }

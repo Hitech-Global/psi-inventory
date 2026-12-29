@@ -241,18 +241,20 @@ class TikTokPerformanceRepository {
    */
   async listDaily({ regionGroup, shopId, startDate, endDate } = {}) {
     if (!regionGroup) throw new Error('regionGroup is required');
-    if (!shopId) throw new Error('shopId is required');
+    // ★ 「全部店铺」：shopId 为空时聚合该 regionGroup 下所有店铺；
+    //   DISTINCT ON 需把 shop_id 一并纳入，否则多店同一天会被去重成一条。
     const result = await this.pool.query(
-      `SELECT DISTINCT ON (event_date_from)
+      `SELECT DISTINCT ON (event_date_from, shop_id)
               event_date_from AS "eventDate",
+              shop_id AS "shopId",
               response_json AS "raw"
          FROM tiktok_raw_api_snapshots
         WHERE region_group = $1
           AND endpoint_key = $2
-          AND shop_id = $3
+          AND ($3::text IS NULL OR shop_id = $3)
           AND event_date_from BETWEEN $4::date AND $5::date
-        ORDER BY event_date_from DESC, synced_at DESC, id DESC`,
-      [regionGroup, SNAPSHOT_ENDPOINT_KEY, String(shopId), startDate, endDate],
+        ORDER BY event_date_from DESC, shop_id ASC, synced_at DESC, id DESC`,
+      [regionGroup, SNAPSHOT_ENDPOINT_KEY, shopId ? String(shopId) : null, startDate, endDate],
     );
     const days = [];
     for (const row of result.rows) {

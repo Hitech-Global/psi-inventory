@@ -3548,6 +3548,9 @@ async function loadTikTokShopList({ force = false } = {}) {
   const selected = shops.find(shop => String(shop.shopId) === String(previous)) || shops[0];
   state.tiktokShopId = selected ? selected.shopId : null;
 
+  // ★ 「全部店铺」：空值代表跨店汇总，放在列表第一项；单店明细仍选具体店铺。
+  const allSelected = !state.tiktokShopId ? ' selected' : '';
+  const allOption = `<option value=""${allSelected}>全部店铺（${shops.length} 家）</option>`;
   const shopOptions = shops.map(shop => {
     // ★ 不再拼 regionGroup（ROW）—— 国家与店铺类型交给小字标记。
     const tagsApi = window.ShopTags;
@@ -3555,9 +3558,10 @@ async function loadTikTokShopList({ force = false } = {}) {
     // ★ 标出平台 —— 跟顶部的「店铺」框保持一致的说法。
     return `<option value="${escapeHtml(shop.shopId)}"${selectedAttr}${tagsApi ? tagsApi.dataAttrs(shop) : ''}>[TikTok] Shop ${escapeHtml(shop.shopId)}</option>`;
   }).join('');
+  const combinedOptions = shops.length ? (allOption + shopOptions) : '<option value="">尚未接入店铺</option>';
   for (const id of TIKTOK_SHOP_PICKERS) {
     const picker = document.querySelector('#' + id);
-    if (picker) picker.innerHTML = shopOptions || '<option value="">尚未接入店铺</option>';
+    if (picker) picker.innerHTML = combinedOptions;
   }
   // 顶部那个「店铺」框在 TikTok 页签里也跟着换 —— 它默认装的是 Shopee 店铺。
   renderShopOptions();
@@ -3666,6 +3670,12 @@ async function loadTikTokData() {
   //   概览、经营数据、商品、最近订单几块一起变成「读取失败」。
   const selected = shops.find(shop => String(shop.shopId) === String(state.tiktokShopId)) || shops[0];
 
+  // ★ 「全部店铺」：shopId 为空时走跨店接口（/tiktok/...），否则走单店接口。
+  const allShops = !state.tiktokShopId;
+  const basePath = allShops
+    ? '/api/shopee-analytics/tiktok'
+    : `/api/shopee-analytics/tiktok/shops/${encodeURIComponent(state.tiktokShopId)}`;
+
   if (!shops.length) {
     // 一家店都没接入 —— 页面要说清原因和下一步，而不是给一张空表。
     const notice = document.querySelector('#tiktokNotice');
@@ -3697,14 +3707,14 @@ async function loadTikTokData() {
   tableIds.forEach(id => window.TikTokUI?.setTableState(id, 'loading', '读取中…'));
   try {
     const [overview, products, orders, live] = await Promise.all([
-      json(`/api/shopee-analytics/tiktok/shops/${encodeURIComponent(selected.shopId)}/overview?${params}`),
-      json(`/api/shopee-analytics/tiktok/shops/${encodeURIComponent(selected.shopId)}/products?${params}`),
-      json(`/api/shopee-analytics/tiktok/shops/${encodeURIComponent(selected.shopId)}/orders?${params}`),
-      json(`/api/shopee-analytics/tiktok/shops/${encodeURIComponent(selected.shopId)}/live?${params}`),
+      json(`${basePath}/overview?${params}`),
+      json(`${basePath}/products?${params}`),
+      json(`${basePath}/orders?${params}`),
+      json(`${basePath}/live?${params}`),
     ]);
 
     state.tiktokFreshness = {
-      shopId: String(selected.shopId),
+      shopId: state.tiktokShopId ? String(state.tiktokShopId) : null,
       startDate: filters.startDate,
       endDate: filters.endDate,
       coverage: overview.coverage || {},
@@ -3738,19 +3748,13 @@ async function loadTikTokData() {
  */
 async function loadTikTokProductCatalog() {
   const notice = document.querySelector('#tiktokProductsNotice');
-  if (!state.tiktokShopId) {
-    if (notice) {
-      notice.innerHTML = '<div class="tiktok-notice warn">'
-        + '<strong>还没有选中的 TikTok 店铺。</strong><span>先选一家已接入的店铺。</span></div>';
-      notice.classList.remove('hidden');
-    }
-    return;
-  }
+  // ★ 「全部店铺」（shopId 为空）走跨店接口；单店走 /shops/:shopId 接口。
+  const url = state.tiktokShopId
+    ? `/api/shopee-analytics/tiktok/shops/${encodeURIComponent(state.tiktokShopId)}/products/catalog?limit=500`
+    : `/api/shopee-analytics/tiktok/products/catalog?limit=500`;
   window.TikTokUI?.setTableState('tkPmBody', 'loading', '读取中…');
   try {
-    const data = await json(
-      `/api/shopee-analytics/tiktok/shops/${encodeURIComponent(state.tiktokShopId)}/products/catalog?limit=500`,
-    );
+    const data = await json(url);
     window.TikTokUI?.renderProductCatalog(data);
   } catch (error) {
     window.TikTokUI?.setTableState('tkPmBody', 'error', '读取失败，可重试或检查授权。', () => loadTikTokProductCatalog());
@@ -3910,14 +3914,10 @@ async function syncTikTokAds() {
 async function loadTikTokStoreDiagnosis() {
   const button = document.querySelector('#tiktokStoreDiagnosisBtn');
   const notice = document.querySelector('#tiktokStoreNotice');
-  if (!state.tiktokShopId) {
-    if (notice) {
-      notice.innerHTML = '<div class="tiktok-notice warn">'
-        + '<strong>还没有选中的 TikTok 店铺。</strong><span>先选一家已接入的店铺。</span></div>';
-      notice.classList.remove('hidden');
-    }
-    return;
-  }
+  // ★ 「全部店铺」：shopId 为空走跨店诊断 /tiktok/diagnosis。
+  const basePath = state.tiktokShopId
+    ? `/api/shopee-analytics/tiktok/shops/${encodeURIComponent(state.tiktokShopId)}`
+    : '/api/shopee-analytics/tiktok';
   if (button) {
     button.disabled = true;
     button.textContent = '诊断中…';
@@ -3928,7 +3928,7 @@ async function loadTikTokStoreDiagnosis() {
     if (filters.startDate) params.set('start_date', filters.startDate);
     if (filters.endDate) params.set('end_date', filters.endDate);
     const diagnosis = await json(
-      `/api/shopee-analytics/tiktok/shops/${encodeURIComponent(state.tiktokShopId)}/diagnosis?${params}`,
+      `${basePath}/diagnosis?${params}`,
     );
     window.TikTokUI?.renderDiagnosis(diagnosis, {
       prefix: {
@@ -3957,14 +3957,10 @@ async function loadTikTokStoreDiagnosis() {
 async function loadTikTokAdsDiagnosis() {
   const button = document.querySelector('#tiktokAdsDiagnosisBtn');
   const notice = document.querySelector('#tiktokAdsDiagnosisNotice');
-  if (!state.tiktokShopId) {
-    if (notice) {
-      notice.innerHTML = '<div class="tiktok-notice warn">'
-        + '<strong>还没有选中的 TikTok 店铺。</strong><span>先选一家已接入的店铺。</span></div>';
-      notice.classList.remove('hidden');
-    }
-    return;
-  }
+  // ★ 「全部店铺」：shopId 为空走跨店广告诊断 /tiktok/ads-diagnosis。
+  const basePath = state.tiktokShopId
+    ? `/api/shopee-analytics/tiktok/shops/${encodeURIComponent(state.tiktokShopId)}`
+    : '/api/shopee-analytics/tiktok';
   if (button) {
     button.disabled = true;
     button.textContent = '诊断中…';
@@ -3975,7 +3971,7 @@ async function loadTikTokAdsDiagnosis() {
     if (filters.startDate) params.set('start_date', filters.startDate);
     if (filters.endDate) params.set('end_date', filters.endDate);
     const diagnosis = await json(
-      `/api/shopee-analytics/tiktok/shops/${encodeURIComponent(state.tiktokShopId)}/ads-diagnosis?${params}`,
+      `${basePath}/ads-diagnosis?${params}`,
     );
     window.TikTokUI?.renderAdsDiagnosis(diagnosis);
   } catch (error) {
@@ -4099,14 +4095,10 @@ function tiktokOrdersDefaultRange() {
 async function loadTikTokOrders() {
   const notice = document.querySelector('#tiktokOrdersNotice');
   const shopId = state.tiktokShopId;
-  if (!shopId) {
-    if (notice) {
-      notice.innerHTML = '<div class="tiktok-notice warn">'
-        + '<strong>还没有选中的 TikTok 店铺。</strong><span>先选一家已接入的店铺。</span></div>';
-      notice.classList.remove('hidden');
-    }
-    return;
-  }
+  // ★ 「全部店铺」：shopId 为空走跨店接口 /tiktok/orders/query，否则单店。
+  const basePath = shopId
+    ? `/api/shopee-analytics/tiktok/shops/${encodeURIComponent(shopId)}`
+    : '/api/shopee-analytics/tiktok';
   const startInput = $('#tiktokOrdersStartDate');
   const endInput = $('#tiktokOrdersEndDate');
   // 首次进来给默认区间（近 30 天）；之后保留用户自己改过的值。
@@ -4130,7 +4122,7 @@ async function loadTikTokOrders() {
     params.set('page_size', String(tiktokOrdersState.pageSize));
 
     const data = await json(
-      `/api/shopee-analytics/tiktok/shops/${encodeURIComponent(shopId)}/orders/query?${params}`,
+      `${basePath}/orders/query?${params}`,
     );
     tiktokOrdersState.page = Number(data.page || 1);
     // 后端会回显 page_size；只在它是合法选项时才采纳，避免异常响应改掉用户选择。
@@ -4175,13 +4167,15 @@ function tiktokOrdersShopContext() {
 
 async function loadTikTokOrderStats({ fullHistory = false } = {}) {
   const { shopId, regionGroup } = tiktokOrdersShopContext();
-  if (!shopId) return;
   const range = tiktokOrdersDateRange();
   const startDate = fullHistory ? '2000-01-01' : range.startDate;
   const endDate = fullHistory ? new Date().toISOString().slice(0, 10) : range.endDate;
   if (!startDate || !endDate) return;
   const params = new URLSearchParams({ region_group: regionGroup, start_date: startDate, end_date: endDate });
-  const response = await fetch(`/api/shopee-analytics/tiktok/shops/${encodeURIComponent(shopId)}/orders/stats?${params}`, {
+  const basePath = shopId
+    ? `/api/shopee-analytics/tiktok/shops/${encodeURIComponent(shopId)}`
+    : '/api/shopee-analytics/tiktok';
+  const response = await fetch(`${basePath}/orders/stats?${params}`, {
     headers: { accept: 'application/json' },
   });
   if (!response.ok) throw new Error(`HTTP ${response.status}`);
@@ -4202,11 +4196,13 @@ async function loadTikTokOrderStats({ fullHistory = false } = {}) {
 
 async function loadTikTokOrderRegions() {
   const { shopId, regionGroup } = tiktokOrdersShopContext();
-  if (!shopId) return;
   const range = tiktokOrdersDateRange();
   if (!range.startDate || !range.endDate) return;
   const params = new URLSearchParams({ region_group: regionGroup, start_date: range.startDate, end_date: range.endDate });
-  const response = await fetch(`/api/shopee-analytics/tiktok/shops/${encodeURIComponent(shopId)}/orders/regions?${params}`, {
+  const basePath = shopId
+    ? `/api/shopee-analytics/tiktok/shops/${encodeURIComponent(shopId)}`
+    : '/api/shopee-analytics/tiktok';
+  const response = await fetch(`${basePath}/orders/regions?${params}`, {
     headers: { accept: 'application/json' },
   });
   if (!response.ok) throw new Error(`HTTP ${response.status}`);

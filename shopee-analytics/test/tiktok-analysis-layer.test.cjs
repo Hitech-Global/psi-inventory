@@ -285,7 +285,7 @@ function testFrontendWiring() {
   assert.match(app, /async function loadTikTokStoreDiagnosis/, 'app.js 缺少店铺诊断加载函数');
   // 诊断已搬到独立页签（tiktok-store），按钮随之改名。
   assert.match(html, /id="tiktokStoreDiagnosisBtn"/, '缺少店铺诊断按钮');
-  assert.match(app, /tiktok\/shops\/.*diagnosis/, 'app.js 缺少诊断接口调用');
+  assert.match(app, /\/diagnosis\?/, 'app.js 缺少诊断接口调用');
   assert.match(tiktokUi, /window\.TikTokUI\s*=\s*\{[^}]*renderDiagnosis/, 'tiktok-ui-v1.js 必须导出 renderDiagnosis');
 
   // ★ 前端必须把「数据事实」与「AI 推测建议」渲染成两种不同的样子。

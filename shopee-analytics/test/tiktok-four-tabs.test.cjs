@@ -62,7 +62,7 @@ function testSidebarHasFourNewTabs() {
   assert.match(html, /data-view="tiktok-funnel"/, '侧栏缺少 tiktok-funnel 按钮');
   assert.match(html, /data-view="tiktok-funnel"[^>]*>流量漏斗<\/button>/, '「流量漏斗」页签的文案不对');
   assert.match(html, /data-view="tiktok-products"/, '侧栏缺少 tiktok-products 按钮');
-  assert.match(html, /data-view="tiktok-products"[^>]*>商品信息<\/button>/, '「商品信息」页签的文案不对');
+  assert.match(html, /data-view="tiktok-products"[^>]*>产品管理<\/button>/, '「产品管理」页签的文案不对');
 }
 
 function testViewWhitelistCoversNewTabs() {

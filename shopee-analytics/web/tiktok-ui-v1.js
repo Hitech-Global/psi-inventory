@@ -2323,6 +2323,18 @@
     currentProductCatalog = payload || null;
     const rows = (payload && payload.rows) || [];
     const summary = (payload && payload.summary) || {};
+    // ★ 「已接店铺」卡：总店铺数取店铺下拉里实际店铺 option 的数量（不含「全部店铺」空值项）；
+    //   当前覆盖数 = 全部店铺模式 ? 总店数 : 1。payload.shops 是跨店接口返回的可见店铺清单。
+    const shopPicker = document.querySelector('#tiktokProductsSelect');
+    const shopOptionCount = shopPicker && typeof shopPicker.querySelectorAll === 'function'
+      ? shopPicker.querySelectorAll('option[value]:not([value=""])').length
+      : 0;
+    const totalShopCount = (payload && Array.isArray(payload.shops) && payload.shops.length)
+      ? payload.shops.length
+      : (shopOptionCount || 1);
+    // ★ 「全部店铺」模式：仅跨店接口（payload.shops 数组）视为全部店铺。
+    const isAllShops = Boolean(payload && Array.isArray(payload.shops));
+    const shopCount = isAllShops ? totalShopCount : 1;
 
     // 表头（对齐 Shopee 商品明细格式：图片/商品/SKU规格/类目/原价/促销价/活动起止/库存/经营指标/广告指标/评价/更新时间/操作）。
     // TikTok 商品接口（Product Basic）无销量/广告/评分数据，这些列显示空态「—」。
@@ -2360,7 +2372,7 @@
           { label: 'SKU 数', value: formatNumber(summary.skuTotal), hint: '各商品 SKU 数合计', tone: '' },
           { label: '库存合计', value: formatNumber(summary.stockTotal), hint: '所有 SKU 库存相加；未上报不补 0', tone: '' },
           { label: '缺货商品', value: formatNumber(outOfStockCount), hint: '库存 = 0 的商品', tone: outOfStockCount > 0 ? 'danger' : '' },
-          { label: '已接店铺', value: '1 / 1', hint: '当前选中店铺 / 全部店铺', tone: '' },
+          { label: '已接店铺', value: `${formatNumber(shopCount)} / ${formatNumber(totalShopCount)}`, hint: '当前选中店铺 / 全部店铺', tone: '' },
         ];
         summaryHost.innerHTML = cards.map(card => `<button type="button" class="pm-kpi${card.tone ? ` pm-kpi--${card.tone}` : ''} pm-kpi--static" data-tip="${escapeHtml(card.hint)}"><span>${escapeHtml(card.label)}</span><strong>${escapeHtml(card.value)}</strong><small>${escapeHtml(card.hint)}</small></button>`).join('');
         summaryHost.classList.remove('hidden');
@@ -2439,6 +2451,8 @@
       const thumb = typeof window.productThumbHtml === 'function' ? window.productThumbHtml(row, { cls: 'pm-thumb' }) : '';
       const name = escapeHtml(row.title || '');
       const checked = tkSelected.has(String(row.productId)) ? ' checked' : '';
+      // ★ 「全部店铺」模式：商品来自多家店，meta 行带上店铺标识，避免同 ID 商品混淆。
+      const shopTag = isAllShops && row.shopId ? `Shop ${escapeHtml(String(row.shopId))} · ` : '';
       // 缺货判定：stockTotal 为 0（或缺失）视为缺货。
       const isOos = !isMissing(row.stockTotal) && Number(row.stockTotal) === 0;
       const skuCount = Number(row.skuCount) || 0;
@@ -2455,7 +2469,7 @@
             ${thumb ? '' : ''}
             <span class="pm-item-text">
               <span class="pm-item-name">${name}${tagHtml}</span>
-              <span class="pm-item-meta">#${escapeHtml(row.productId || '')}</span>
+              <span class="pm-item-meta">${shopTag}#${escapeHtml(row.productId || '')}</span>
             </span>
           </span>
         </td>

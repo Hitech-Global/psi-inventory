@@ -222,6 +222,7 @@ function mapCatalogRow(row) {
   })();
 
   return {
+    shopId: row.shopId != null ? String(row.shopId) : null,
     productId: String(row.productId),
     title: String(raw.title || row.productName || `商品 ${row.productId}`),
     imageUrl: firstImageUrl,
@@ -321,8 +322,8 @@ class TikTokQueryRepository {
    */
   async listDailySummary({ regionGroup, shopId, startDate, endDate } = {}) {
     if (!regionGroup) throw new Error('regionGroup is required');
-    if (!shopId) throw new Error('shopId is required');
-    const params = [regionGroup, String(shopId), startDate, endDate];
+    // ★ 「全部店铺」：shopId 为空时聚合该 regionGroup 下所有店铺。
+    //   用固定占位符 + ($2::text IS NULL OR shop_id = $2)，避免条件拼接导致参数序号错位。
     const result = await this.pool.query(
       `SELECT event_date AS "eventDate",
               attribution_basis AS "attributionBasis",
@@ -345,10 +346,10 @@ class TikTokQueryRepository {
               incremental_gmv AS "incrementalGmv"
          FROM tiktok_shop_daily
         WHERE region_group = $1
-          AND shop_id = $2
+          AND ($2::text IS NULL OR shop_id = $2)
           AND event_date BETWEEN $3::date AND $4::date
         ORDER BY event_date, attribution_basis, source, currency`,
-      params,
+      [regionGroup, shopId ? String(shopId) : null, startDate, endDate],
     );
     return result.rows.map((row) => ({
       eventDate: toDateString(row.eventDate),
@@ -388,8 +389,7 @@ class TikTokQueryRepository {
    */
   async getShopOverview({ regionGroup, shopId, startDate, endDate } = {}) {
     if (!regionGroup) throw new Error('regionGroup is required');
-    if (!shopId) throw new Error('shopId is required');
-    const params = [regionGroup, String(shopId), startDate, endDate];
+    // ★ 「全部店铺」：shopId 为空时聚合该 regionGroup 下所有店铺。
     const result = await this.pool.query(
       `SELECT attribution_basis AS "attributionBasis",
               source,
@@ -412,11 +412,11 @@ class TikTokQueryRepository {
               MAX(event_date) AS "lastDate"
          FROM tiktok_shop_daily
         WHERE region_group = $1
-          AND shop_id = $2
+          AND ($2::text IS NULL OR shop_id = $2)
           AND event_date BETWEEN $3::date AND $4::date
         GROUP BY attribution_basis, source, currency
         ORDER BY attribution_basis, source, currency`,
-      params,
+      [regionGroup, shopId ? String(shopId) : null, startDate, endDate],
     );
 
     const byBasis = {};
@@ -449,7 +449,7 @@ class TikTokQueryRepository {
         };
       }
     }
-    return { shopId: String(shopId), regionGroup, startDate, endDate, byBasis };
+    return { shopId: shopId ? String(shopId) : null, regionGroup, startDate, endDate, byBasis };
   }
 
   /**
@@ -463,8 +463,6 @@ class TikTokQueryRepository {
    */
   async listProductSummary({ regionGroup, shopId, startDate, endDate, limit = 100 } = {}) {
     if (!regionGroup) throw new Error('regionGroup is required');
-    if (!shopId) throw new Error('shopId is required');
-    const params = [regionGroup, String(shopId), startDate, endDate, limit];
     const result = await this.pool.query(
       `SELECT items.product_id AS "productId",
               MAX(items.product_name) AS "productName",
@@ -479,12 +477,12 @@ class TikTokQueryRepository {
           AND orders.shop_id = items.shop_id
           AND orders.order_id = items.order_id
         WHERE items.region_group = $1
-          AND items.shop_id = $2
+          AND ($2::text IS NULL OR items.shop_id = $2)
           AND orders.order_date BETWEEN $3::date AND $4::date
         GROUP BY items.product_id
         ORDER BY units DESC NULLS LAST, "orderCount" DESC
         LIMIT $5`,
-      params,
+      [regionGroup, shopId ? String(shopId) : null, startDate, endDate, limit],
     );
     return result.rows.map((row) => ({
       productId: row.productId,
@@ -520,9 +518,13 @@ class TikTokQueryRepository {
     offset = 0,
   } = {}) {
     if (!regionGroup) throw new Error('regionGroup is required');
-    if (!shopId) throw new Error('shopId is required');
+    // ★ 「全部店铺」：shopId 为空时查该 regionGroup 下**所有**店铺的商品，
+    //   结果按店铺分组返回（每行带 shopId），供前端跨店列表与汇总。
+    const shopFilter = shopId ? 'AND shop_id = $2' : '';
+    const params = shopId ? [regionGroup, String(shopId)] : [regionGroup];
     const result = await this.pool.query(
-      `SELECT product_id AS "productId",
+      `SELECT shop_id AS "shopId",
+              product_id AS "productId",
               product_name AS "productName",
               status,
               price,
@@ -532,11 +534,12 @@ class TikTokQueryRepository {
               synced_at AS "syncedAt"
          FROM tiktok_products
         WHERE region_group = $1
-          AND shop_id = $2
-        ORDER BY CASE WHEN raw_json->>'update_time' ~ '^[0-9]+$'
+          ${shopFilter}
+        ORDER BY shop_id ASC,
+                 CASE WHEN raw_json->>'update_time' ~ '^[0-9]+$'
                       THEN (raw_json->>'update_time')::bigint ELSE 0 END DESC,
                  product_name ASC`,
-      [regionGroup, String(shopId)],
+      params,
     );
 
     const all = result.rows.map(row => mapCatalogRow(row));
@@ -581,8 +584,6 @@ class TikTokQueryRepository {
    */
   async listRecentOrders({ regionGroup, shopId, startDate, endDate, limit = 50 } = {}) {
     if (!regionGroup) throw new Error('regionGroup is required');
-    if (!shopId) throw new Error('shopId is required');
-    const params = [regionGroup, String(shopId), startDate, endDate, limit];
     const result = await this.pool.query(
       `SELECT order_id AS "orderId",
               order_status AS "orderStatus",
@@ -597,11 +598,11 @@ class TikTokQueryRepository {
               shipping_fee AS "shippingFee"
          FROM tiktok_orders
         WHERE region_group = $1
-          AND shop_id = $2
+          AND ($2::text IS NULL OR shop_id = $2)
           AND order_date BETWEEN $3::date AND $4::date
         ORDER BY order_date DESC, order_id DESC
         LIMIT $5`,
-      params,
+      [regionGroup, shopId ? String(shopId) : null, startDate, endDate, limit],
     );
     return result.rows.map((row) => ({
       orderId: row.orderId,
@@ -640,7 +641,6 @@ class TikTokQueryRepository {
    */
   async listOrderStats({ regionGroup, shopId, startDate, endDate } = {}) {
     if (!regionGroup) throw new Error('regionGroup is required');
-    if (!shopId) throw new Error('shopId is required');
     if (!startDate || !endDate) throw new Error('startDate / endDate are required');
     const result = await this.pool.query(
       `SELECT order_date AS date,
@@ -653,11 +653,11 @@ class TikTokQueryRepository {
               COALESCE(SUM(gmv_order_total) FILTER (WHERE order_status <> 'CANCELLED'), 0) AS gmv
          FROM tiktok_orders
         WHERE region_group = $1
-          AND shop_id = $2
+          AND ($2::text IS NULL OR shop_id = $2)
           AND order_date BETWEEN $3::date AND $4::date
         GROUP BY order_date, currency
         ORDER BY order_date ASC, currency ASC`,
-      [regionGroup, String(shopId), startDate, endDate],
+      [regionGroup, shopId ? String(shopId) : null, startDate, endDate],
     );
 
     const dayMap = new Map();
@@ -724,12 +724,12 @@ class TikTokQueryRepository {
     q = '',
   } = {}) {
     if (!regionGroup) throw new Error('regionGroup is required');
-    if (!shopId) throw new Error('shopId is required');
-
-    const params = [regionGroup, String(shopId), startDate, endDate];
+    // ★ 「全部店铺」：shopId 为空时聚合该 regionGroup 下所有店铺。shopId 参数固定占 $2。
+    const shopParam = shopId ? String(shopId) : null;
+    const params = [regionGroup, shopParam, startDate, endDate];
     const baseWhere = [
       'region_group = $1',
-      'shop_id = $2',
+      '($2::text IS NULL OR shop_id = $2)',
       'order_date BETWEEN $3::date AND $4::date',
     ];
 
@@ -745,7 +745,7 @@ class TikTokQueryRepository {
         OR EXISTS (
           SELECT 1 FROM tiktok_order_items oi
            WHERE oi.region_group = $1
-             AND oi.shop_id = $2
+             AND ($2::text IS NULL OR oi.shop_id = $2)
              AND oi.order_id = tiktok_orders.order_id
              AND (oi.product_name ILIKE $${index} OR oi.product_id::text ILIKE $${index})
         )
@@ -878,7 +878,7 @@ class TikTokQueryRepository {
     // 商品行一次取回来：按订单号批量查，避免逐单查（N+1）。
     const orderIds = rows.map((row) => row.orderId);
     if (orderIds.length) {
-      const itemParams = [regionGroup, String(shopId), orderIds];
+      const itemParams = [regionGroup, shopParam, orderIds];
       const itemsResult = await this.pool.query(
         `SELECT order_id AS "orderId",
                 product_id AS "productId",
@@ -891,7 +891,7 @@ class TikTokQueryRepository {
                 discount_amount AS "discountAmount"
            FROM tiktok_order_items
           WHERE region_group = $1
-            AND shop_id = $2
+            AND ($2::text IS NULL OR shop_id = $2)
             AND order_id = ANY($3::text[])
           ORDER BY line_item_id`,
         itemParams,
@@ -1008,14 +1008,13 @@ class TikTokQueryRepository {
    */
   async listOrderStatuses({ regionGroup, shopId } = {}) {
     if (!regionGroup) throw new Error('regionGroup is required');
-    if (!shopId) throw new Error('shopId is required');
     const result = await this.pool.query(
       `SELECT DISTINCT order_status
          FROM tiktok_orders
-        WHERE region_group = $1 AND shop_id = $2
+        WHERE region_group = $1 AND ($2::text IS NULL OR shop_id = $2)
           AND order_status IS NOT NULL
         ORDER BY order_status`,
-      [regionGroup, String(shopId)],
+      [regionGroup, shopId ? String(shopId) : null],
     );
     return result.rows.map((row) => String(row.order_status));
   }
@@ -1031,24 +1030,22 @@ class TikTokQueryRepository {
    */
   async getDataCoverage({ regionGroup, shopId, startDate, endDate } = {}) {
     if (!regionGroup) throw new Error('regionGroup is required');
-    if (!shopId) throw new Error('shopId is required');
-    const params = [regionGroup, String(shopId), startDate, endDate];
     const result = await this.pool.query(
       `SELECT (SELECT COUNT(*)::int FROM tiktok_orders
-                WHERE region_group = $1 AND shop_id = $2
+                WHERE region_group = $1 AND ($2::text IS NULL OR shop_id = $2)
                   AND order_date BETWEEN $3::date AND $4::date) AS "orderCount",
               (SELECT COUNT(*)::int FROM tiktok_products
-                WHERE region_group = $1 AND shop_id = $2) AS "productCount",
+                WHERE region_group = $1 AND ($2::text IS NULL OR shop_id = $2)) AS "productCount",
               (SELECT COUNT(DISTINCT event_date)::int FROM tiktok_shop_daily
-                WHERE region_group = $1 AND shop_id = $2
+                WHERE region_group = $1 AND ($2::text IS NULL OR shop_id = $2)
                   AND event_date BETWEEN $3::date AND $4::date) AS "coveredDayCount",
               (SELECT COUNT(*)::int FROM tiktok_sync_state
-                WHERE region_group = $1 AND shop_id = $2) AS "syncStateCount",
+                WHERE region_group = $1 AND ($2::text IS NULL OR shop_id = $2)) AS "syncStateCount",
               (SELECT MIN(order_date) FROM tiktok_orders
-                WHERE region_group = $1 AND shop_id = $2) AS "firstOrderDate",
+                WHERE region_group = $1 AND ($2::text IS NULL OR shop_id = $2)) AS "firstOrderDate",
               (SELECT MAX(order_date) FROM tiktok_orders
-                WHERE region_group = $1 AND shop_id = $2) AS "lastOrderDate"`,
-      params,
+                WHERE region_group = $1 AND ($2::text IS NULL OR shop_id = $2)) AS "lastOrderDate"`,
+      [regionGroup, shopId ? String(shopId) : null, startDate, endDate],
     );
     const row = result.rows[0] || {};
     return {
