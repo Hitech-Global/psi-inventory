@@ -2583,34 +2583,43 @@
     if (!head || !body) return;
     const rows = Array.isArray(shopRows) ? shopRows : [];
     head.innerHTML = `<tr>
+      <th scope="col">国家</th>
       <th scope="col">店铺</th>
-      <th scope="col">国家 / 类型</th>
-      <th scope="col">商品数</th>
-      <th scope="col">在售</th>
-      <th scope="col">草稿</th>
-      <th scope="col">SKU 总数</th>
-      <th scope="col">库存合计</th>
-      <th scope="col">最近同步</th>
+      <th scope="col" class="pm-num">商品</th>
+      <th scope="col" class="pm-num">在售</th>
+      <th scope="col" class="pm-num">草稿</th>
+      <th scope="col" class="pm-num">SKU</th>
+      <th scope="col" class="pm-num">库存</th>
+      <th scope="col" class="pm-num">缺货</th>
+      <th scope="col">同步状态</th>
     </tr>`;
-    if (meta) meta.textContent = rows.length ? `共 ${rows.length} 家 TikTok 店铺` : '';
+    if (meta) meta.textContent = rows.length ? `${rows.length} 家店铺` : '';
     if (!rows.length) {
-      body.innerHTML = '<tr><td colspan="8" class="empty">还没有接入的 TikTok 店铺。</td></tr>';
+      body.innerHTML = '<tr><td colspan="9" class="empty">还没有接入的 TikTok 店铺。</td></tr>';
       return;
     }
     body.innerHTML = rows.map(shop => {
-      const shopLabel = `Shop ${escapeHtml(shop.shopId || '')}`;
-      const region = shop.countryName ? escapeHtml(shop.countryName) : (shop.countryCode ? escapeHtml(shop.countryCode) : '—');
-      const type = shop.shopType ? escapeHtml(shop.shopType) : '—';
-      const sync = shop.lastSyncedAt ? escapeHtml(formatDate(shop.lastSyncedAt)) : '—';
-      return `<tr class="tk-shop-row" data-tk-shop="${escapeHtml(shop.shopId || '')}">
-        <td class="pm-item-cell"><span class="pm-item-name">${shopLabel}</span></td>
-        <td class="pm-muted">${region} · ${type}</td>
+      const country = shop.countryName ? escapeHtml(shop.countryName) : (shop.countryCode ? escapeHtml(shop.countryCode) : '—');
+      const shopId = shop.shopId ? escapeHtml(String(shop.shopId)) : '—';
+      const typeLabel = shop.shopTypeLabel ? escapeHtml(shop.shopTypeLabel) : '';
+      const oos = Number(shop.outOfStock) || 0;
+      const oosCell = oos > 0
+        ? `<span class="pm-shop-oos pm-text-danger">${escapeHtml(formatNumber(oos))}</span>`
+        : '<span class="pm-muted">0</span>';
+      const synced = shop.lastSyncedAt ? formatDate(shop.lastSyncedAt) : '';
+      const syncCell = synced
+        ? `<span class="pm-sync"><span class="pm-badge pm-badge--success">正常</span><i>${escapeHtml(synced)}</i></span>`
+        : '<span class="pm-sync"><span class="pm-badge pm-badge--warning">未同步</span></span>';
+      return `<tr class="tk-shop-row" data-tk-shop="${escapeHtml(String(shop.shopId || ''))}">
+        <td>${country}</td>
+        <td><b>${shopId}</b>${typeLabel ? `<small>${typeLabel}</small>` : ''}</td>
         <td class="pm-num">${escapeHtml(formatNumber(shop.total))}</td>
         <td class="pm-num">${escapeHtml(formatNumber(shop.active))}</td>
         <td class="pm-num">${escapeHtml(formatNumber(shop.draft))}</td>
         <td class="pm-num">${escapeHtml(formatNumber(shop.skuTotal))}</td>
         <td class="pm-num">${escapeHtml(formatNumber(shop.stockTotal))}</td>
-        <td class="pm-muted">${sync}</td>
+        <td class="pm-num">${oosCell}</td>
+        <td>${syncCell}</td>
       </tr>`;
     }).join('');
   }

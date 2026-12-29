@@ -3781,25 +3781,30 @@ async function loadTikTokShopSummary() {
         );
         const items = (data && data.rows) || [];
         const summary = (data && data.summary) || {};
+        const typeObj = shop.shopType && typeof shop.shopType === 'object' ? shop.shopType : {};
         rows.push({
           shopId: shop.shopId,
           countryCode: shop.countryCode || shop.region,
           countryName: shop.countryName,
-          shopType: shop.shopType,
+          shopTypeLabel: typeObj.label || typeObj.code || '',
+          shopTypeReason: typeObj.reason || '',
           total: items.length,
           active: items.filter(r => String(r.status || '').toUpperCase() === 'ACTIVATE').length,
           draft: items.filter(r => String(r.status || '').toUpperCase() === 'DRAFT' || r.hasDraft).length,
+          outOfStock: items.filter(r => (r.stockTotal === null || r.stockTotal === undefined || r.stockTotal === '') || Number(r.stockTotal) === 0).length,
           skuTotal: summary.skuTotal,
           stockTotal: summary.stockTotal,
           lastSyncedAt: summary.lastSyncedAt,
         });
       } catch (error) {
+        const typeObj = shop.shopType && typeof shop.shopType === 'object' ? shop.shopType : {};
         rows.push({
           shopId: shop.shopId,
           countryCode: shop.countryCode || shop.region,
           countryName: shop.countryName,
-          shopType: shop.shopType,
-          total: 0, active: 0, draft: 0, skuTotal: null, stockTotal: null, lastSyncedAt: null,
+          shopTypeLabel: typeObj.label || typeObj.code || '',
+          shopTypeReason: typeObj.reason || '',
+          total: 0, active: 0, draft: 0, outOfStock: 0, skuTotal: null, stockTotal: null, lastSyncedAt: null,
         });
       }
     }
