@@ -208,6 +208,7 @@
 .od-medal.rank-3 { background: linear-gradient(135deg, #fdba74, #ea580c); }
 .od-rank-plain { color: #94a3b8; font-size: 11px; }
 .od-region-link { color: #2563eb; cursor: pointer; }
+.od-tk-product-name { max-width: 280px; overflow: hidden; text-overflow: ellipsis; }
 
 /* 排行榜 */
 .od-rank-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }

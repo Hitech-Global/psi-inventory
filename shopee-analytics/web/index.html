@@ -49,7 +49,7 @@
           <div class="side-group-title">TikTok</div>
           <!-- TikTok 分组保持自己的动线（经营 → 诊断 → 漏斗 → 订单 → 商品 → 健康/达人 → API 明细），
                不与 Shopee 分组的位置一一对应；切平台时按分组标题区分。 -->
-          <button class="side-item" data-view="tiktok" type="button">经营数据</button>
+          <button class="side-item" data-view="tiktok" type="button">经营总览</button>
           <button class="side-item" data-view="tiktok-store" type="button">店铺诊断</button>
           <button class="side-item" data-view="tiktok-ads" type="button">广告诊断</button>
           <button class="side-item" data-view="tiktok-funnel" type="button">流量漏斗</button>
@@ -1726,7 +1726,7 @@
     <section id="view-tiktok" class="view-section hidden">
       <div class="tk-page-head">
         <div>
-          <h2>TikTok 经营数据</h2>
+          <h2>TikTok 经营总览</h2>
           <p>按 TikTok 官方口径分别展示：订单实付、货款小计、结算收入三者互不推导，各占一行，不做合计。</p>
         </div>
         <div class="tk-page-head-actions">
@@ -1751,9 +1751,11 @@
         <div class="fx-mode-switch" id="fxModeSwitchTkOverview" role="group" aria-label="金额显示口径"></div>
         <span class="fx-mode-hint" id="fxModeHintTkOverview"></span>
       </div>
-      <section id="tiktokSummary" class="kpi-grid hidden"></section>
-
       <div class="tk-tab-panel" data-tiktok-panel="overview">
+        <div id="tiktokOverviewDashboard" class="hidden"></div>
+        <details id="tiktokOverviewDetailSections" class="od-detail-wrap hidden">
+          <summary>详细经营分析（TikTok 官方口径明细表 / 广告明细）</summary>
+          <section id="tiktokSummary" class="kpi-grid hidden"></section>
         <section class="panel">
           <div class="panel-head">
             <div>
@@ -1793,6 +1795,7 @@
             </table>
           </div>
         </section>
+        </details>
       </div>
 
       <div class="tk-tab-panel hidden" data-tiktok-panel="live">
@@ -2666,6 +2669,7 @@
   <script src="/page-size-ui-v1.js" defer></script>
   <script src="/app.js?v=20261229-shopee-nav-order-v1" defer></script>
   <script src="/overview-dashboard-v1.js?v=20261228-overview-dashboard-v1" defer></script>
+  <script src="/tiktok-overview-dashboard-v1.js?v=20261229-tiktok-overview-v1" defer></script>
   <script src="/shop-select-ui-v2.js" defer></script>
   <script src="/funnel-ui-v1.js?v=20261228-funnel-products-empty-v1" defer></script>
   <script src="/shop-health-ui-v1.js?v=20261225-health-dashboard-v4" defer></script>

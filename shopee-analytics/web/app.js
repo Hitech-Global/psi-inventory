@@ -5525,10 +5525,15 @@ async function loadCurrentView({ manageButton = true } = {}) {
       await window.ShopeeProductManagement?.load();
     }
     else if (state.view === 'tiktok') {
+      await loadTikTokShopList();
+      // 经营总览驾驶舱与下方官方口径明细表并行取数，互不阻塞；
+      // 订单口径 / 平台归因 / 纯付费各自独立呈现，不合并。
+      const dashPromise = window.TikTokOverviewDashboard?.load?.().catch(() => {});
       await loadTikTokData();
       // 广告数据与经营数据一起读 —— 但它们是两个独立口径，
       // 渲染时分开呈现，不合并。
       await loadTikTokAds();
+      await dashPromise;
     }
     else if (state.view === 'tiktok-orders') {
       // ★ 店铺列表要先拿到 —— 页面自己的下拉框靠它填充。
@@ -6357,7 +6362,7 @@ $('#funnelProductsGroupToggle')?.addEventListener('click', () => {
   $('#tiktokProductsExportBtn')?.addEventListener('click', () => window.TikTokUI?.exportProductCatalogCsv());
   $('#tiktokProductsSearch')?.addEventListener('input', () => window.TikTokUI?.applyProductCatalogFilter());
   $('#tiktokProductsStatus')?.addEventListener('change', () => window.TikTokUI?.applyProductCatalogFilter());
-  // TikTok「经营数据」的二级页签（经营总览 / 直播与视频 / 商品与订单）：
+  // TikTok「经营总览」的二级页签（经营总览 / 直播与视频 / 商品与订单）：
   // 与 Shopee 订单页同一套 .view-tabs 交互，只切面板显隐，各块数据由自己的刷新按钮重读。
   $('#tiktokTabs')?.addEventListener('click', (event) => {
     const button = event.target && typeof event.target.closest === 'function'
@@ -6562,6 +6567,7 @@ function reloadTikTokViewForFx() {
   if (state.view === 'tiktok') {
     loadTikTokData().catch(() => {});
     loadTikTokAds().catch(() => {});
+    window.TikTokOverviewDashboard?.load?.().catch(() => {});
   } else if (state.view === 'tiktok-orders') {
     refreshTikTokOrders().catch(() => {});
   } else if (state.view === 'tiktok-products') {
