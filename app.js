@@ -12349,7 +12349,10 @@ function rpDecisionBody(m){
  #rp-review-root table{width:100%;white-space:nowrap;font-size:13px;border-spacing:0}
  #rp-review-root :is(th,td){padding:10px 8px;text-align:right}
  #rp-review-root th{position:sticky;top:0;background:var(--surface-secondary,#f5f5f7);z-index:1}
- #rp-review-root tr>:is(:first-child,:nth-child(2),.rvact){text-align:left}
+ #rp-review-root tr>.rv-text{text-align:left}
+ #rp-review-root tr>.rv-number{text-align:right}
+ #rp-review-root table button{display:block;width:100%;text-align:inherit;margin:0;padding:0}
+ #rp-review-root .rvlist thead tr>th:first-child{z-index:3;background:var(--surface-secondary,#f5f5f7)}
  #rp-review-root tbody tr{cursor:pointer}
  #rp-review-root tbody tr:hover{background:#48845610}
  #rp-review-root .rvlist tr>:first-child{position:sticky;left:0;background:var(--surface,#fff);font-weight:600}
@@ -12370,13 +12373,14 @@ function rpReviewBind(m){
  const list=root.querySelector('.rvlist'),drawer=root.querySelector('dialog'),names=heads.concat(more),state=groups.map(()=>({top:0,left:0,col:-1,asc:true}));
  let current=-1,pos=0,items=[];
  const fmt=v=>typeof v==='number'?v.toLocaleString('en-US',{maximumFractionDigits:2}):E(v);
+ function cellClass(c){return [0,1,6,23].includes(c)?"rv-text":"rv-number";}
  function table(i,print=false){
    const cols=[0,1,2,3,4,5,...([[8,6,7],[9,10,11,6,7],[8,9,10,12,6],[18,13,6],[23,17,6],[17,6],[12,13,11,6],[14,15,16,6],[12,13,6,7]][i])];
    const st=state[i],rows=groups[i][1].map(x=>({x,v:line(x)}));
    if(st.col>=0)rows.sort((a,b)=>{const p=a.v[st.col],q=b.v[st.col];return (typeof p==='number'&&typeof q==='number'?p-q:String(p).localeCompare(String(q),undefined,{numeric:true}))*(st.asc?1:-1);});
    if(!print)items=rows;
    if(!rows.length)return '<p style="text-align:center;padding:24px">'+L('当前筛选范围内没有此类 SKU','No matching SKUs','Tidak ada SKU yang sesuai')+'</p>';
-   return '<table><thead><tr>'+cols.map(c=>'<th><button data-col="'+c+'">'+E(names[c])+(st.col===c?(st.asc?' ↑':' ↓'):'')+'</button></th>').join('')+'</tr></thead><tbody>'+rows.map(({x,v},j)=>'<tr data-row="'+j+'">'+cols.map(c=>'<td class="'+(c===6?'rvact':'')+'">'+(c===0?'<button><span style="color:'+(x.priority==='P0'?'#c13930':x.priority==='P1'?'#b87311':'#92969c')+'">'+(x.priority||'')+'</span> '+E(v[0])+'</button>':c===4?'<b style="color:'+(x.risk?'#c13930':x.high?'#aa6912':'inherit')+'">'+fmt(v[c])+'</b>':fmt(v[c]))+'</td>').join('')+'</tr>').join('')+'</tbody></table>';
+   return '<table><thead><tr>'+cols.map(c=>'<th class="'+cellClass(c)+'"><button data-col="'+c+'">'+E(names[c])+(st.col===c?(st.asc?' ↑':' ↓'):'')+'</button></th>').join('')+'</tr></thead><tbody>'+rows.map(({x,v},j)=>'<tr data-row="'+j+'">'+cols.map(c=>'<td class="'+cellClass(c)+'">'+(c===0?'<button><span style="color:'+(x.priority==='P0'?'#c13930':x.priority==='P1'?'#b87311':'#92969c')+'">'+(x.priority||'')+'</span> '+E(v[0])+'</button>':c===4?'<b style="color:'+(x.risk?'#c13930':x.high?'#aa6912':'inherit')+'">'+fmt(v[c])+'</b>':fmt(v[c]))+'</td>').join('')+'</tr>').join('')+'</tbody></table>';
  }
  function view(i,reset){
    if(current>=0)Object.assign(state[current],{top:list.scrollTop,left:list.scrollLeft});
