@@ -820,6 +820,9 @@
   EXACT.set("列表接口不含商品与规格价格，点「向官方补全」从 TikTok 拉取。", "The list API has no product or variation prices. Click \"Fetch from TikTok\" to pull them.");
   EXACT.set("正在向官方拉取商品 / 规格明细…", "Loading products and variations from TikTok…");
   EXACT.set("查看全部明细", "View all details");
+  EXACT.set("商品 / 规格数", "Products / variations");
+  EXACT.set("完整详情", "Full details");
+  EXACT.set("优惠券与商品折扣明细；参考 Shopee 折扣活动，活动字段与商品 / 规格明细同表逐行平铺，自动从官方补全。", "Vouchers and product discounts; like Shopee discount campaigns, campaign fields and product/variation details are flattened into one table and auto-enriched from TikTok.");
   EXACT.set("已补全", "Enriched");
   EXACT.set("不限", "Unlimited");
   EXACT.set("加载明细…", "Loading details…");
@@ -843,6 +846,7 @@
 
   const PATTERNS = [
     [/^当前页明细已加载 (\d+) \/ (\d+)$/, 'Page details loaded $1 / $2'],
+    [/^查看全部（另 (\d+) 条）$/, 'View all (and $1 more)'],
     [/^(\d+) 个商品 \/ (\d+) 个规格$/, '$1 products / $2 variations'],
     [/^明细拉取失败：(.+)$/, 'Failed to load details: $1'],
     [/^已授权店铺数 (\d+)$/, 'Authorized $1 shops'],

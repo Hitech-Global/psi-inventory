@@ -2649,7 +2649,7 @@
       <div class="panel-head">
         <div>
           <h2>店铺活动</h2>
-          <p>优惠券与商品折扣明细；商品 / 规格明细会自动从官方补全，点击任意活动行即可展开查看。</p>
+          <p>优惠券与商品折扣明细；参考 Shopee 折扣活动，活动字段与商品 / 规格明细同表逐行平铺，自动从官方补全。</p>
         </div>
         <div class="panel-head-actions">
           <span id="tiktokPromotionsRangeNote" class="apps-note"></span>
@@ -2718,12 +2718,31 @@
             <table class="apps-table erp-detail-table erp-discounts-table">
               <thead>
                 <tr>
-                  <th scope="col">国家</th>
-                  <th scope="col">店铺</th>
-                  <th scope="col">活动名</th>
-                  <th scope="col">状态</th>
-                  <th scope="col">起止时间</th>
-                  <th scope="col">商品 / 规格明细</th>
+                  <th scope="col" data-no-sort>国家</th>
+                  <th scope="col" data-no-sort>店铺</th>
+                  <th scope="col" data-no-sort>活动名</th>
+                  <th scope="col" data-no-sort>状态</th>
+                  <th scope="col" data-no-sort>起止时间</th>
+                  <th scope="col" data-no-sort>商品 / 规格数</th>
+                  <th scope="col" data-no-sort>活动类型</th>
+                  <th scope="col" data-no-sort>商品层级</th>
+                  <th scope="col" data-no-sort>持续时间</th>
+                  <th scope="col" data-no-sort>持续时间类型</th>
+                  <th scope="col" data-no-sort>参与限制</th>
+                  <th scope="col" data-no-sort>目标人群</th>
+                  <th scope="col" data-no-sort>库存模式</th>
+                  <th scope="col" data-no-sort>活动指令</th>
+                  <th scope="col" data-no-sort>商品 ID</th>
+                  <th scope="col" data-no-sort>商品名称</th>
+                  <th scope="col" data-no-sort>规格 ID</th>
+                  <th scope="col" data-no-sort>规格名称</th>
+                  <th scope="col" data-no-sort>商品 SKU</th>
+                  <th scope="col" class="num" data-no-sort>原价</th>
+                  <th scope="col" class="num" data-no-sort>促销价</th>
+                  <th scope="col" class="num" data-no-sort>折扣</th>
+                  <th scope="col" class="num" data-no-sort>促销库存</th>
+                  <th scope="col" class="num" data-no-sort>常规库存</th>
+                  <th scope="col" class="num" data-no-sort>限购</th>
                 </tr>
               </thead>
               <tbody id="tiktokPromoDiscountRows"></tbody>

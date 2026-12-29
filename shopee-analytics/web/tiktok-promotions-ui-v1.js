@@ -14,7 +14,10 @@
   ];
   const DISCOUNT_COLUMNS = [
     ['国家', 'country'], ['店铺', 'shop'], ['活动名', 'title'], ['状态', 'status'],
-    ['起止时间', 'period'], ['活动商品 / 规格数', 'count'],
+    ['起止时间', 'period'], ['商品 / 规格数', 'count'],
+    ['活动类型', 'activityType'], ['商品层级', 'productLevel'], ['持续时间', 'duration'],
+    ['持续时间类型', 'durationType'], ['参与限制', 'participationLimit'],
+    ['目标人群', 'targetUser'], ['库存模式', 'inventoryMode'], ['活动指令', 'activityCommands'],
     ['商品 ID', 'productId'], ['商品名称', 'productName'], ['规格 ID', 'skuId'],
     ['规格名称', 'skuName'], ['商品 SKU', 'skuCode'], ['原价', 'originalPrice'],
     ['促销价', 'promoPrice'], ['折扣', 'discount'], ['促销库存', 'promoStock'],
@@ -62,6 +65,8 @@
 
   // 商品折扣当前页的活动明细自动补全队列：列表接口不含商品/SKU，进页面即按并发 3 自动拉官方详情。
   const DETAIL_CONCURRENCY = 3;
+  // 与 Shopee 折扣活动一致：每个活动主表最多铺 20 条规格，其余进弹窗看全部。
+  const DISCOUNT_PREVIEW_ITEMS = 20;
   const detailQueue = [];
   let detailActive = 0;
   let pumpingDetails = false;
@@ -318,74 +323,108 @@
       activityPeriodCell(row),
     ];
   }
-  function countCell(row, items) {
+  // 活动层明细字段（列表接口可给的 + Get Activity 详情才有的），在平铺表里各自占一列。
+  function activityDetailCells(row, detail) {
+    const values = [
+      row.activityTypeLabel,
+      row.productLevelLabel,
+      row.durationText,
+      preferValue(row.durationTypeLabel, detailDurationTypeLabel(detail)),
+      preferValue(row.participationLimit, detailParticipationText(detail)),
+      preferValue(row.targetUserLabel, detailTargetUserLabel(detail)),
+      preferValue(row.inventoryModeLabel, detailInventoryModeLabel(detail)),
+      row.activityCommands,
+    ];
+    return values.map(v => {
+      const text = prettyValue(v);
+      return text ? `<td>${esc(text)}</td>` : '<td><span class="erp-dash">—</span></td>';
+    });
+  }
+  function countCell(row, items, showAllButton) {
     const key = rowKey('activities', row);
     const loading = state.detailLoading.has(key);
     const error = state.detailError.get(key);
-    let summary;
-    if (loading) {
-      summary = '<span class="erp-count-loading">加载明细…</span>';
-    } else if (error) {
-      summary = `<span class="erp-count-error" title="${esc(error)}">明细加载失败</span>`;
-    } else if (state.detailCache.has(key)) {
-      summary = items.length
-        ? `<span class="erp-count-text">${num(new Set(items.map(x => x.productId)).size)} 个商品 / ${num(items.length)} 个规格</span>`
-        : '<span class="apps-note-detail">官方未返回商品明细</span>';
-    } else if (state.autoDetailBlocked) {
-      summary = '<span class="apps-note-detail">需超级管理员权限</span>';
-    } else {
-      summary = '<span class="apps-note-detail">待加载</span>';
+    if (loading) return '<span class="erp-count-loading">加载明细…</span>';
+    if (error) return `<span class="erp-count-error" title="${esc(error)}">明细加载失败</span>`;
+    if (!state.detailCache.has(key)) {
+      return state.autoDetailBlocked
+        ? '<span class="apps-note-detail">需超级管理员权限</span>'
+        : '<span class="apps-note-detail">待加载</span>';
     }
-    return `<span class="erp-count-cell">${summary}</span>`;
+    if (!items.length) return '<span class="apps-note-detail">0 个商品 / 0 个规格</span>';
+    const products = new Set(items.map(x => x.productId)).size;
+    const hidden = Math.max(0, items.length - DISCOUNT_PREVIEW_ITEMS);
+    const btn = showAllButton
+      ? (hidden > 0
+        ? `<button type="button" class="erp-expand-btn" data-promo-all="${esc(key)}">查看全部（另 ${num(hidden)} 条）</button>`
+        : `<button type="button" class="erp-expand-link" data-promo-all="${esc(key)}">完整详情</button>`)
+      : '';
+    return `<span class="erp-count-stack"><span class="erp-count-text">${num(products)} 个商品 / ${num(items.length)} 个规格</span>${btn}</span>`;
   }
-  function expandMetaHtml(row, detail) {
-    const chips = [
-      ['持续时间', row.durationText],
-      ['持续时间类型', preferValue(row.durationTypeLabel, detailDurationTypeLabel(detail))],
-      ['参与限制', preferValue(row.participationLimit, detailParticipationText(detail))],
-      ['目标人群', preferValue(row.targetUserLabel, detailTargetUserLabel(detail))],
-      ['库存模式', preferValue(row.inventoryModeLabel, detailInventoryModeLabel(detail))],
-      ['活动指令', row.activityCommands],
-    ].map(([k, v]) => [k, prettyValue(v)]).filter(([, v]) => v);
-    if (!chips.length) return '';
-    return '<div class="erp-expand-meta">' + chips.map(([k, v]) =>
-      `<span class="erp-expand-chip"><em>${esc(k)}</em>${esc(v)}</span>`).join('') + '</div>';
+  function flatSkuCells(sku) {
+    const dashCell = '<td class="num"><span class="erp-dash">—</span></td>';
+    return [
+      `<td class="tk-mono" title="${esc(sku.productId)}">${esc(sku.productId)}</td>`,
+      sku.productName
+        ? `<td title="${esc(sku.productName)}">${esc(sku.productName)}</td>`
+        : '<td><span class="erp-dash">—</span></td>',
+      `<td class="tk-mono" title="${esc(sku.skuId)}">${esc(sku.skuId)}</td>`,
+      sku.skuName ? `<td title="${esc(sku.skuName)}">${esc(sku.skuName)}</td>` : '<td><span class="erp-dash">—</span></td>',
+      sku.skuCode ? `<td class="tk-mono" title="${esc(sku.skuCode)}">${esc(sku.skuCode)}</td>` : '<td><span class="erp-dash">—</span></td>',
+      sku.originalPrice ? `<td class="num">${esc(sku.originalPrice)}</td>` : dashCell,
+      `<td class="num">${esc(sku.promoPrice)}</td>`,
+      sku.discountText ? `<td class="num">${esc(sku.discountText)}</td>` : dashCell,
+      `<td class="num">${esc(sku.promoStock)}</td>`,
+      (sku.regularStock !== '' && sku.regularStock !== undefined) ? `<td class="num">${esc(sku.regularStock)}</td>` : dashCell,
+      `<td class="num">${esc(sku.limit)}</td>`,
+    ];
   }
-  // 行内展开的商品 / 规格明细：官方 Get Activity + Product API 能拿到的字段一次性铺开。
-  function expandRowHtml(row, items) {
+  // 参考 Shopee 折扣活动：一条规格占一行，活动字段在每行重复，整表直接铺开所有列。
+  function discountRowsHtml(row, items, groupIndex) {
     const key = rowKey('activities', row);
     const entry = detailEntry(row);
     const detail = entry ? entry.data : null;
     const loading = state.detailLoading.has(key);
     const error = state.detailError.get(key) || '';
-    let body;
-    if (loading) {
-      body = '<div class="erp-expand-state">正在向 TikTok 官方补全商品 / 规格明细…</div>';
-    } else if (error) {
-      body = `<div class="erp-expand-state is-error">明细拉取失败：${esc(error)} <button type="button" class="erp-expand-link" data-promo-fetch="${esc(key)}">重试</button></div>`;
-    } else if (state.autoDetailBlocked && !detail) {
-      body = '<div class="erp-expand-state">当前账号不是超级管理员，无法向官方拉取商品 / 规格明细。</div>';
-    } else if (!detail) {
-      body = `<div class="erp-expand-state">尚未加载明细 <button type="button" class="erp-expand-link" data-promo-fetch="${esc(key)}">立即加载</button></div>`;
-    } else if (!items.length) {
-      body = '<div class="erp-expand-state">官方未返回该活动的商品明细（全店级 / 多买多优惠 / 购物赠礼类活动通常不含商品与规格）。</div>';
-    } else {
-      body = inlineSkusHtml(items);
+    const rowClass = `erp-discount-flat-row${groupIndex % 2 ? ' erp-discount-group-alt' : ''}`;
+    const lead = [
+      countryHtml(row.shopId),
+      shopCell(row.shopId),
+      `<span class="erp-cell-stack"><strong title="${esc(row.title || `活动 #${row.id}`)}">${esc(row.title || `活动 #${row.id}`)}</strong><small class="erp-voucher-code">#${esc(row.id)}</small>${(() => {
+        const summary = effectiveDiscountSummary(row);
+        return summary && !isPlaceholderSummary(summary)
+          ? `<small class="erp-discount-summary">${esc(summary)}</small>` : '';
+      })()}</span>`,
+      activityStatusCell(row),
+      activityPeriodCell(row),
+    ];
+    const activityCells = showAll => lead
+      .map(x => `<td>${x}</td>`).join('')
+      + `<td>${countCell(row, items, showAll)}</td>`
+      + activityDetailCells(row, detail).join('');
+    if (items.length) {
+      return items.slice(0, DISCOUNT_PREVIEW_ITEMS).map((sku, index) =>
+        `<tr class="${rowClass}${index === 0 ? ' erp-discount-group-first' : ''}">`
+        + activityCells(index === 0) + flatSkuCells(sku).join('') + '</tr>').join('');
     }
-    const tools = '<div class="erp-expand-actions">'
-      + `<button type="button" class="erp-expand-link" data-promo-refresh-row="${esc(key)}">重新拉取官方详情</button>`
-      + `<button type="button" class="erp-expand-link" data-promo-all="${esc(key)}">完整详情与原始 JSON</button>`
-      + '</div>';
-    return `<tr class="erp-discount-expand-row"><td colspan="6"><div class="erp-discount-expand">`
-      + '<div class="erp-expand-head">' + expandMetaHtml(row, detail) + tools + '</div>'
-      + body + '</div></td></tr>';
-  }
-  function discountRowHtml(row, items) {
-    // 所有活动信息直接平铺：主行 + 明细行始终展示，不再需要点「展开 / 收起」。
-    const cells = [...activityHeadCells(row), countCell(row, items)];
-    const first = `<tr class="erp-discount-main-row">`
-      + cells.map(x => `<td>${x}</td>`).join('') + '</tr>';
-    return first + expandRowHtml(row, items);
+    let stateText;
+    let action = '';
+    if (loading) {
+      stateText = '正在向 TikTok 官方补全商品 / 规格明细…';
+    } else if (error) {
+      stateText = `明细拉取失败：${error}`;
+      action = ` <button type="button" class="erp-expand-link" data-promo-fetch="${esc(key)}">重试</button>`;
+    } else if (state.autoDetailBlocked && !detail) {
+      stateText = '当前账号不是超级管理员，无法向官方拉取商品 / 规格明细。';
+    } else if (!detail) {
+      stateText = '尚未加载明细';
+      action = ` <button type="button" class="erp-expand-link" data-promo-fetch="${esc(key)}">立即加载</button>`;
+    } else {
+      stateText = '官方未返回该活动的商品明细（全店级 / 多买多优惠 / 购物赠礼类活动通常不含商品与规格）。';
+    }
+    const isError = Boolean(error);
+    return `<tr class="${rowClass} erp-discount-group-first">${activityCells(true)}`
+      + `<td colspan="11" class="erp-discount-row-state${isError ? ' is-error' : ''}">${esc(stateText)}${action}</td></tr>`;
   }
 
   function rowsOf(tab) {
@@ -507,8 +546,8 @@
     const size = Number(state.size.activities) || 20;
     const pageRows = list.slice(state.page.activities * size, (state.page.activities + 1) * size);
     const loadedCount = pageRows.filter(row => state.detailCache.has(rowKey('activities', row))).length;
-    const html = pageRows.map(row => discountRowHtml(row, productSkuRows(row))).join('');
-    host.innerHTML = html || `<tr><td colspan="6" class="empty">${all.length ? '没有符合筛选条件的结果。' : '暂无商品折扣活动，可点击右上角「刷新」重新读取。'}</td></tr>`;
+    const html = pageRows.map((row, index) => discountRowsHtml(row, productSkuRows(row), index)).join('');
+    host.innerHTML = html || `<tr><td colspan="25" class="empty">${all.length ? '没有符合筛选条件的结果。' : '暂无商品折扣活动，可点击右上角「刷新」重新读取。'}</td></tr>`;
     const detailInfo = $('tiktokPromoDiscountDetailTotal');
     if (detailInfo) detailInfo.textContent = pageRows.length ? ` · 当前页明细已加载 ${num(loadedCount)} / ${num(pageRows.length)}` : '';
     host.onclick = event => {
@@ -849,15 +888,6 @@
       + items.map(sku => `<tr>${skuDetailRowHtml(sku)}</tr>`).join('')
       + '</tbody></table></div>';
   }
-  // 主表行内展开的明细表：同一份字段，表头吸顶、行内横向滚动。
-  function inlineSkusHtml(items) {
-    return '<div class="erp-expand-scroll"><table class="erp-expand-table">'
-      + '<thead><tr>'
-      + SKU_DETAIL_HEADS.map(label => `<th>${label}</th>`).join('')
-      + '</tr></thead><tbody>'
-      + items.map(sku => `<tr>${skuDetailRowHtml(sku)}</tr>`).join('')
-      + '</tbody></table></div>';
-  }
   function rawJsonHtml(row, detail, catalog) {
     let html = '<div class="tk-promo-raw-title">已落库字段（列表接口）</div><pre>'
       + esc(JSON.stringify(row.raw || {}, null, 2)) + '</pre>';
@@ -968,6 +998,8 @@
     } else {
       for (const row of list) {
         const items = productSkuRows(row);
+        const entry = detailEntry(row);
+        const detail = entry ? entry.data : null;
         const shop = shopById(row.shopId);
         const head = [
           shop && (shop.countryCode || shop.region) || '',
@@ -975,6 +1007,12 @@
           row.title || '', STATUS_TEXT[row.status] || row.status || '',
           `${dash(row.beginTime)} ~ ${dash(row.endTime)}`,
           items.length ? `${new Set(items.map(x => x.productId)).size} 个商品 / ${items.length} 个规格` : '未补全',
+          dash(row.activityTypeLabel), dash(row.productLevelLabel), dash(row.durationText),
+          dash(preferValue(row.durationTypeLabel, detailDurationTypeLabel(detail))),
+          dash(preferValue(row.participationLimit, detailParticipationText(detail))),
+          dash(preferValue(row.targetUserLabel, detailTargetUserLabel(detail))),
+          dash(preferValue(row.inventoryModeLabel, detailInventoryModeLabel(detail))),
+          dash(row.activityCommands),
         ];
         if (!items.length) lines.push([...head, ...Array(11).fill('—')].map(cell).join(','));
         else for (const sku of items) lines.push([...head, ...csvSkuCells(sku)].map(cell).join(','));
