@@ -822,7 +822,7 @@
   EXACT.set("查看全部明细", "View all details");
   EXACT.set("商品 / 规格数", "Products / variations");
   EXACT.set("完整详情", "Full details");
-  EXACT.set("优惠券与商品折扣明细；参考 Shopee 折扣活动，活动字段与商品 / 规格明细同表逐行平铺，自动从官方补全。", "Vouchers and product discounts; like Shopee discount campaigns, campaign fields and product/variation details are flattened into one table and auto-enriched from TikTok.");
+  EXACT.set("优惠券与商品折扣明细；活动字段纵向合并，一个商品 ID 一行、同商品多规格行内对齐展开，自动从官方补全。", "Vouchers and product discounts; campaign fields are merged vertically, each product ID gets one row with its variations aligned inline, and details are auto-enriched from TikTok.");
   EXACT.set("已补全", "Enriched");
   EXACT.set("不限", "Unlimited");
   EXACT.set("加载明细…", "Loading details…");

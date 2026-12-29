@@ -7385,7 +7385,7 @@ body[data-view="status"] #view-status .domain-summary-items{
 #view-tiktok-promotions .apps-table-wrap{max-height:560px}
 /* ★ 商品折扣：25 列单表。左侧 14 列活动字段用 rowspan 纵向合并（每条活动只出现一次），
    右侧 11 列商品 / 规格明细按规格逐行铺开；前 3 列横向冻结，滚到价格 / 库存时活动上下文仍在。 */
-#view-tiktok-promotions .erp-discounts-table{min-width:2354px;table-layout:fixed;font-size:11.5px;border-collapse:separate;border-spacing:0}
+#view-tiktok-promotions .erp-discounts-table{min-width:2390px;table-layout:fixed;font-size:11.5px;border-collapse:separate;border-spacing:0}
 #view-tiktok-promotions .erp-discounts-table thead th:nth-child(1){width:86px}
 #view-tiktok-promotions .erp-discounts-table thead th:nth-child(2){width:118px}
 #view-tiktok-promotions .erp-discounts-table thead th:nth-child(3){width:156px}
@@ -7401,7 +7401,7 @@ body[data-view="status"] #view-status .domain-summary-items{
 #view-tiktok-promotions .erp-discounts-table thead th:nth-child(13){width:76px}
 #view-tiktok-promotions .erp-discounts-table thead th:nth-child(14){width:80px}
 #view-tiktok-promotions .erp-discounts-table thead th:nth-child(15){width:128px}
-#view-tiktok-promotions .erp-discounts-table thead th:nth-child(16){width:160px}
+#view-tiktok-promotions .erp-discounts-table thead th:nth-child(16){width:196px}
 #view-tiktok-promotions .erp-discounts-table thead th:nth-child(17){width:128px}
 #view-tiktok-promotions .erp-discounts-table thead th:nth-child(18){width:132px}
 #view-tiktok-promotions .erp-discounts-table thead th:nth-child(19){width:88px}
@@ -7433,6 +7433,21 @@ body[data-view="status"] #view-status .domain-summary-items{
 #view-tiktok-promotions .erp-discounts-table tbody td.tk-mono{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:10px;color:#3a3a3c}
 #view-tiktok-promotions .erp-discounts-table tbody td.tk-promo-price{font-weight:600;color:#1d1d1f}
 #view-tiktok-promotions .erp-discounts-table tbody td.tk-off{font-weight:600;color:#d92d20}
+/* 一个商品 ID 一行：商品 ID / 商品名称只出现一次；同商品多规格在 9 个规格列内按 16px 行高逐行堆叠，跨列对齐 */
+#view-tiktok-promotions .erp-discounts-table tbody tr.erp-discount-prod-row>td{border-bottom:1px solid #e4e9f0}
+#view-tiktok-promotions .erp-discounts-table tbody td.tk-prod-cell,
+#view-tiktok-promotions .erp-discounts-table tbody td.tk-prod-name,
+#view-tiktok-promotions .erp-discounts-table tbody td.tk-sku-col{vertical-align:top}
+#view-tiktok-promotions .erp-discounts-table tbody td .tk-prod-id{display:block;line-height:16px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#view-tiktok-promotions .erp-discounts-table tbody td .tk-prod-title{display:block;max-width:100%;line-height:16px;font-weight:500;color:#1d1f23;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#view-tiktok-promotions .erp-discounts-table tbody td .tk-prod-skus{display:block;line-height:14px;font-size:10px;color:#8e8e93;white-space:nowrap}
+#view-tiktok-promotions .erp-discounts-table tbody td .tk-sku-lines{display:flex;flex-direction:column;align-items:stretch;min-width:0}
+#view-tiktok-promotions .erp-discounts-table tbody td .tk-sku-line{display:block;height:16px;line-height:16px;font-size:11px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#view-tiktok-promotions .erp-discounts-table tbody td .tk-sku-line.tk-line-mono{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:10px;color:#3a3a3c}
+#view-tiktok-promotions .erp-discounts-table tbody td .tk-sku-line.tk-line-num{text-align:right;font-variant-numeric:tabular-nums}
+#view-tiktok-promotions .erp-discounts-table tbody td .tk-sku-line.tk-line-promo{font-weight:600;color:#1d1d1f}
+#view-tiktok-promotions .erp-discounts-table tbody td .tk-sku-line.tk-line-off{font-weight:600;color:#d92d20}
+#view-tiktok-promotions .erp-discounts-table tbody td .tk-more-link{align-self:flex-start;line-height:16px;margin-top:1px}
 #view-tiktok-promotions .erp-discounts-table tbody td .erp-cell-stack{align-items:flex-start!important;gap:1px;min-width:0}
 #view-tiktok-promotions .erp-discounts-table tbody td .erp-cell-stack>strong,
 #view-tiktok-promotions .erp-discounts-table tbody td .erp-cell-stack>small{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}

@@ -11,7 +11,7 @@
     ['目标人群', 'Target audience'],
     ['库存模式', 'Inventory mode'],
     ['活动指令', 'Activity commands'],
-    ['优惠券与商品折扣明细；参考 Shopee 折扣活动，活动字段与商品 / 规格明细同表逐行平铺，自动从官方补全。', 'Vouchers and product discounts; like Shopee discount campaigns, campaign fields and product/variation details are flattened into one table and auto-enriched from TikTok.'],
+    ['优惠券与商品折扣明细；活动字段纵向合并，一个商品 ID 一行、同商品多规格行内对齐展开，自动从官方补全。', 'Vouchers and product discounts; campaign fields are merged vertically, each product ID gets one row with its variations aligned inline, and details are auto-enriched from TikTok.'],
     ['0 需关注', '0 need attention'],
     ['0 组', '0 groups'],
     ['0 店', '0 shops'],

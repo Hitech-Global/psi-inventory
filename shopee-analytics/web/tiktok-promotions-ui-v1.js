@@ -66,7 +66,10 @@
   // 商品折扣当前页的活动明细自动补全队列：列表接口不含商品/SKU，进页面即按并发 3 自动拉官方详情。
   const DETAIL_CONCURRENCY = 3;
   // 与 Shopee 折扣活动一致：每个活动主表最多铺 20 条规格，其余进弹窗看全部。
+  // 每个活动主表最多预览 20 个商品（一个商品 ID 一行）；
+  // 单个商品一行内最多堆叠 10 条规格，其余规格用「查看全部（另 N 条）」在弹窗中看全。
   const DISCOUNT_PREVIEW_ITEMS = 20;
+  const PRODUCT_SKU_LINES = 10;
   const detailQueue = [];
   let detailActive = 0;
   let pumpingDetails = false;
@@ -356,8 +359,9 @@
         : '<span class="apps-note-detail">待加载</span>';
     }
     if (!items.length) return '<span class="apps-note-detail">0 个商品 / 0 个规格</span>';
-    const products = new Set(items.map(x => x.productId)).size;
-    const hidden = Math.max(0, items.length - DISCOUNT_PREVIEW_ITEMS);
+    const groups = groupItemsByProduct(items);
+    const products = groups.length;
+    const hidden = Math.max(0, groups.length - DISCOUNT_PREVIEW_ITEMS);
     const btn = showAllButton
       ? (hidden > 0
         ? `<button type="button" class="erp-expand-btn" data-promo-all="${esc(key)}">查看全部（另 ${num(hidden)} 条）</button>`
@@ -365,26 +369,55 @@
       : '';
     return `<span class="erp-count-stack"><span class="erp-count-text">${num(products)} 个商品 / ${num(items.length)} 个规格</span>${btn}</span>`;
   }
-  function flatSkuCells(sku) {
-    const dashCell = '<td class="num"><span class="erp-dash">—</span></td>';
+  // 同一商品的规格归到一组：主表一个商品 ID 一行，组内规格按行堆叠对齐。
+  function groupItemsByProduct(items) {
+    const groups = [];
+    const index = new Map();
+    for (const sku of items) {
+      const id = sku.productId || '—';
+      let group = index.get(id);
+      if (!group) {
+        group = { productId: id, productName: '', skus: [] };
+        index.set(id, group);
+        groups.push(group);
+      }
+      if (!group.productName && sku.productName) group.productName = sku.productName;
+      group.skus.push(sku);
+    }
+    return groups;
+  }
+  // 商品 ID 一行内的规格明细：每条规格在 规格 ID / 规格名称 / SKU / 原价 / 促销价 / 折扣 / 库存 / 限购
+  // 各占一行（固定 16px 行高），跨列自然对齐；商品 ID 与商品名称只出现一次。
+  function productCells(group, activityKey) {
+    const shown = group.skus.slice(0, PRODUCT_SKU_LINES);
+    const more = group.skus.length - shown.length;
+    const line = (value, cls, title) => (value
+      ? `<span class="tk-sku-line${cls ? ` ${cls}` : ''}"${title ? ` title="${esc(title)}"` : ''}>${esc(value)}</span>`
+      : `<span class="tk-sku-line${cls ? ` ${cls}` : ''}"><span class="erp-dash">—</span></span>`);
+    const column = (cls, render) => `<td class="tk-sku-col${cls ? ` ${cls}` : ''}"><span class="tk-sku-lines">${shown.map(render).join('')}`
+      + (cls.includes('tk-sku-id') && more > 0
+        ? `<button type="button" class="erp-expand-link tk-more-link" data-promo-all="${esc(activityKey)}">查看全部（另 ${num(more)} 条）</button>`
+        : '')
+      + '</span></td>';
+    const hasStock = sku => sku.regularStock !== '' && sku.regularStock !== undefined;
     return [
-      `<td class="tk-mono" title="${esc(sku.productId)}">${esc(sku.productId)}</td>`,
-      sku.productName
-        ? `<td title="${esc(sku.productName)}">${esc(sku.productName)}</td>`
-        : '<td><span class="erp-dash">—</span></td>',
-      `<td class="tk-mono" title="${esc(sku.skuId)}">${esc(sku.skuId)}</td>`,
-      sku.skuName ? `<td title="${esc(sku.skuName)}">${esc(sku.skuName)}</td>` : '<td><span class="erp-dash">—</span></td>',
-      sku.skuCode ? `<td class="tk-mono" title="${esc(sku.skuCode)}">${esc(sku.skuCode)}</td>` : '<td><span class="erp-dash">—</span></td>',
-      sku.originalPrice ? `<td class="num">${esc(sku.originalPrice)}</td>` : dashCell,
-      `<td class="num tk-promo-price">${esc(sku.promoPrice)}</td>`,
-      sku.discountText ? `<td class="num tk-off">${esc(sku.discountText)}</td>` : dashCell,
-      `<td class="num">${esc(sku.promoStock)}</td>`,
-      (sku.regularStock !== '' && sku.regularStock !== undefined) ? `<td class="num">${esc(sku.regularStock)}</td>` : dashCell,
-      `<td class="num">${esc(sku.limit)}</td>`,
+      `<td class="tk-mono tk-prod-cell"><span class="tk-prod-id" title="${esc(group.productId)}">${esc(group.productId)}</span></td>`,
+      `<td class="tk-prod-name"><span class="erp-cell-stack"><span class="tk-prod-title" title="${esc(group.productName)}">`
+        + (group.productName ? esc(group.productName) : '<span class="erp-dash">—</span>')
+        + `</span>${group.skus.length > 1 ? `<small class="tk-prod-skus">${num(group.skus.length)} 个规格</small>` : ''}</span></td>`,
+      column('tk-mono tk-sku-id', sku => line(sku.skuId, 'tk-line-mono', sku.skuId)),
+      column('', sku => line(sku.skuName, '', sku.skuName)),
+      column('tk-mono', sku => line(sku.skuCode, 'tk-line-mono', sku.skuCode)),
+      column('num', sku => line(sku.originalPrice, 'tk-line-num')),
+      column('num', sku => line(sku.promoPrice, 'tk-line-num tk-line-promo')),
+      column('num', sku => line(sku.discountText, 'tk-line-num tk-line-off')),
+      column('num', sku => line(sku.promoStock, 'tk-line-num')),
+      column('num', sku => line(hasStock(sku) ? sku.regularStock : '', 'tk-line-num')),
+      column('num', sku => line(sku.limit, 'tk-line-num')),
     ];
   }
-  // 活动字段（左侧 14 列）每条活动只渲染一份，用 rowspan 纵向合并到该活动的规格行上；
-  // 右侧 11 列商品 / 规格 / 价格 / 库存按规格逐行铺开，避免同一段活动文案重复 20 遍。
+  // 活动字段（左侧 14 列）每条活动只渲染一份，用 rowspan 纵向合并到该活动的商品行上；
+  // 右侧 11 列商品 / 规格 / 价格 / 库存一个商品 ID 一行，同商品多规格在行内按规格堆叠对齐。
   function discountRowsHtml(row, items, groupIndex) {
     const key = rowKey('activities', row);
     const entry = detailEntry(row);
@@ -393,7 +426,9 @@
     const error = state.detailError.get(key) || '';
     const altClass = groupIndex % 2 ? ' erp-discount-group-alt' : '';
     const rowClass = `erp-discount-flat-row${altClass}`;
-    const span = items.length > 1 ? Math.min(items.length, DISCOUNT_PREVIEW_ITEMS) : 0;
+    const groups = groupItemsByProduct(items);
+    const previewGroups = groups.slice(0, DISCOUNT_PREVIEW_ITEMS);
+    const span = previewGroups.length > 1 ? previewGroups.length : 0;
     const spanAttr = span ? ` rowspan="${span}"` : '';
     const summary = effectiveDiscountSummary(row);
     const lead = [
@@ -411,10 +446,9 @@
       + `<td class="tk-count-cell"${spanAttr}>${countCell(row, items, true)}</td>`
       + activityDetailCells(row, detail).map(td => (span ? td.replace('<td', `<td${spanAttr}`) : td)).join('');
     if (items.length) {
-      const preview = items.slice(0, DISCOUNT_PREVIEW_ITEMS);
-      return preview.map((sku, index) => (index === 0
-        ? `<tr class="${rowClass} erp-discount-group-first">${activityCells()}${flatSkuCells(sku).join('')}</tr>`
-        : `<tr class="${rowClass} erp-discount-cont-row">${flatSkuCells(sku).join('')}</tr>`)).join('');
+      return previewGroups.map((group, index) => (index === 0
+        ? `<tr class="${rowClass} erp-discount-group-first">${activityCells()}${productCells(group, key).join('')}</tr>`
+        : `<tr class="${rowClass} erp-discount-prod-row">${productCells(group, key).join('')}</tr>`)).join('');
     }
     let stateText;
     let action = '';
