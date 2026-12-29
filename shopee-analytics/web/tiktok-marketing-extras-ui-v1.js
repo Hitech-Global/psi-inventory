@@ -27,7 +27,6 @@
     identities: ['identity_id', 'identity_type', 'display_name', 'username', 'available_status', 'identity_authorized_bc_id', 'can_pull_video', 'can_use_live_ads', 'can_manage_message', 'ads_only_mode'],
     advertiser_list: ['advertiser_id', 'advertiser_name'],
     assets: ['asset_type', 'video_id', 'image_id', 'title', 'duration', 'create_time', 'status'],
-    video_performance: ['stat_time_day', 'video_play_actions', 'video_watched_2s', 'video_watched_6s', 'likes', 'comments', 'shares'],
   });
 
   const DATASET_LABELS = Object.freeze({
@@ -38,7 +37,6 @@
     identities: '身份 / 主页',
     advertiser_list: '授权广告账户清单',
     assets: '素材库',
-    video_performance: '视频表现',
     integrated_adgroup_daily: '广告组级整合报表',
     integrated_ad_daily: '广告级整合报表',
     audience_daily: '受众画像报表',

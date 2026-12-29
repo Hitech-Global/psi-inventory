@@ -15,7 +15,7 @@
        于是出过这样的事：服务端早就改好，页面还在用旧的那份，
        读者按按钮看到的是几天前的提示，还以为没改好。
        HTML 通常不被这样缓存，所以这个标记多半是最新的那一份。 -->
-  <meta name="app-script-revision" content="20261229-tiktok-content-v2">
+  <meta name="app-script-revision" content="20261229-tiktok-content-v3">
   <div class="shell app-layout">
     <aside class="sidebar" aria-label="主导航">
       <div class="sidebar-brand">
@@ -2447,7 +2447,7 @@
           <select id="tiktokContentShopSelect" class="apps-brand-filter" aria-label="TikTok 店铺">
             <option value="">全部 TikTok 店铺</option>
           </select>
-          <input type="search" id="tiktokContentVideoSearch" class="apps-search content-search" placeholder="搜视频标题 / ID / 来源" aria-label="搜索短视频" />
+          <input type="search" id="tiktokContentVideoSearch" class="apps-search content-search" placeholder="搜视频标题 / 视频 ID / 广告 ID / 来源 / 账号" aria-label="搜索短视频" />
           <select id="tiktokContentVideoSource" class="apps-brand-filter" aria-label="数据来源">
             <option value="">全部来源</option>
           </select>
@@ -2456,7 +2456,7 @@
           <div class="panel-head">
             <div>
               <h2>视频表现</h2>
-              <p>来自 TikTok Accounts API（自有账号视频实时明细）与 TikTok Marketing API（Spark Ads 视频表现）；不同来源口径不同，分开列示、不混加。点右上角「实时拉取账号视频」按当前授权实时问平台。</p>
+              <p>视频明细来自 TikTok Accounts API（自有账号作品，按已授权字段展示文案/封面/时长/播放/互动/深度指标，结果落缓存）与 TikTok Marketing API 广告级整合报表（播放、2s/6s 播放、点赞、评论、分享、曝光、点击、CTR、花费等，按 ad_id 关联广告名称）；不同来源口径不同，分开列示、不混加。点右上角「实时拉取账号视频」按当前授权刷新账号作品。</p>
             </div>
             <div class="panel-actions"><span class="content-meta" id="tiktokContentVideoMeta"></span></div>
           </div>
@@ -2476,7 +2476,7 @@
           <div class="panel-head">
             <div>
               <h2>视频按天</h2>
-              <p>一家 TikTok 店铺一天一条，来自 Shop Open API 的店铺表现（/analytics/202609/shop/performance）：视频带来的 GMV、归因 GMV、达人与店铺自播拆分、商品曝光与点击。</p>
+              <p>一家 TikTok 店铺一天一条，来自 Shop Open API 的店铺表现（/analytics/202609/shop/performance）：视频 GMV / 归因 / 间接、达人视频与店铺视频拆分、独立商品曝光与独立点击、平均访客与页面浏览（订单数为全店订单，含非视频）。</p>
             </div>
             <div class="panel-actions"><span class="content-meta" id="tiktokContentDailyMeta"></span></div>
           </div>

@@ -23,7 +23,69 @@
   let fxBound = false;
 
   const pager = {
-    videos: { page: 1, size: PAGE_SIZE_DEFAULT },
+    videos: {
+      bodyId: 'tiktokContentVideoBody', headId: 'tiktokContentVideoHead', metaId: 'tiktokContentVideoMeta',
+      pagerId: 'tiktokContentVideo', rowsOf: data => data.videos || [],
+      emptyText: '暂无视频明细：Accounts API 需先在「平台接入」授权自有账号并点「实时拉取账号视频」；Marketing API 需广告账户有投放中的视频广告（数据来自广告级整合报表）。',
+      matches: row => {
+        const q = filters.videoQuery.trim().toLowerCase();
+        if (filters.videoSource && String(row.source || '') !== filters.videoSource) return false;
+        if (!q) return true;
+        return [row.title, row.videoId, row.adId, row.source, row.advertiserId, row.accountName, row.openId]
+          .some(v => String(v || '').toLowerCase().includes(q));
+      },
+      columns: [
+        {
+          key: 'title', label: '视频', group: 'watch',
+          render: row => {
+            const title = row.title || row.videoId || '—';
+            const sub = [
+              row.videoId ? `ID ${row.videoId}` : '',
+              row.adId && row.adId !== row.videoId ? `广告 ${row.adId}` : '',
+              row.source || '',
+            ].filter(Boolean).join(' · ');
+            const coverUrl = String(row.coverUrl || '');
+            const cover = /^https?:\/\//i.test(coverUrl)
+              ? `<img class="content-video-thumb" src="${esc(coverUrl)}" alt="" loading="lazy" referrerpolicy="no-referrer" />`
+              : '';
+            return `<div class="content-video-cell">${cover}<div class="content-title-cell"><strong>${esc(title)}</strong><span class="content-sub">${esc(sub)}</span></div></div>`;
+          },
+          sortValue: row => row.title || row.videoId || '',
+        },
+        {
+          key: 'eventDate', label: '日期', num: true,
+          render: row => esc(row.eventDate || '—'),
+        },
+        {
+          key: 'account', label: '账号 / 广告账户', num: true,
+          render: row => esc(row.accountName || row.advertiserId || '—'),
+          sortValue: row => row.accountName || row.advertiserId || '',
+        },
+        { key: 'durationSeconds', label: '时长(秒)', num: true, render: row => num(row.durationSeconds, 0) },
+        { key: 'views', label: '播放 / 观看', num: true, group: 'watch', render: row => num(row.views) },
+        { key: 'watched2s', label: '2s 播放', num: true, group: 'watch', render: row => num(row.watched2s) },
+        { key: 'watched6s', label: '6s 播放', num: true, group: 'watch', render: row => num(row.watched6s) },
+        { key: 'averageTimeWatched', label: '平均观看(秒)', num: true, group: 'watch', render: row => num(row.averageTimeWatched, 1) },
+        { key: 'fullWatchedRate', label: '完播率', num: true, group: 'watch', render: row => ratio(row.fullWatchedRate) },
+        { key: 'likes', label: '点赞', num: true, group: 'engage', render: row => num(row.likes) },
+        { key: 'comments', label: '评论', num: true, group: 'engage', render: row => num(row.comments) },
+        { key: 'shares', label: '分享', num: true, group: 'engage', render: row => num(row.shares) },
+        { key: 'favorites', label: '收藏', num: true, group: 'engage', render: row => num(row.favorites) },
+        { key: 'newFollowers', label: '带来新粉', num: true, group: 'engage', render: row => num(row.newFollowers) },
+        { key: 'profileViews', label: '主页访问', num: true, group: 'engage', render: row => num(row.profileViews) },
+        { key: 'reach', label: '触达人数', num: true, group: 'watch', render: row => num(row.reach) },
+        { key: 'impressions', label: '曝光', num: true, group: 'watch', render: row => num(row.impressions) },
+        { key: 'clicks', label: '点击', num: true, group: 'watch', render: row => num(row.clicks) },
+        { key: 'ctr', label: 'CTR', num: true, group: 'watch', render: row => ratio(row.ctr) },
+        { key: 'spend', label: '广告花费', num: true, group: 'money', render: row => (isMissing(row.spend) ? '—' : moneyHtml(row, 'spend')) },
+        { key: 'liveViews', label: '直播观看', num: true, group: 'watch', render: row => num(row.liveViews) },
+        {
+          key: 'shareUrl', label: '原视频', num: true,
+          render: row => linkHtml(row.shareUrl),
+          sortValue: row => row.shareUrl || '',
+        },
+      ],
+    },
     daily: { page: 1, size: PAGE_SIZE_DEFAULT },
     sessions: { page: 1, size: PAGE_SIZE_DEFAULT },
     live: { page: 1, size: PAGE_SIZE_DEFAULT },
@@ -75,6 +137,19 @@
     const n = Number(value);
     if (!Number.isFinite(n)) return '—';
     return `${(n * 100).toFixed(2)}%`;
+  }
+  /** 平台比率字段兼容两种口径：0~1 的小数按比例放大，已是百分数（如 12.3）则原样加 %。 */
+  function ratio(value) {
+    if (isMissing(value)) return '—';
+    const n = Number(value);
+    if (!Number.isFinite(n)) return '—';
+    const shown = n > 0 && n <= 1 ? n * 100 : n;
+    return `${shown.toFixed(2)}%`;
+  }
+  function linkHtml(url, label = '打开') {
+    const href = String(url || '');
+    if (!/^https?:\/\//i.test(href)) return '—';
+    return `<a class="content-link" href="${esc(href)}" target="_blank" rel="noopener noreferrer">${esc(label)}</a>`;
   }
   /** 金额：走全局 FxUi.money（原币 / 人民币 / 双显示）；FxUi 未加载时退化为原币数字。 */
   function moneyHtml(row, field) {
@@ -157,12 +232,20 @@
         { key: 'eventDate', label: '日期', render: row => esc(row.eventDate || '—') },
         { key: 'shopName', label: '店铺', render: row => esc(row.shopName || row.shopId || '—'), sortValue: row => row.shopName || row.shopId || '' },
         { key: 'videoGmv', label: '视频 GMV', num: true, group: 'money', render: row => moneyHtml(row, 'videoGmv') },
-        { key: 'videoAttributedGmv', label: '归因 GMV', num: true, group: 'money', render: row => moneyHtml(row, 'videoAttributedGmv') },
+        { key: 'videoAttributedGmv', label: '视频归因 GMV', num: true, group: 'money', render: row => moneyHtml(row, 'videoAttributedGmv') },
+        { key: 'videoIndirectGmv', label: '视频间接 GMV', num: true, group: 'money', render: row => moneyHtml(row, 'videoIndirectGmv') },
         { key: 'creatorVideoGmv', label: '达人视频 GMV', num: true, group: 'money', render: row => moneyHtml(row, 'creatorVideoGmv') },
+        { key: 'creatorVideoAttributedGmv', label: '达人视频归因 GMV', num: true, group: 'money', render: row => moneyHtml(row, 'creatorVideoAttributedGmv') },
+        { key: 'creatorVideoIndirectGmv', label: '达人视频间接 GMV', num: true, group: 'money', render: row => moneyHtml(row, 'creatorVideoIndirectGmv') },
         { key: 'sellerVideoGmv', label: '店铺视频 GMV', num: true, group: 'money', render: row => moneyHtml(row, 'sellerVideoGmv') },
+        { key: 'sellerVideoAttributedGmv', label: '店铺视频归因 GMV', num: true, group: 'money', render: row => moneyHtml(row, 'sellerVideoAttributedGmv') },
         { key: 'productImpressions', label: '商品曝光', num: true, group: 'watch', render: row => num(row.productImpressions) },
+        { key: 'uniqueProductImpressions', label: '独立商品曝光', num: true, group: 'watch', render: row => num(row.uniqueProductImpressions) },
         { key: 'productClicks', label: '商品点击', num: true, group: 'watch', render: row => num(row.productClicks) },
-        { key: 'ordersCount', label: '订单数', num: true, group: 'convert', render: row => num(row.ordersCount) },
+        { key: 'uniqueClicks', label: '独立点击', num: true, group: 'watch', render: row => num(row.uniqueClicks) },
+        { key: 'avgVisitors', label: '平均访客', num: true, group: 'watch', render: row => num(row.avgVisitors, 1) },
+        { key: 'avgPageViews', label: '平均页面浏览', num: true, group: 'watch', render: row => num(row.avgPageViews, 1) },
+        { key: 'ordersCount', label: '订单数（全店）', num: true, group: 'convert', render: row => num(row.ordersCount) },
       ],
     },
     sessions: {
@@ -456,6 +539,7 @@
       { label: '互动', value: num(videos.length ? interactions : null), hint: '点赞 + 评论 + 分享' },
       { label: '视频 GMV（折人民币）', value: moneyHtml(summary, 'videoGmv'), hint: fxHint },
       { label: '视频归因 GMV', value: moneyHtml(summary, 'videoAttributedGmv'), hint: '平台归因' },
+      { label: '视频间接 GMV', value: moneyHtml(summary, 'videoIndirectGmv'), hint: '平台间接归因' },
       { label: '达人视频 GMV', value: moneyHtml(summary, 'creatorVideoGmv'), hint: '达人视频成交' },
       { label: '视频天数', value: num(new Set(daily.map(row => row.eventDate).filter(Boolean)).size, 0), hint: '按天去重' },
     ];

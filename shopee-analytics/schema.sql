@@ -1851,3 +1851,18 @@ CREATE TABLE IF NOT EXISTS tiktok_openapi_sync_state (
   synced_at TIMESTAMPTZ NOT NULL DEFAULT now(),
   PRIMARY KEY (region_group, shop_id, dataset)
 );
+
+-- ============================================================================================
+-- TikTok Accounts API 自有账号作品缓存（内容营销「短视频」页的账号来源）
+-- ============================================================================================
+-- 按 token 已授权 scope 请求全部可读字段（video.list 基础+互动、video.insights 深度指标），
+-- 归一化后的行存 payload；「实时拉取账号视频」成功拉取后幂等 upsert，页面平时直接读缓存。
+CREATE TABLE IF NOT EXISTS tiktok_account_videos (
+  open_id TEXT NOT NULL,
+  item_id TEXT NOT NULL,
+  payload JSONB NOT NULL DEFAULT '{}'::jsonb,
+  synced_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  PRIMARY KEY (open_id, item_id)
+);
+CREATE INDEX IF NOT EXISTS idx_tiktok_account_videos_synced
+  ON tiktok_account_videos (synced_at DESC);

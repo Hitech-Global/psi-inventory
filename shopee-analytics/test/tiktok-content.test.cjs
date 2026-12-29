@@ -23,14 +23,30 @@ function makePool() {
           { regionGroup: 'ROW', shopId: 'S2', region: 'MY', countryCode: 'MY', countryName: '马来西亚' },
         ] };
       }
-      if (sql.includes('FROM tiktok_marketing_extras')) {
+      if (sql.includes('FROM tiktok_marketing_report_rows')) {
         return { rows: [
           {
-            advertiserId: 'ADV1', itemId: 'VID-LIST', syncedAt: '2026-12-28T00:00:00Z',
-            payload: {
-              dimensions: { stat_time_day: '2026-12-27 00:00:00', video_id: '7001' },
-              metrics: { video_play_actions: 1200, video_watched_2s: 800, video_watched_6s: 300, likes: 45, comments: 6, shares: 3 },
+            advertiserId: 'ADV1', eventDate: '2026-12-27',
+            dimensions: { stat_time_day: '2026-12-27 00:00:00', ad_id: 'AD1' },
+            metrics: {
+              video_play_actions: 1200, video_watched_2s: 800, video_watched_6s: 300,
+              likes: 45, comments: 6, shares: 3, follows: 9, profile_visits: 14, live_views: 5,
+              impressions: 9000, clicks: 120, ctr: 1.33, reach: 8000, spend: 100,
             },
+            adMeta: { ad_name: '广告视频一', tiktok_item_id: '7001' },
+            advertiserCurrency: 'THB',
+          },
+          {
+            advertiserId: 'ADV1', eventDate: '2026-12-27',
+            dimensions: { stat_time_day: '2026-12-27 00:00:00', ad_id: 'AD-ZERO' },
+            metrics: { video_play_actions: 0, video_watched_2s: 0, likes: 0 },
+            adMeta: {}, advertiserCurrency: 'THB',
+          },
+          {
+            advertiserId: 'ADV1', eventDate: '2026-12-27',
+            dimensions: { stat_time_day: '2026-12-27 00:00:00', ad_id: 'AD-IMAGE' },
+            metrics: { video_play_actions: 0, video_watched_2s: 0, likes: 0, impressions: 500, clicks: 10, spend: 20 },
+            adMeta: {}, advertiserCurrency: 'THB',
           },
         ] };
       }
@@ -54,6 +70,9 @@ function makePool() {
             },
           },
         ] };
+      }
+      if (sql.includes('FROM tiktok_account_videos')) {
+        return { rows: pool.accountVideoRows || [] };
       }
       return { rows: [] };
     },
@@ -133,9 +152,14 @@ test('TikTok 内容营销服务：按 section 分片返回对应数据，不串�
     canSeeShop: () => true, isSuperAdmin: false, rateMap: { IDR: 2000, MYR: 0.6 },
   });
   assert.equal(video.section, 'video');
-  assert.equal(video.videos.length, 1, 'Marketing 已落库视频表现应进入视频表');
+  assert.equal(video.videos.length, 1, 'Marketing 只保留有视频播放/互动的广告行，零值与非视频广告行不进表');
   assert.equal(video.videos[0].source, 'TikTok Marketing API · 视频表现');
   assert.equal(video.videos[0].videoId, '7001');
+  assert.equal(video.videos[0].adId, 'AD1');
+  assert.equal(video.videos[0].title, '广告视频一');
+  assert.equal(video.videos[0].follows, 9);
+  assert.equal(video.videos[0].spend, 100);
+  assert.equal(video.videos[0].currency, 'THB');
   assert.equal(video.videoDaily.length, 2, '两家店各一条按天视频行');
   assert.ok(video.videoDaily[0].videoGmvCny !== undefined, '金额应带折人民币字段');
   assert.equal(video.sessions, undefined, '未请求直播分片时不应返回 sessions');
@@ -218,7 +242,7 @@ test('TikTok 内容营销服务：liveApi 时超管实时拉取 Accounts 视频�
     section: 'video', liveApi: true, isSuperAdmin: true, rateMap: { IDR: 2000 },
   });
   assert.equal(called, 1, '超管应调用一次 Accounts 实时接口');
-  assert.ok(admin.videos.some(row => row.source === 'TikTok Accounts API · 账号视频（实时）' && row.videoId === 'TTV1'));
+  assert.ok(admin.videos.some(row => row.source === 'TikTok Accounts API · 账号视频' && row.videoId === 'TTV1' && row.title === '账号视频' && row.views === 800 && row.likes === 20));
   assert.ok(admin.videos.some(row => row.source === 'TikTok Marketing API · 视频表现'));
 });
 
@@ -280,7 +304,7 @@ test('TikTok 内容营销页面结构与导航接入', () => {
 
   // app.js 接入
   assert.ok(app.includes("'tiktok-content'"), 'TIKTOK_VIEWS / 视图白名单缺少 tiktok-content');
-  assert.ok(app.includes("'/tiktok-content-ui-v1.js?v=20261229-tiktok-content-v2'"), '缺少按需模块映射或版本号未 bump');
+  assert.ok(app.includes("'/tiktok-content-ui-v1.js?v=20261229-tiktok-content-v3'"), '缺少按需模块映射或版本号未 bump');
   assert.ok(app.includes("'tiktokContentShopSelect'"), '店铺下拉未加入 TIKTOK_SHOP_PICKERS');
   assert.ok(app.includes('async function loadTikTokContent'), '缺少 loadTikTokContent');
   assert.ok(app.includes('/api/shopee-analytics/tiktok-content'), '缺少内容营销接口调用');
@@ -292,7 +316,7 @@ test('TikTok 内容营销页面结构与导航接入', () => {
   // 静态白名单与路由
   assert.ok(server.includes("'/tiktok-content-ui-v1.js'"), '静态资源白名单缺少内容营销 UI 模块');
   assert.ok(router.includes("router.get('/tiktok-content'"), '缺少 /tiktok-content 路由');
-  assert.ok(html.includes('20261229-tiktok-content-v2'), '页面资源版本号应 bump，避免旧 app.js 缓存');
+  assert.ok(html.includes('20261229-tiktok-content-v3'), '页面资源版本号应 bump，避免旧 app.js 缓存');
 });
 
 test('TikTok 内容营销 UI 模块：页签/子页签切换与分片事件', () => {
@@ -435,4 +459,141 @@ test('TikTok 内容营销 UI：达人/达人订单空态与跨币种口径提示
   assert.ok(source.includes('def.emptyText'), '空态应支持表格级文案');
   assert.ok(/emptyText: '[^']*Read Seller Affiliate Collaboration/.test(source), '达人与达人订单表应给出补权限说明');
   assert.ok(source.includes('summary.mixedCurrency'), '跨币种汇总应在 KPI/提示中标注口径');
+});
+
+
+test('TikTok 内容营销服务：Accounts 作品按已授权 scope 请求全字段、分页拉取并落缓存', async () => {
+  const calls = [];
+  const inserts = [];
+  const pool = makePool();
+  const originalQuery = pool.query.bind(pool);
+  pool.query = async (sql, params) => {
+    inserts.push({ sql, params });
+    if (sql.includes('INSERT INTO tiktok_account_videos')) return { rows: [] };
+    return originalQuery(sql, params);
+  };
+  const pages = [
+    {
+      videos: [{
+        item_id: 'V1', caption: '全字段作品一', create_time: '2026-12-20T05:00:00Z',
+        thumbnail_url: 'https://p16.tiktokcdn.com/cover1.jpg', share_url: 'https://www.tiktok.com/@brand/video/1',
+        embed_url: 'https://www.tiktok.com/embed/1', video_duration: 18, media_type: 'VIDEO',
+        is_ad: false, is_ai_generated: true, video_views: 1000, likes: 50, comments: 8, shares: 4,
+        reach: 900, favorites: 7, average_time_watched: 4.2, full_video_watched_rate: 0.35,
+        new_followers: 3, profile_views: 12, total_time_watched: 4200,
+      }],
+      has_more: true, cursor: 'c2',
+    },
+    { videos: [{ item_id: 'V2', caption: '全字段作品二', create_time: '2026-12-21', video_views: 500, likes: 10 }], has_more: false },
+  ];
+  const service = makeService({
+    pool,
+    accountOAuthService: {
+      async status() { return { accounts: [{ openId: 'OPEN1', displayName: '品牌官方号', scopes: ['user.info.basic', 'video.list', 'video.insights'] }] }; },
+      async listBusinessVideos(args) { calls.push(args); return pages.shift() || { videos: [] }; },
+    },
+  });
+  const data = await service.build({ section: 'video', liveApi: true, isSuperAdmin: true, startDate: '2026-12-01', endDate: '2026-12-29', rateMap: {} });
+  assert.equal(calls.length, 2, '应按 cursor 翻两页');
+  assert.equal(calls[0].cursor, undefined);
+  assert.equal(calls[1].cursor, 'c2');
+  const requested = calls[0].fields || [];
+  assert.ok(requested.includes('caption') && requested.includes('thumbnail_url') && requested.includes('video_duration'), '基础字段应全量请求');
+  assert.ok(requested.includes('reach') && requested.includes('full_video_watched_rate') && requested.includes('favorites'), '已授权 video.insights 时深度指标也应请求');
+  const v1 = data.videos.find(row => row.videoId === 'V1');
+  assert.ok(v1, '分页第二页与第一页都应合入');
+  assert.equal(v1.title, '全字段作品一');
+  assert.equal(v1.coverUrl, 'https://p16.tiktokcdn.com/cover1.jpg');
+  assert.equal(v1.durationSeconds, 18);
+  assert.equal(v1.isAiGenerated, true);
+  assert.equal(v1.averageTimeWatched, 4.2);
+  assert.equal(v1.fullWatchedRate, 0.35);
+  assert.equal(v1.favorites, 7);
+  assert.equal(v1.newFollowers, 3);
+  assert.equal(v1.profileViews, 12);
+  assert.equal(v1.reach, 900);
+  assert.equal(data.videos.filter(row => row.videoId === 'V2').length, 1);
+  const persist = inserts.filter(item => item.sql.includes('INSERT INTO tiktok_account_videos'));
+  assert.equal(persist.length, 2, '每个作品都应 upsert 缓存');
+  assert.ok(persist[0].params[2].includes('"title":"全字段作品一"'));
+});
+
+test('TikTok 内容营销服务：仅授权 video.list 时不请求 video.insights 字段并提示补 scope', async () => {
+  let requestedFields = null;
+  const service = makeService({
+    accountOAuthService: {
+      async status() { return { accounts: [{ openId: 'OPEN1', displayName: '品牌官方号', scopes: ['user.info.basic', 'video.list'] }] }; },
+      async listBusinessVideos(args) {
+        requestedFields = args.fields;
+        return { videos: [{ item_id: 'V9', caption: '基础字段作品', create_time: '2026-12-22', video_views: 10 }], has_more: false };
+      },
+    },
+  });
+  const data = await service.build({ section: 'video', liveApi: true, isSuperAdmin: true, rateMap: {} });
+  assert.ok(Array.isArray(requestedFields), '应显式传已授权字段清单');
+  assert.ok(requestedFields.includes('caption') && requestedFields.includes('thumbnail_url'));
+  assert.ok(!requestedFields.includes('reach') && !requestedFields.includes('favorites'), '未授权字段不能请求');
+  assert.equal(requestedFields.length, 14, 'video.list 应请求 14 个字段');
+  assert.ok(data.notices.some(line => line.includes('video.insights')), '应提示补 video.insights scope');
+});
+
+test('TikTok 内容营销服务：账号作品默认读取落库缓存', async () => {
+  const pool = makePool();
+  pool.accountVideoRows = [{
+    openId: 'OPEN1', itemId: 'CACHED1', syncedAt: '2026-12-28T00:00:00Z',
+    payload: {
+      videoId: 'CACHED1', title: '缓存里的作品', coverUrl: 'https://p16.tiktokcdn.com/c.jpg',
+      eventDate: '2026-12-25', openId: 'OPEN1', views: 300, likes: 9, comments: 1, shares: 0,
+      durationSeconds: 12, source: 'TikTok Accounts API · 账号视频',
+    },
+  }];
+  const service = makeService({ pool });
+  const data = await service.build({ section: 'video', rateMap: {}, startDate: '2026-12-01', endDate: '2026-12-29' });
+  const cached = data.videos.find(row => row.videoId === 'CACHED1');
+  assert.ok(cached, '未点实时拉取时也应返回缓存里的账号作品');
+  assert.equal(cached.title, '缓存里的作品');
+  assert.equal(cached.source, 'TikTok Accounts API · 账号视频');
+  assert.equal(cached.durationSeconds, 12);
+});
+
+test('TikTok 内容营销服务：视频按天补齐 Open API 可获取字段并参与汇总', async () => {
+  const service = makeService({
+    performanceRepository: {
+      async listDaily() {
+        return [{
+          shopId: 'S1', eventDate: '2026-12-27', currency: 'IDR', gmv: 1000, ordersCount: 3,
+          videoGmv: 400, videoAttributedGmv: 300, videoIndirectGmv: 100,
+          creatorVideoGmv: 200, creatorVideoAttributedGmv: 150, creatorVideoIndirectGmv: 50,
+          sellerVideoGmv: 200, sellerVideoAttributedGmv: 150,
+          productImpressions: 900, uniqueProductImpressions: 700, productClicks: 30, uniqueClicks: 25,
+          avgVisitors: 12.5, avgPageViews: 18.2,
+        }];
+      },
+      async summarize() { throw new Error('不应再调用 summarize'); },
+    },
+  });
+  const data = await service.build({ section: 'video', rateMap: { IDR: 2000 } });
+  const row = data.videoDaily[0];
+  assert.equal(row.videoIndirectGmv, 100);
+  assert.equal(row.creatorVideoAttributedGmv, 150);
+  assert.equal(row.creatorVideoIndirectGmv, 50);
+  assert.equal(row.sellerVideoAttributedGmv, 150);
+  assert.equal(row.uniqueProductImpressions, 700);
+  assert.equal(row.uniqueClicks, 25);
+  assert.equal(row.avgVisitors, 12.5);
+  assert.equal(row.avgPageViews, 18.2);
+  assert.equal(row.videoIndirectGmvCny, 0.05, '100 IDR / 2000 = 0.05 CNY');
+  assert.equal(data.summary.videoIndirectGmv, 100, '视频间接 GMV 应进入汇总');
+  assert.equal(data.summary.uniqueClicks, 25);
+});
+
+test('TikTok 内容营销 UI：短视频表覆盖账号深度字段与 Marketing 视频指标列', () => {
+  const source = read('web/tiktok-content-ui-v1.js');
+  for (const label of ['时长(秒)', '平均观看(秒)', '完播率', '收藏', '带来新粉', '主页访问', '触达人数', 'CTR', '广告花费', '原视频']) {
+    assert.ok(source.includes(`label: '${label}'`), `短视频表缺少列：${label}`);
+  }
+  for (const label of ['视频间接 GMV', '达人视频归因 GMV', '达人视频间接 GMV', '店铺视频归因 GMV', '独立商品曝光', '独立点击', '平均访客']) {
+    assert.ok(source.includes(`label: '${label}'`), `视频按天表缺少列：${label}`);
+  }
+  assert.ok(source.includes('content-video-thumb'), '视频列应支持展示封面缩略图');
 });

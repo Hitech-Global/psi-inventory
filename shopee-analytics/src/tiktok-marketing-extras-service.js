@@ -40,7 +40,6 @@ const DATASETS = Object.freeze([
   'identities',
   'advertiser_list',
   'assets',
-  'video_performance',
   'integrated_adgroup_daily',
   'integrated_ad_daily',
   'audience_daily',
@@ -335,23 +334,9 @@ class TikTokMarketingExtrasService {
       return out;
     }).then(rows => pushExtras('assets', rows, row => row.video_id || row.image_id || row.id));
 
-    // 8. 视频表现报表（需 filtering 为对象且含 campaign_ids/adgroup_ids/ad_ids）
-    await runDataset('video_performance', async () => {
-      const adIds = (adsCache || ads).map(row => row.ad_id).filter(Boolean).slice(0, 100);
-      if (!adIds.length) return [];
-      const out = [];
-      for (const win of windows) {
-        const data = await this.client.videoPerformance({
-          accessToken, advertiserId: advertiser,
-          dimensions: ['stat_time_day'],
-          metrics: ['video_play_actions', 'video_watched_2s', 'video_watched_6s', 'likes', 'comments', 'shares'],
-          filtering: { ad_ids: adIds.map(String) },
-          startDate: win.startDate, endDate: win.endDate, page: 1, pageSize: PAGE_SIZE,
-        });
-        out.push(...pickList(data));
-      }
-      return out;
-    }).then(rows => pushExtras('video_performance', rows, row => `${eventDateOf(row.dimensions) || 'day'}|${dimensionKeyOf(row.dimensions || {})}`));
+    // ★ 视频表现并入下面的广告级整合报表（integrated_ad_daily）：
+    //   /report/video_performance/get/ 实测只返回 info.ad_id 且 metrics 为空，
+    //   改为在广告级整合报表里直接取 video_play_actions / 2s / 6s / likes / comments / shares。
 
     // 9. 广告组级整合报表（21 指标）
     await runDataset('integrated_adgroup_daily', async () => {

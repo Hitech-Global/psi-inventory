@@ -117,7 +117,7 @@ const VIEW_MODULES = Object.freeze({
   'tiktok-health': ['/tiktok-ui-v1.js?v=20261229-tiktok-order-association-v1'],
   'tiktok-creators': ['/tiktok-ui-v1.js?v=20261229-tiktok-order-association-v1'],
   'tiktok-funnel': ['/tiktok-ui-v1.js?v=20261229-tiktok-order-association-v1'],
-  'tiktok-content': ['/tiktok-content-ui-v1.js?v=20261229-tiktok-content-v2'],
+  'tiktok-content': ['/tiktok-content-ui-v1.js?v=20261229-tiktok-content-v3'],
   'tiktok-promotions': ['/tiktok-promotions-ui-v1.js'],
   'tiktok-openapi': ['/tiktok-openapi-ui-v1.js'],
 });

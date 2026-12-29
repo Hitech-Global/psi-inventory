@@ -10,10 +10,12 @@
  *        （落库在 tiktok_raw_api_snapshots，endpoint_key = shopPerformance）
  *      - GET /affiliate_seller/202608/marketplace_creators/* → 达人表现（tiktok_creator_daily）
  *      - POST /affiliate_seller/202410/orders/search → 达人订单（tiktok_openapi_details）
- *   2) TikTok Accounts API（实时）
- *      - GET /business/video/list/ → 自有账号视频明细（按授权 scope 裁剪字段）
+ *   2) TikTok Accounts API
+ *      - GET /business/video/list/ → 自有账号视频明细（按 token 已授权 scope 请求全部字段，
+ *        分页拉取后归一化落库 tiktok_account_videos；页面直接读缓存，超管可点「实时拉取」刷新）
  *   3) TikTok Marketing API
- *      - /tt_video/list/ 等视频表现（落库在 tiktok_marketing_extras）
+ *      - 广告级整合报表 /report/integrated/get/（已落库 tiktok_marketing_report_rows，
+ *        dataset=integrated_ad_daily）的 6 项视频指标 + 曝光/点击/花费等，按 ad_id 关联广告素材名
  *
  * ★ 口径纪律（与 Shopee 内容营销页一致）：
  *   - 每行都带 source 字段标明来自哪条 API；不同来源的数**不混加、不伪造**。
@@ -24,15 +26,18 @@
  */
 
 const { convertToCny, fxMeta } = require('./exchange-rate-service');
+const { describeAccountScopes } = require('./tiktok-account-catalog');
 
 const SOURCE_PERFORMANCE = 'TikTok Shop Open API · 店铺表现';
 const SOURCE_CREATOR = 'TikTok Shop Open API · 达人表现';
 const SOURCE_AFFILIATE_ORDERS = 'TikTok Shop Open API · 达人订单';
 const SOURCE_MARKETING = 'TikTok Marketing API · 视频表现';
-const SOURCE_ACCOUNTS = 'TikTok Accounts API · 账号视频（实时）';
+const SOURCE_ACCOUNTS = 'TikTok Accounts API · 账号视频';
 
 const MONEY_FIELDS = Object.freeze([
-  'videoGmv', 'videoAttributedGmv', 'videoIndirectGmv', 'creatorVideoGmv', 'sellerVideoGmv',
+  'videoGmv', 'videoAttributedGmv', 'videoIndirectGmv',
+  'creatorVideoGmv', 'creatorVideoAttributedGmv', 'creatorVideoIndirectGmv',
+  'sellerVideoGmv', 'sellerVideoAttributedGmv',
   'liveGmv', 'liveAttributedGmv', 'liveIndirectGmv', 'creatorLiveGmv', 'sellerLiveGmv',
   'creatorGmv', 'creatorAttributedGmv', 'affiliateProductCardGmv',
   'gmv', 'gpm', 'videoGpm', 'liveGpm',
@@ -45,8 +50,10 @@ const SUMMARY_MONEY_FIELDS = Object.freeze([
   'gmv', 'refunds', 'shippingFees',
   'liveGmv', 'liveAttributedGmv', 'creatorLiveGmv', 'creatorLiveAttributedGmv',
   'sellerLiveGmv', 'sellerLiveAttributedGmv',
-  'videoGmv', 'videoAttributedGmv', 'creatorVideoGmv', 'creatorVideoAttributedGmv',
-  'sellerVideoGmv', 'searchGmv', 'shopTabGmv', 'otherTrafficGmv',
+  'videoGmv', 'videoAttributedGmv', 'videoIndirectGmv',
+  'creatorVideoGmv', 'creatorVideoAttributedGmv', 'creatorVideoIndirectGmv',
+  'sellerVideoGmv', 'sellerVideoAttributedGmv',
+  'searchGmv', 'shopTabGmv', 'otherTrafficGmv',
   'sellerProductCardGmv', 'affiliateProductCardGmv',
 ]);
 const SUMMARY_COUNT_FIELDS = Object.freeze([
@@ -63,6 +70,15 @@ function toNumber(value) {
 function text(value) {
   if (value === null || value === undefined || value === '') return null;
   return String(value);
+}
+
+function boolOf(value) {
+  if (value === null || value === undefined || value === '') return null;
+  if (typeof value === 'boolean') return value;
+  const raw = String(value).trim().toLowerCase();
+  if (raw === 'true' || raw === '1') return true;
+  if (raw === 'false' || raw === '0') return false;
+  return null;
 }
 
 function pick(source = {}, keys = []) {
@@ -104,7 +120,9 @@ function attachRowCny(rows, rateMap, missing, fields = MONEY_FIELDS) {
 function attachSummaryCny(summary, rateMap, missing) {
   if (!summary || typeof summary !== 'object') return summary;
   const currency = summary.currency || null;
-  for (const field of ['gmv', 'videoGmv', 'videoAttributedGmv', 'creatorVideoGmv', 'sellerVideoGmv',
+  for (const field of ['gmv', 'videoGmv', 'videoAttributedGmv', 'videoIndirectGmv',
+    'creatorVideoGmv', 'creatorVideoAttributedGmv', 'creatorVideoIndirectGmv',
+    'sellerVideoGmv', 'sellerVideoAttributedGmv',
     'liveGmv', 'liveAttributedGmv', 'sellerLiveGmv', 'creatorLiveGmv', 'creatorGmv', 'creatorAttributedGmv',
     'affiliateProductCardGmv']) {
     summary[`${field}Cny`] = convertToCny(summary[field], currency, rateMap, missing);
@@ -278,10 +296,18 @@ class TikTokContentService {
         ...common,
         videoGmv: toNumber(row.videoGmv),
         videoAttributedGmv: toNumber(row.videoAttributedGmv),
+        videoIndirectGmv: toNumber(row.videoIndirectGmv),
         creatorVideoGmv: toNumber(row.creatorVideoGmv),
+        creatorVideoAttributedGmv: toNumber(row.creatorVideoAttributedGmv),
+        creatorVideoIndirectGmv: toNumber(row.creatorVideoIndirectGmv),
         sellerVideoGmv: toNumber(row.sellerVideoGmv),
+        sellerVideoAttributedGmv: toNumber(row.sellerVideoAttributedGmv),
         productImpressions: toNumber(row.productImpressions),
+        uniqueProductImpressions: toNumber(row.uniqueProductImpressions),
         productClicks: toNumber(row.productClicks),
+        uniqueClicks: toNumber(row.uniqueClicks),
+        avgVisitors: toNumber(row.avgVisitors),
+        avgPageViews: toNumber(row.avgPageViews),
         ordersCount: toNumber(row.ordersCount),
       });
       liveDaily.push({
@@ -330,48 +356,167 @@ class TikTokContentService {
     return { videoDaily, liveDaily, liveSessions, affiliateDaily };
   }
 
-  /** Marketing API 视频表现（已落库的扩展数据集）。 */
-  async listMarketingVideos({ startDate, endDate, limit = 500 } = {}) {
+  /**
+   * Marketing API 视频表现：来自广告级整合报表（integrated_ad_daily）里的 6 项视频指标 +
+   * 曝光/点击/花费/关注等，按 ad_id 关联 ads 元数据取广告名与关联作品 id。
+   * 只返回有视频播放/互动（2s/6s/点赞/评论/分享任一 > 0）的行，避免把整屏全 0 的日期灌进表。
+   */
+  async listMarketingVideos({ startDate, endDate, limit = 1500 } = {}) {
     if (!this.pool) return [];
     const result = await this.pool.query(
-      `SELECT advertiser_id AS "advertiserId", item_id AS "itemId", payload, synced_at AS "syncedAt"
-         FROM tiktok_marketing_extras
-        WHERE dataset = 'video_performance'
-        ORDER BY synced_at DESC, item_id
+      `SELECT r.advertiser_id AS "advertiserId", r.event_date AS "eventDate",
+              r.dimensions, r.metrics,
+              COALESCE(a.payload, '{}'::jsonb) AS "adMeta",
+              cur.currency AS "advertiserCurrency"
+         FROM tiktok_marketing_report_rows r
+         LEFT JOIN tiktok_marketing_extras a
+                ON a.advertiser_id = r.advertiser_id AND a.dataset = 'ads'
+               AND a.item_id = (r.dimensions ->> 'ad_id')
+         LEFT JOIN tiktok_ads_advertisers cur
+                ON cur.advertiser_id = r.advertiser_id
+        WHERE r.dataset = 'integrated_ad_daily'
+          AND r.dimensions ? 'ad_id'
+        ORDER BY r.event_date DESC, r.advertiser_id, r.dimension_key
         LIMIT $1`,
-      [Math.min(limit, 1000)],
+      [Math.min(limit, 3000)],
     );
     const rows = [];
     const seen = new Set();
-    for (const item of result.rows) {
-      const payload = item.payload && typeof item.payload === 'object' ? item.payload : {};
-      const dims = payload.dimensions || {};
-      const metrics = payload.metrics || {};
-      const eventDate = dateOf(pick(dims, ['stat_time_day', 'event_date', 'day']));
+    for (const item of result.rows || []) {
+      const dims = item.dimensions && typeof item.dimensions === 'object' ? item.dimensions : {};
+      const metrics = item.metrics && typeof item.metrics === 'object' ? item.metrics : {};
+      const eventDate = dateOf(item.eventDate) || dateOf(pick(dims, ['stat_time_day', 'event_date']));
       if (startDate && eventDate && eventDate < startDate) continue;
       if (endDate && eventDate && eventDate > endDate) continue;
-      const key = `${item.advertiserId}|${eventDate || 'day'}|${item.itemId}`;
+      const adId = text(pick(dims, ['ad_id'])) || text(item.dimensionKey) || null;
+      const meta = item.adMeta && typeof item.adMeta === 'object' ? item.adMeta : {};
+      const key = `${item.advertiserId}|${eventDate || 'day'}|${adId || ''}`;
       if (seen.has(key)) continue;
       seen.add(key);
+
+      const views = toNumber(pick(metrics, ['video_play_actions', 'views']));
+      const watched2s = toNumber(pick(metrics, ['video_watched_2s']));
+      const watched6s = toNumber(pick(metrics, ['video_watched_6s']));
+      const likes = toNumber(pick(metrics, ['likes']));
+      const comments = toNumber(pick(metrics, ['comments']));
+      const shares = toNumber(pick(metrics, ['shares']));
+      if (![views, watched2s, watched6s, likes, comments, shares].some(v => Number(v) > 0)) continue;
+
       rows.push({
-        videoId: pick(dims, ['video_id']) || item.itemId,
-        title: pick(dims, ['video_title', 'title', 'ad_name', 'video_description']),
+        videoId: text(pick(meta, ['tiktok_item_id', 'video_id'])) || adId,
+        adId,
+        title: text(pick(meta, ['ad_name', 'ad_text'])) || (adId ? `广告 ${adId}` : null),
         advertiserId: item.advertiserId,
+        currency: text(item.advertiserCurrency) || null,
         eventDate,
-        views: toNumber(pick(metrics, ['video_play_actions', 'views'])),
-        watched2s: toNumber(metrics.video_watched_2s),
-        watched6s: toNumber(metrics.video_watched_6s),
-        likes: toNumber(metrics.likes),
-        comments: toNumber(metrics.comments),
-        shares: toNumber(metrics.shares),
+        views,
+        watched2s,
+        watched6s,
+        likes,
+        comments,
+        shares,
+        follows: toNumber(pick(metrics, ['follows'])),
+        profileVisits: toNumber(pick(metrics, ['profile_visits', 'profileVisits'])),
+        liveViews: toNumber(pick(metrics, ['live_views', 'liveViews'])),
+        impressions: toNumber(pick(metrics, ['impressions'])),
+        clicks: toNumber(pick(metrics, ['clicks'])),
+        ctr: toNumber(pick(metrics, ['ctr'])),
+        reach: toNumber(pick(metrics, ['reach'])),
+        spend: toNumber(pick(metrics, ['spend'])),
         source: SOURCE_MARKETING,
       });
     }
     return rows;
   }
 
-  /** Accounts API 实时拉取自有账号视频（仅超管；失败写 notice，不中断页面）。 */
-  async listAccountVideosLive({ startDate, endDate, notices = [] } = {}) {
+  /** 归一化一条 Accounts API 作品记录（按已授权字段：基础 / 视频指标 / 深度洞察）。 */
+  normalizeAccountVideo(item, { account = {}, openId = '' } = {}) {
+    const createDate = dateOf(pick(item, ['create_time', 'createTime', 'create_date']));
+    return {
+      videoId: text(pick(item, ['item_id', 'video_id', 'id'])),
+      title: text(pick(item, ['caption', 'title', 'description', 'video_description'])),
+      coverUrl: text(pick(item, ['thumbnail_url', 'cover_image_url', 'cover_url'])),
+      shareUrl: text(pick(item, ['share_url'])),
+      embedUrl: text(pick(item, ['embed_url'])),
+      durationSeconds: toNumber(pick(item, ['video_duration', 'duration'])),
+      mediaType: text(pick(item, ['media_type'])),
+      isAd: boolOf(pick(item, ['is_ad'])),
+      isAiGenerated: boolOf(pick(item, ['is_ai_generated'])),
+      accountName: account.displayName || null,
+      openId: String(openId || ''),
+      eventDate: createDate,
+      views: toNumber(pick(item, ['video_views', 'view_count', 'views', 'play_count'])),
+      likes: toNumber(pick(item, ['likes', 'like_count'])),
+      comments: toNumber(pick(item, ['comments', 'comment_count'])),
+      shares: toNumber(pick(item, ['shares', 'share_count'])),
+      reach: toNumber(pick(item, ['reach'])),
+      profileViews: toNumber(pick(item, ['profile_views', 'profileViews'])),
+      totalTimeWatched: toNumber(pick(item, ['total_time_watched', 'totalTimeWatched'])),
+      averageTimeWatched: toNumber(pick(item, ['average_time_watched', 'averageTimeWatched'])),
+      fullWatchedRate: toNumber(pick(item, ['full_video_watched_rate', 'fullVideoWatchedRate'])),
+      engagementLikes: toNumber(pick(item, ['engagement_likes', 'engagementLikes'])),
+      favorites: toNumber(pick(item, ['favorites'])),
+      newFollowers: toNumber(pick(item, ['new_followers', 'newFollowers'])),
+      audienceCountries: pick(item, ['audience_countries']),
+      audienceCities: pick(item, ['audience_cities']),
+      impressionSources: pick(item, ['impression_sources']),
+      source: SOURCE_ACCOUNTS,
+      fetchedLive: true,
+    };
+  }
+
+  /** Returns cached account videos persisted by previous live pulls. */
+  async listAccountVideos({ startDate, endDate, limit = 500 } = {}) {
+    if (!this.pool) return [];
+    const result = await this.pool.query(
+      `SELECT open_id AS "openId", item_id AS "itemId", payload, synced_at AS "syncedAt"
+         FROM tiktok_account_videos
+        ORDER BY synced_at DESC, item_id
+        LIMIT $1`,
+      [Math.min(limit, 1000)],
+    );
+    const rows = [];
+    for (const item of result.rows || []) {
+      const payload = item.payload && typeof item.payload === 'object' ? item.payload : {};
+      const eventDate = dateOf(payload.eventDate);
+      if (startDate && eventDate && eventDate < startDate) continue;
+      if (endDate && eventDate && eventDate > endDate) continue;
+      const stored = {
+        ...payload,
+        videoId: text(payload.videoId) || text(item.itemId),
+        openId: text(payload.openId) || text(item.openId),
+        eventDate,
+        source: SOURCE_ACCOUNTS,
+        fetchedLive: false,
+        syncedAt: item.syncedAt || null,
+      };
+      stored.source = SOURCE_ACCOUNTS;
+      rows.push(stored);
+    }
+    return rows;
+  }
+
+  /** 幂等保存实时拉取到的账号作品（payload 为归一化行）。 */
+  async persistAccountVideos(rows = []) {
+    if (!this.pool || typeof this.pool.query !== 'function') return;
+    for (const row of rows) {
+      if (!row || !row.videoId || !row.openId) continue;
+      await this.pool.query(
+        `INSERT INTO tiktok_account_videos (open_id, item_id, payload, synced_at)
+         VALUES ($1, $2, $3::jsonb, now())
+         ON CONFLICT (open_id, item_id)
+         DO UPDATE SET payload = EXCLUDED.payload, synced_at = now()`,
+        [row.openId, row.videoId, JSON.stringify(row)],
+      );
+    }
+  }
+
+  /**
+   * Accounts API 实时拉取自有账号作品（仅超管触发；失败写 notice，不中断页面）。
+   * 按 token 已授权 scope 请求字段（video.list + video.insights），逐页拉取（最多 5 页 × 20 条），
+   * 拉取成功后幂等写入 tiktok_account_videos 缓存。
+   */
+  async listAccountVideosLive({ startDate, endDate, notices = [], maxPages = 5 } = {}) {
     if (!this.accountOAuthService || typeof this.accountOAuthService.status !== 'function') return [];
     let status;
     try {
@@ -386,36 +531,72 @@ class TikTokContentService {
       return [];
     }
     const rows = [];
+    const synced = [];
     for (const account of accounts) {
       const openId = account.openId || account.open_id;
       if (!openId) continue;
+      const desc = describeAccountScopes(account.scopes || []);
+      const fields = Array.isArray(desc.grantedVideoFields) && desc.grantedVideoFields.length
+        ? desc.grantedVideoFields
+        : undefined;
+      if (!desc.grantedScopes.includes('video.insights') && !notices.some(line => line.includes('video.insights'))) {
+        notices.push('账号只授权了 video.list：触达、平均观看时长、完播率、收藏、主页访问等深度指标需补 video.insights scope 后才会显示（当前列显示「—」）。');
+      }
+      let activeFields = fields;
+      let fieldFallbackTried = false;
       try {
-        const data = await this.accountOAuthService.listBusinessVideos({ openId, maxCount: 20 });
-        const list = Array.isArray(data) ? data
-          : (Array.isArray(data && data.videos) ? data.videos
-            : (Array.isArray(data && data.list) ? data.list : []));
-        if (data && data.error && data.error.code) {
-          notices.push(`账号 ${account.displayName || openId} 的视频列表返回 ${data.error.code}：${data.error.message || '未授权相应 scope'}`);
-          continue;
+        let cursor = undefined;
+        let pages = 0;
+        let totalForAccount = 0;
+        while (pages < maxPages) {
+          let data;
+          try {
+            data = await this.accountOAuthService.listBusinessVideos({
+              openId, fields: activeFields, maxCount: 20, cursor,
+            });
+          } catch (error) {
+            // 平台若拒绝某个扩展字段，回退到核心字段重试一次，避免整账号拉取失败。
+            const message = String(error && error.message ? error.message : error);
+            if (!fieldFallbackTried && Array.isArray(activeFields) && activeFields.length > 7
+              && /field|param|invalid|unexpected|not support/i.test(message)) {
+              fieldFallbackTried = true;
+              activeFields = ['item_id', 'create_time', 'caption', 'thumbnail_url', 'share_url',
+                'embed_url', 'video_duration', 'video_views', 'likes', 'comments', 'shares'];
+              if (!notices.some(line => line.includes('回退核心字段'))) {
+                notices.push(`账号 ${account.displayName || openId} 的部分扩展字段平台未接受（${message.slice(0, 120)}），已回退核心字段拉取。`);
+              }
+              continue;
+            }
+            throw error;
+          }
+          const list = Array.isArray(data) ? data
+            : (Array.isArray(data && data.videos) ? data.videos
+              : (Array.isArray(data && data.list) ? data.list : []));
+          if (data && data.error && data.error.code) {
+            notices.push(`账号 ${account.displayName || openId} 的视频列表返回 ${data.error.code}：${data.error.message || '未授权相应 scope'}`);
+            break;
+          }
+          pages += 1;
+          for (const item of list) {
+            const row = this.normalizeAccountVideo(item, { account, openId });
+            if (!row.videoId) continue;
+            if (startDate && row.eventDate && row.eventDate < startDate) continue;
+            if (endDate && row.eventDate && row.eventDate > endDate) continue;
+            rows.push(row);
+            synced.push(row);
+            totalForAccount += 1;
+          }
+          const hasMore = data && (data.has_more === true || data.has_more === 'true' || data.has_more === 1);
+          const nextCursor = data && (data.cursor !== undefined && data.cursor !== null ? data.cursor : null);
+          if (!hasMore || !nextCursor || !list.length || String(nextCursor) === String(cursor)) break;
+          cursor = nextCursor;
         }
-        for (const item of list) {
-          const createDate = dateOf(pick(item, ['create_time', 'createTime', 'create_date']));
-          if (startDate && createDate && createDate < startDate) continue;
-          if (endDate && createDate && createDate > endDate) continue;
-          rows.push({
-            videoId: pick(item, ['item_id', 'video_id', 'id']),
-            title: pick(item, ['caption', 'title', 'description', 'video_description']),
-            coverUrl: pick(item, ['thumbnail_url', 'cover_image_url', 'cover_url']),
-            shareUrl: pick(item, ['share_url', 'embed_url']),
-            accountName: account.displayName || null,
-            openId: String(openId),
-            eventDate: createDate,
-            views: toNumber(pick(item, ['video_views', 'view_count', 'views', 'play_count'])),
-            likes: toNumber(pick(item, ['likes', 'like_count'])),
-            comments: toNumber(pick(item, ['comments', 'comment_count'])),
-            shares: toNumber(pick(item, ['shares', 'share_count'])),
-            source: SOURCE_ACCOUNTS,
-          });
+        if (totalForAccount > 0) {
+          try {
+            await this.persistAccountVideos(synced.filter(row => String(row.openId) === String(openId)));
+          } catch (error) {
+            notices.push(`账号作品写入缓存失败：${error.message || String(error)}`);
+          }
         }
       } catch (error) {
         notices.push(`账号 ${account.displayName || openId} 视频实时拉取失败：${error.message || String(error)}（可检查 VPN / scope）`);
@@ -607,12 +788,24 @@ class TikTokContentService {
         notices.push(`TikTok Marketing 视频表现读取失败：${error.message || String(error)}`);
         return [];
       });
-      const accountVideos = liveApi && isSuperAdmin
-        ? await this.listAccountVideosLive({ startDate, endDate, notices })
-        : [];
+      let accountVideos = await this.listAccountVideos({ startDate, endDate }).catch(error => {
+        notices.push(`TikTok Accounts 账号作品缓存读取失败：${error.message || String(error)}`);
+        return [];
+      });
+      if (liveApi && isSuperAdmin) {
+        const liveRows = await this.listAccountVideosLive({ startDate, endDate, notices });
+        if (liveRows.length) {
+          const liveDates = new Set(liveRows.map(row => `${row.openId}|${row.videoId}`));
+          const untouched = accountVideos.filter(row => !liveDates.has(`${row.openId}|${row.videoId}`));
+          accountVideos = [...liveRows, ...untouched];
+        }
+      }
       data.videos = [...accountVideos, ...marketingVideos];
       data.videoDaily = derived.videoDaily;
       includedFields.push('videos', 'videoDaily');
+      if (!marketingVideos.length) {
+        notices.push('TikTok Marketing 视频表现暂无数据：广告级整合报表里当前日期区间没有视频播放/互动大于 0 的广告行（需账户有投放中的视频广告）。');
+      }
     }
     if (wants.live) {
       data.sessions = derived.liveSessions;
