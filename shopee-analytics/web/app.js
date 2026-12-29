@@ -5055,6 +5055,24 @@ function renderStatusPortfolio(data) {
       const manual = shop.dataSourceCapability === 'MANUAL_IMPORT';
       const type = manual ? '只能手工导入' : 'API + 手工导入';
       const authorized = shop.oauthAuthorized !== false;
+      // 单店数据状态：按该店所有数据源里最久未同步的一项保守判定，
+      // 与新鲜度监控同阈值（≤36h 新鲜 / 36–96h 陈旧 / >96h 过期 / 无记录 从未同步）。
+      const nowMs = Date.now();
+      const dated = (row.sources || [])
+        .map(source => ({ source: source.source, at: source.lastSyncedAt }))
+        .filter(item => item.at && !Number.isNaN(new Date(item.at).getTime()))
+        .map(item => ({ source: item.source, hours: Math.max(0, (nowMs - new Date(item.at).getTime()) / 3600000) }));
+      const maxHours = dated.length ? Math.max(...dated.map(item => item.hours)) : null;
+      const state = maxHours === null ? 'never' : (maxHours <= 36 ? 'fresh' : (maxHours <= 96 ? 'stale' : 'old'));
+      const tone = state === 'fresh' ? 'good' : (state === 'never' ? 'bad' : 'warn');
+      const stateLabel = { fresh: '新鲜', stale: '陈旧', old: '过期', never: '从未同步' }[state];
+      const stateDetail = dated.length
+        ? dated.map(item => `${item.source} ${Math.round(item.hours)} 小时前`).join(' · ')
+        : '暂无同步记录';
+      const lastAny = row.lastAnySyncAt && !Number.isNaN(new Date(row.lastAnySyncAt).getTime())
+        ? `${Math.max(0, Math.round((nowMs - new Date(row.lastAnySyncAt).getTime()) / 3600000))} 小时前`
+          + `<small class="opt-fresh-sub">${escapeHtml(formatDateTime(row.lastAnySyncAt))}</small>`
+        : '—';
       return `<tr data-status-shop="${escapeHtml(shopId)}">
         <td>${escapeHtml(countryLabel(shop.countryCode, shop.countryName))}</td>
         <td>${escapeHtml(shop.brandName || shop.brandCode || '—')}</td>
@@ -5063,12 +5081,14 @@ function renderStatusPortfolio(data) {
         <td><span class="bound-tag ${authorized ? 'api' : 'manual'}">${escapeHtml(authorized ? '已授权' : '未授权')}</span>${
           authorized ? '' : `<button type="button" class="ghost status-authorize" data-authorize-shop="${escapeHtml(shopId)}">去授权</button>`
         }</td>
+        <td><span class="status-dot-text tone-${tone}" title="${escapeHtml(stateDetail)}"><i class="status-dot" aria-hidden="true"></i>${stateLabel}</span></td>
+        <td>${lastAny}</td>
         <td class="status-actions">
           <button type="button" class="ghost status-import" data-import-shop="${escapeHtml(shopId)}" data-import-shop-name="${escapeHtml(name)}">数据导入</button>
         </td>
       </tr>`;
     }).join('')
-    : '<tr><td colspan="6" class="empty">当前筛选没有店铺。</td></tr>';
+    : '<tr><td colspan="8" class="empty">当前筛选没有店铺。</td></tr>';
 
   $$('[data-status-shop]').forEach(row => {
     row.addEventListener('click', event => {
@@ -5117,7 +5137,7 @@ async function loadStatusPortfolio() {
     //   原来这里只有 finally —— 异常往外一冒，表格就永远停在
     //   「读取店铺状态中…」，读者看到的是一直读不完，而不是读错了。
     $('#statusPortfolioRows').innerHTML =
-      `<tr><td colspan="7" class="empty negative">读取店铺状态失败：${escapeHtml(error.message)}</td></tr>`;
+      `<tr><td colspan="8" class="empty negative">读取店铺状态失败：${escapeHtml(error.message)}</td></tr>`;
   } finally {
     if (button) button.disabled = false;
   }

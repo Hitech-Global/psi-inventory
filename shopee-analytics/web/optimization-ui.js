@@ -468,12 +468,14 @@
     }
   }
   function ensureFreshnessHost() {
+    const extra = document.getElementById('statusExtraHost');
     const view = document.getElementById('view-status');
     if (!view || document.getElementById('optFreshnessHost')) return;
     const host = document.createElement('div');
     host.id = 'optFreshnessHost';
-    // 数据健康矩阵已迁到平台接入 Shopee 子页签，这里直接放在数据状态页顶部。
-    view.insertBefore(host, view.firstChild);
+    // 折叠进「数据域新鲜度与导入说明」，主视觉只保留一张店铺状态主表。
+    if (extra) extra.appendChild(host);
+    else view.insertBefore(host, view.firstChild);
   }
 
   // ── P1-③ 数据导入中心 + P0-② Brand Portal 批量引导 ──────────
@@ -523,9 +525,13 @@
         <a href="/connections.html" target="_blank" rel="noopener">去平台接入页完成授权 →</a>
       </div>
     </section>`;
-    const freshness = document.getElementById('optFreshnessHost');
-    if (freshness && freshness.nextSibling) view.insertBefore(host, freshness.nextSibling);
-    else view.appendChild(host);
+    const extra = document.getElementById('statusExtraHost');
+    if (extra) extra.appendChild(host);
+    else {
+      const freshness = document.getElementById('optFreshnessHost');
+      if (freshness && freshness.nextSibling) view.insertBefore(host, freshness.nextSibling);
+      else view.appendChild(host);
+    }
     bindImportButtons(host);
   }
 
