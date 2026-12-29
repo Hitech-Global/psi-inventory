@@ -289,14 +289,17 @@
     if (!hasPermission('logistics_edit')) {
       return '<td class="cell-date">' + esc(fmtDate(value) || '—') + '</td>';
     }
-    return '<td class="cell-date"><input type="date" class="ci-list-logi-date-inline" value="' + esc(value) +
+    var lang = typeof global.getLang === 'function' ? String(global.getLang() || 'zh').toLowerCase().slice(0, 2) : 'zh';
+    var hint = lang === 'en' ? 'Select date' : lang === 'id' ? 'Pilih tanggal' : '选择日期';
+    return '<td class="cell-date"><span class="ci-date-wrap"><input type="date" class="ci-list-logi-date-inline" value="' + esc(value) +
       '" data-ci-logi-date-field="' + esc(field) +
       '" data-ci-logi-date-batch="' + esc(batch && batch.id || '') +
       '" data-ci-logi-date-ci="' + esc(ciId) +
       '" data-saved-value="' + esc(value) +
       '" data-original-value="' + esc(value) +
       '" aria-label="' + esc(label) + '" title="' + esc(label) +
-      '" onclick="event.stopPropagation()" onchange="updateCILogisticsDateInline(this)"></td>';
+      '" lang="' + esc(lang) + '" onkeydown="if (/^[0-9]|^Arrow/.test(event.key)) this.classList.add(\'ci-date-editing\')" onblur="this.classList.remove(\'ci-date-editing\')" onclick="event.stopPropagation()" onchange="updateCILogisticsDateInline(this)">' +
+      '<span aria-hidden="true" class="ci-date-hint">' + hint + '</span></span></td>';
   }
 
   function dateToastText(field, success) {
@@ -332,6 +335,11 @@
     var style = document.createElement('style');
     style.id = 'ci-list-inline-logistics-style';
     style.textContent = [
+      "#ci-table .ci-date-wrap{display:inline-flex;position:relative;vertical-align:middle}",
+      "#ci-table .ci-date-hint{display:none;position:absolute;inset:1px 31px 1px 10px;align-items:center;pointer-events:none;color:#61616b;font-size:12px;white-space:nowrap}",
+      "#ci-table .ci-date-wrap input[data-saved-value='']:not(.ci-date-editing):not(.is-saving){color:transparent!important}",
+      "#ci-table .ci-date-wrap input[data-saved-value='']:not(.ci-date-editing):not(.is-saving)::-webkit-datetime-edit{opacity:0}",
+      "#ci-table .ci-date-wrap input[data-saved-value='']:not(.ci-date-editing):not(.is-saving)+.ci-date-hint{display:flex}",
       '.content-inner:has(#ci-source-mode) #ci-table .ci-list-logi-toggle{display:inline-flex;align-items:center;justify-content:center;width:20px;height:20px;margin-right:5px;padding:0;border:0;border-radius:6px;background:transparent;color:#6e6e73;font-size:10px;vertical-align:middle;cursor:pointer;box-shadow:none}',
       '.content-inner:has(#ci-source-mode) #ci-table .ci-list-logi-toggle:hover{background:#ececf0;color:#1d1d1f}',
       '.content-inner:has(#ci-source-mode) #ci-table .ci-list-logi-row[hidden]{display:none!important}',
