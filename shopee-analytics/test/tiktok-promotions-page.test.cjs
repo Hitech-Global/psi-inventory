@@ -152,5 +152,14 @@ test('后端路由与前端契约全部就位', () => {
   assert.ok(server.includes("'/tiktok-promotions-ui-v1.js'"), '静态资源白名单缺少新 UI 模块');
   assert.ok(ui.includes('/promotions/:activityId/detail'), '详情弹窗缺少官方补全入口');
   assert.ok(ui.includes('exportCsv'), '页面应支持 CSV 导出');
-  assert.ok(read('web/styles.css').includes('#view-tiktok-promotions .tk-promo-table-wrap'), '缺少居中表格样式');
+  // 版式对齐 Shopee 店铺活动页：蓝色胶囊页签 + 优惠券 9 列 + 商品折扣 17 列 + 底部分页
+  assert.match(html, /<nav class="erp-tabs"[^>]*aria-label="店铺活动分组"/);
+  assert.match(html, /data-promo-tab="coupons"[^>]*>优惠券<\/button>/);
+  assert.match(html, /data-promo-tab="activities"[^>]*>商品折扣<\/button>/);
+  const couponsSection = html.slice(html.indexOf('id="tiktokPromoCouponsPanel"'), html.indexOf('id="tiktokPromoDiscountsPanel"'));
+  assert.equal((couponsSection.match(/<th scope="col">/g) || []).length, 9, '优惠券表应为 9 列');
+  const discountsSection = html.slice(html.indexOf('id="tiktokPromoDiscountsPanel"'), html.indexOf('id="tiktokPromotionDetailModal"'));
+  assert.equal((discountsSection.match(/<th scope="col"/g) || []).length, 17, '商品折扣表应为 17 列');
+  assert.ok(discountsSection.includes('id="tiktokPromoDiscountPagerInfo"'), '商品折扣表缺少分页条');
+  assert.ok(read('web/styles.css').includes('#view-tiktok-promotions .tk-promo-shopbar'), '缺少店铺活动页店铺栏样式');
 });

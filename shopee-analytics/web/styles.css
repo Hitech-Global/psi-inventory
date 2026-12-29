@@ -5316,30 +5316,30 @@ tbody td{padding:5px 9px;border-bottom-color:var(--ap-hairline-soft)}
 :root{--tab-accent:#2563eb;--tab-accent-shadow:0 2px 6px rgba(37,99,235,.28)}
 
 .view-tabs,.ads-type-tabs,.content-tabs,.affiliate-subtabs,
-.platform-tabs,#view-erp .erp-tabs,#view-health .health-tabs,.settings-tabs{
+.platform-tabs,#view-erp .erp-tabs,#view-tiktok-promotions .erp-tabs,#view-health .health-tabs,.settings-tabs{
   display:flex;align-items:center;gap:3px;padding:3px;width:max-content;max-width:100%;
   border:1px solid rgba(0,0,0,.07);border-radius:10px;background:rgba(0,0,0,.055);
   margin:0 0 12px;overflow-x:auto;scrollbar-width:thin;-webkit-overflow-scrolling:touch;
 }
 .view-tab,.ads-type-tab,.content-tab,.affiliate-subtab,.platform-tab,
-#view-erp .erp-tab,#view-health .health-tab,.settings-tab{
+#view-erp .erp-tab,#view-tiktok-promotions .erp-tab,#view-health .health-tab,.settings-tab{
   flex:none;height:32px;padding:0 14px;border:0;border-radius:8px;
   background:transparent;color:#475467;font:inherit;font-size:12.5px;font-weight:650;
   line-height:1;cursor:pointer;white-space:nowrap;
   transition:background-color .16s ease,color .16s ease,box-shadow .16s ease;
 }
 .view-tab:hover,.ads-type-tab:hover,.content-tab:hover,.affiliate-subtab:hover,
-.platform-tab:hover,#view-erp .erp-tab:hover,#view-health .health-tab:hover{
+.platform-tab:hover,#view-erp .erp-tab:hover,#view-tiktok-promotions .erp-tab:hover,#view-health .health-tab:hover{
   background:rgba(0,0,0,.05);color:#101828;
 }
 .view-tab.active,.ads-type-tab.active,.content-tab.active,.affiliate-subtab.active,
-.platform-tab.is-active,#view-erp .erp-tab.active,#view-health .health-tab.active{
+.platform-tab.is-active,#view-erp .erp-tab.active,#view-tiktok-promotions .erp-tab.active,#view-health .health-tab.active{
   background:var(--tab-accent);color:#fff;font-weight:700;
   box-shadow:var(--tab-accent-shadow);
 }
 .view-tab:focus-visible,.ads-type-tab:focus-visible,.content-tab:focus-visible,
 .affiliate-subtab:focus-visible,.platform-tab:focus-visible,
-#view-erp .erp-tab:focus-visible,#view-health .health-tab:focus-visible{
+#view-erp .erp-tab:focus-visible,#view-tiktok-promotions .erp-tab:focus-visible,#view-health .health-tab:focus-visible{
   outline:2px solid rgba(37,99,235,.45);outline-offset:2px;
 }
 /* 产品管理页保持放大字阶；详情弹窗计数徽标跟随蓝底白字 */
@@ -7338,57 +7338,31 @@ body[data-view="status"] #view-status .domain-summary-items{
   background:rgba(0,122,255,.1);
 }
 
-/* ── TikTok 店铺活动页（Apple HIG 极简紧凑 · 信息居中） ───────────── */
-#view-tiktok-promotions .tk-promo-toolbar{
-  border:1px solid #f0f0f3;border-radius:8px;padding:8px 12px;gap:8px 10px;background:#fff;
+/* ── TikTok 店铺活动页（对齐 Shopee 店铺活动版式） ───────────────── */
+#view-tiktok-promotions .tk-promo-shopbar{
+  display:flex;align-items:center;justify-content:flex-start;gap:10px;margin-bottom:10px;
 }
-#view-tiktok-promotions .tk-promo-toolbar label{font-size:11.5px;color:#6e6e73}
-#view-tiktok-promotions .tk-promo-toolbar select,
-#view-tiktok-promotions .tk-promo-toolbar input[type="search"]{
-  height:30px;border:1px solid #e5e5ea;border-radius:8px;padding:0 10px;font-size:11.5px;color:#1d1d1f;background:#fff;
+#view-tiktok-promotions .tk-promo-shopbar label{
+  display:inline-flex;align-items:center;gap:6px;font-size:12px;color:#475467;
 }
-#view-tiktok-promotions .tk-promo-toolbar input[type="search"]{min-width:180px}
-#view-tiktok-promotions .tk-promo-tabs{margin:0;padding:3px;background:#f2f2f7;border-radius:8px}
-#view-tiktok-promotions .tk-promo-tabs .view-tab{
-  height:26px;padding:0 12px;border-radius:8px;font-size:11.5px;font-weight:500;color:#6e6e73;background:transparent;
+#view-tiktok-promotions .tk-promo-shopbar select{
+  height:30px;min-width:240px;border:1px solid #d9dce2;border-radius:8px;padding:0 10px;
+  font-size:12px;color:#1d2939;background:#fff;
 }
-#view-tiktok-promotions .tk-promo-tabs .view-tab.active{background:#fff;color:#007aff;box-shadow:none}
-#view-tiktok-promotions .tk-promo-panel{border:0;border-top:1px solid #f0f0f3;border-radius:8px;background:#fff;box-shadow:none}
-#view-tiktok-promotions .tk-promo-panel-head{
-  display:flex;align-items:center;justify-content:center;gap:10px;flex-wrap:wrap;padding:12px 16px 8px;text-align:center;
+#view-tiktok-promotions .tk-promo-shopbar .primary{
+  height:30px;border:0;border-radius:8px;font-size:12px;padding:0 14px;
 }
-#view-tiktok-promotions .tk-promo-panel-head h3{margin:0;font-size:13px;font-weight:600;color:#1d1d1f}
-#view-tiktok-promotions .tk-promo-meta{font-size:11px;color:#8e8e93}
-#view-tiktok-promotions .tk-promo-table-wrap{border:0;border-radius:8px;overflow:auto}
-#view-tiktok-promotions .tk-promo-table-wrap table{white-space:normal;border-collapse:separate;border-spacing:0}
-#view-tiktok-promotions .tk-promo-table-wrap thead th{
-  position:sticky;top:0;z-index:1;background:#fafafa;border-top:1px solid #f2f2f5;border-bottom:1px solid #f2f2f5;
-  text-align:center!important;font-size:11px;font-weight:500;color:#8e8e93;padding:9px 10px;white-space:nowrap;
-}
-#view-tiktok-promotions .tk-promo-table-wrap tbody td{
-  text-align:center!important;white-space:normal;overflow-wrap:anywhere;vertical-align:middle;
-  font-size:11.5px;color:#3a3a3c;padding:9px 10px;border-bottom:1px solid #f5f5f7;
-}
-#view-tiktok-promotions .tk-promo-table-wrap tbody tr:nth-child(even) td{background:#fcfcfd}
-#view-tiktok-promotions .tk-promo-table-wrap tbody tr:hover td{background:#f7f9fc}
-#view-tiktok-promotions .tk-promo-table-wrap td.title{min-width:170px;text-align:center!important;color:#1d1d1f;font-weight:500}
-#view-tiktok-promotions .tk-promo-table-wrap td.mono{font-variant-numeric:tabular-nums;font-size:10.5px;color:#8e8e93;white-space:nowrap}
-#view-tiktok-promotions .tk-promo-table-wrap td.time{font-variant-numeric:tabular-nums;font-size:10.5px;white-space:nowrap}
-#view-tiktok-promotions .tk-promo-table-wrap td.empty{padding:28px 12px;color:#8e8e93}
-#view-tiktok-promotions .tk-promo-status{
-  display:inline-flex;align-items:center;gap:5px;padding:3px 9px;border-radius:8px;
-  font-size:10.5px;font-weight:500;white-space:nowrap;background:#f2f2f7;color:#6e6e73;
-}
-#view-tiktok-promotions .tk-promo-status::before{content:"";width:6px;height:6px;border-radius:50%;background:currentColor}
-#view-tiktok-promotions .tk-promo-status.tone-ok{background:#eaf8ef;color:#248a3d}
-#view-tiktok-promotions .tk-promo-status.tone-info{background:#eaf3ff;color:#007aff}
-#view-tiktok-promotions .tk-promo-status.tone-warn{background:#fff5e6;color:#c47a00}
-#view-tiktok-promotions .tk-promo-status.tone-muted{background:#f2f2f7;color:#8e8e93}
-#view-tiktok-promotions .tk-promo-detail-btn{
-  height:26px;padding:0 10px;border:0;border-radius:8px;background:#f2f2f7;color:#007aff;
-  font-size:11px;font-weight:500;cursor:pointer;
-}
-#view-tiktok-promotions .tk-promo-detail-btn:hover{background:rgba(0,122,255,.1)}
+#view-tiktok-promotions .erp-tabs{margin-bottom:12px}
+#view-tiktok-promotions .apps-table-wrap{max-height:520px}
+#view-tiktok-promotions .erp-discounts-table thead th:nth-child(7){width:7.5%}
+#view-tiktok-promotions .erp-discounts-table thead th:nth-child(8){width:10%}
+#view-tiktok-promotions .erp-discounts-table thead th:nth-child(9){width:7.5%}
+#view-tiktok-promotions .erp-discounts-table tbody td:nth-child(7),
+#view-tiktok-promotions .erp-discounts-table tbody td:nth-child(9){white-space:nowrap;overflow-wrap:normal}
+#view-tiktok-promotions .erp-pill.good{background:#e7f6ec;color:#166534}
+#view-tiktok-promotions [data-promo-coupon-id]{cursor:pointer}
+#view-tiktok-promotions [data-promo-coupon-id]:hover strong{color:#007aff}
+#view-tiktok-promotions .tk-promo-detail-body .apps-table-wrap{max-height:260px}
 #tiktokPromotionDetailModal .tk-promo-detail-modal{
   display:flex;flex-direction:column;width:min(880px,100%);max-height:calc(100vh - 48px);overflow:hidden;
   border:0;border-radius:8px;background:#fff;box-shadow:0 18px 60px rgba(0,0,0,.18);

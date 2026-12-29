@@ -2422,39 +2422,115 @@
     </section>
 
     <section id="view-tiktok-promotions" class="view-section hidden">
-      <div class="tk-page-head">
-        <div>
-          <h2>TikTok 店铺活动</h2>
-          <p>汇总店铺自建促销活动与优惠券：状态、类型、折扣、门槛、适用范围与起止时间；列表未返回的商品 / SKU 折扣可按需向官方补全。</p>
-        </div>
-      </div>
-      <div class="tk-toolbar tk-promo-toolbar">
-        <label>TikTok 店铺<select id="tiktokPromotionsSelect"></select></label>
-        <div class="view-tabs tk-promo-tabs" id="tiktokPromotionsTabs" role="tablist" aria-label="店铺活动页签">
-          <button class="view-tab active" type="button" role="tab" aria-selected="true" data-promo-tab="activities">促销活动</button>
-          <button class="view-tab" type="button" role="tab" aria-selected="false" data-promo-tab="coupons">优惠券</button>
-        </div>
-        <select id="tiktokPromotionsStatus" aria-label="状态筛选"><option value="">全部状态</option></select>
-        <select id="tiktokPromotionsType" aria-label="类型筛选"><option value="">全部类型</option></select>
-        <input id="tiktokPromotionsSearch" type="search" placeholder="搜索标题 / ID / 促销码" autocomplete="off" />
+      <div class="tk-toolbar tk-promo-shopbar">
+        <label>TikTok 店铺 <select id="tiktokPromotionsSelect"></select></label>
         <button id="tiktokPromotionsSyncBtn" class="primary" type="button">同步活动与优惠券</button>
-        <button id="tiktokPromotionsRefreshBtn" class="ghost" type="button">刷新</button>
-        <button id="tiktokPromotionsExportBtn" class="ghost" type="button">导出 CSV</button>
+      </div>
+      <div class="panel-head">
+        <div>
+          <h2>店铺活动</h2>
+          <p>优惠券与商品折扣明细；数据来自 TikTok Promotion API，列表未返回的商品 / SKU 折扣可按需向官方补全。</p>
+        </div>
+        <div class="panel-head-actions">
+          <span id="tiktokPromotionsRangeNote" class="apps-note"></span>
+          <button id="tiktokPromotionsRefreshBtn" class="ghost" type="button">刷新</button>
+        </div>
       </div>
       <div id="tiktokPromotionsNotice" class="tiktok-notice-wrap hidden"></div>
-      <section id="tiktokPromotionsSummary" class="kpi-grid"></section>
-      <section class="panel tk-promo-panel">
-        <div class="tk-promo-panel-head">
-          <h3 id="tiktokPromotionsTableTitle">促销活动</h3>
-          <span id="tiktokPromotionsTableMeta" class="tk-promo-meta"></span>
-        </div>
-        <div class="table-wrap tk-promo-table-wrap">
-          <table class="tiktok-table">
-            <thead id="tiktokPromotionsHead"></thead>
-            <tbody id="tiktokPromotionsBody"><tr><td class="empty">等待加载数据。</td></tr></tbody>
-          </table>
-        </div>
-      </section>
+
+      <nav class="erp-tabs" role="tablist" aria-label="店铺活动分组">
+        <button type="button" class="erp-tab active" id="tiktokPromoTabCoupons" role="tab" aria-selected="true" aria-controls="tiktokPromoPaneCoupons" data-promo-tab="coupons">优惠券</button>
+        <button type="button" class="erp-tab" id="tiktokPromoTabDiscounts" role="tab" aria-selected="false" aria-controls="tiktokPromoPaneDiscounts" data-promo-tab="activities">商品折扣</button>
+      </nav>
+
+      <div id="tiktokPromoPaneCoupons" role="tabpanel" aria-labelledby="tiktokPromoTabCoupons">
+        <section class="panel" id="tiktokPromoCouponsPanel">
+          <div class="apps-head">
+            <h3>优惠券 <span id="tiktokPromoCouponCount" class="apps-note"></span></h3>
+            <p>优惠券与促销码的面额、门槛、有效期及领取 / 核销上限。</p>
+            <div class="erp-toolbar">
+              <input type="search" id="tiktokPromotionsSearch" class="erp-search" placeholder="搜券名 / 券码" aria-label="搜索优惠券" autocomplete="off" />
+              <select id="tiktokPromotionsStatus" class="apps-brand-filter" aria-label="优惠券状态筛选"></select>
+              <select id="tiktokPromotionsType" class="apps-brand-filter" aria-label="优惠券类型筛选"></select>
+              <button class="ghost" id="tiktokPromotionsExportBtn" type="button">导出 CSV</button>
+            </div>
+          </div>
+          <div class="apps-table-wrap">
+            <table class="apps-table erp-detail-table erp-vouchers-table">
+              <thead>
+                <tr>
+                  <th scope="col">国家</th>
+                  <th scope="col">店铺</th>
+                  <th scope="col">类型</th>
+                  <th scope="col">券名 / 码</th>
+                  <th scope="col">面额 / 折扣</th>
+                  <th scope="col">最低消费 / 上限</th>
+                  <th scope="col">有效期</th>
+                  <th scope="col">发放 / 已用</th>
+                  <th scope="col">适用商品</th>
+                </tr>
+              </thead>
+              <tbody id="tiktokPromoCouponRows"></tbody>
+            </table>
+          </div>
+          <div class="erp-pager">
+            <span id="tiktokPromoCouponPagerInfo" class="erp-pager-info">—</span>
+            <div class="panel-actions">
+              <span id="tiktokPromoCouponPageSize" class="page-size-host"></span>
+              <button class="ghost" id="tiktokPromoCouponPrev" type="button">上一页</button>
+              <button class="ghost" id="tiktokPromoCouponNext" type="button">下一页</button>
+            </div>
+          </div>
+        </section>
+      </div>
+
+      <div id="tiktokPromoPaneDiscounts" class="hidden" role="tabpanel" aria-labelledby="tiktokPromoTabDiscounts">
+        <section class="panel" id="tiktokPromoDiscountsPanel">
+          <div class="apps-head">
+            <h3>商品折扣活动 <span id="tiktokPromoDiscountCount" class="apps-note"></span><span id="tiktokPromoDiscountDetailTotal" class="apps-note"></span></h3>
+            <p>活动与规格价格、折扣、库存及限购；TikTok 列表接口不返回商品明细，点「补全详情」向官方拉取商品 / SKU 与活动价。</p>
+            <div class="erp-toolbar">
+              <input type="search" id="tiktokPromoDiscountSearch" class="erp-search" placeholder="搜活动名" aria-label="搜索折扣活动" autocomplete="off" />
+              <select id="tiktokPromoDiscountStatus" class="apps-brand-filter" aria-label="折扣活动状态筛选"></select>
+              <button class="ghost" id="tiktokPromoDiscountExportBtn" type="button">导出 CSV</button>
+            </div>
+          </div>
+          <div class="apps-table-wrap" tabindex="0" role="region" aria-label="商品折扣明细表，可左右滚动">
+            <table class="apps-table erp-detail-table erp-discounts-table">
+              <thead>
+                <tr>
+                  <th scope="col">国家</th>
+                  <th scope="col">店铺</th>
+                  <th scope="col">活动名</th>
+                  <th scope="col">状态</th>
+                  <th scope="col">起止时间</th>
+                  <th scope="col">活动商品 / 规格数</th>
+                  <th scope="col" data-no-sort>商品 ID</th>
+                  <th scope="col" data-no-sort>商品名称</th>
+                  <th scope="col" data-no-sort>规格 ID</th>
+                  <th scope="col" data-no-sort>规格名称</th>
+                  <th scope="col" data-no-sort>商品 SKU</th>
+                  <th scope="col" class="num" data-no-sort>原价</th>
+                  <th scope="col" class="num" data-no-sort>促销价</th>
+                  <th scope="col" class="num" data-no-sort>折扣</th>
+                  <th scope="col" class="num" data-no-sort>促销库存</th>
+                  <th scope="col" class="num" data-no-sort>常规库存</th>
+                  <th scope="col" class="num" data-no-sort>限购</th>
+                </tr>
+              </thead>
+              <tbody id="tiktokPromoDiscountRows"></tbody>
+            </table>
+          </div>
+          <div class="erp-pager">
+            <span id="tiktokPromoDiscountPagerInfo" class="erp-pager-info">—</span>
+            <div class="panel-actions">
+              <span id="tiktokPromoDiscountPageSize" class="page-size-host"></span>
+              <button class="ghost" id="tiktokPromoDiscountPrev" type="button">上一页</button>
+              <button class="ghost" id="tiktokPromoDiscountNext" type="button">下一页</button>
+            </div>
+          </div>
+        </section>
+      </div>
       <div id="tiktokPromotionDetailModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="tiktokPromotionDetailTitle">
         <section class="ad-group-modal tk-promo-detail-modal">
           <div class="panel-head">
