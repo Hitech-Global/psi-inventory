@@ -659,6 +659,31 @@ class TikTokOpenApiDetailsService {
     this.tokenManager = tokenManager;
     this.appKey = appKey || String(env.TIKTOK_APP_KEY || '').trim();
     this.regionGroup = regionGroup || String(env.TIKTOK_REGION_GROUP || 'ROW').trim().toUpperCase();
+    // 商品折扣页会自动补全当前页活动明细：加一层短 TTL 内存缓存，避免翻页 / 切 Tab 重复回源官方。
+    this.activityDetailCache = new Map();
+    this.activityDetailCacheTtlMs = 5 * 60 * 1000;
+  }
+
+  getCachedActivityDetail(shopId, activityId) {
+    const key = `${this.regionGroup}:${shopId}:${activityId}`;
+    const hit = this.activityDetailCache.get(key);
+    if (!hit) return null;
+    if (Date.now() - hit.at > this.activityDetailCacheTtlMs) {
+      this.activityDetailCache.delete(key);
+      return null;
+    }
+    return hit.payload;
+  }
+
+  setCachedActivityDetail(shopId, activityId, payload) {
+    const key = `${this.regionGroup}:${shopId}:${activityId}`;
+    this.activityDetailCache.delete(key);
+    this.activityDetailCache.set(key, { at: Date.now(), payload });
+    while (this.activityDetailCache.size > 300) {
+      const oldest = this.activityDetailCache.keys().next().value;
+      if (oldest === undefined) break;
+      this.activityDetailCache.delete(oldest);
+    }
   }
 
   async ensureTables() {
@@ -843,10 +868,14 @@ class TikTokOpenApiDetailsService {
    * 同时返回「商品目录补全」catalog：Promotion API 不返回商品名 / SKU 编码 / 规格名 / 原价 / 常规库存，
    * 这些字段由 Product API（tiktok_products 商品目录、Get Product Detail）按 product_id 关联补齐。
    */
-  async fetchActivityDetail({ shopId, activityId }) {
+  async fetchActivityDetail({ shopId, activityId, fresh = false }) {
     const id = String(shopId || '').trim();
     const activity = String(activityId || '').trim();
     if (!id || !activity) throw new Error('shopId and activityId are required');
+    if (!fresh) {
+      const cached = this.getCachedActivityDetail(id, activity);
+      if (cached) return { ...cached, cached: true };
+    }
     const credentials = await this.tokenManager.getAccessToken({
       appKey: this.appKey,
       regionGroup: this.regionGroup,
@@ -858,7 +887,9 @@ class TikTokOpenApiDetailsService {
       credentials,
     });
     const catalog = await this.loadProductCatalog({ shopId: id, products: data && data.products, credentials });
-    return { shopId: id, activityId: activity, data, catalog, request };
+    const payload = { shopId: id, activityId: activity, data, catalog, request };
+    if (typeof this.setCachedActivityDetail === 'function') this.setCachedActivityDetail(id, activity, payload);
+    return payload;
   }
 
   /**

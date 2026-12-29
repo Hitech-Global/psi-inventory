@@ -52,7 +52,20 @@
     shops: [],
     detailCache: new Map(),
     detailLoading: new Set(),
+    detailError: new Map(),
+    detailQueued: new Set(),
+    expanded: new Set(),
+    autoDetailBlocked: false,
+    freshDetails: false,
+    modalKind: '',
+    modalKey: '',
   };
+
+  // 商品折扣当前页的活动明细自动补全队列：列表接口不含商品/SKU，进页面即按并发 3 自动拉官方详情。
+  const DETAIL_CONCURRENCY = 3;
+  const detailQueue = [];
+  let detailActive = 0;
+  let pumpingDetails = false;
 
   function $(id) { return document.getElementById(id); }
   function esc(value) {
@@ -306,49 +319,77 @@
       activityPeriodCell(row),
     ];
   }
-  const DASH = '<span class="erp-dash">—</span>';
-  function emptySkuCells() {
-    return Array(11).fill(DASH);
-  }
-  function skuCells(sku, discountText) {
-    const discount = sku.discountText || discountText;
-    return [
-      esc(sku.productId),
-      sku.productName
-        ? `<span class="erp-sku-name" title="${esc(sku.productName)}">${esc(sku.productName)}</span>`
-        : DASH,
-      esc(sku.skuId),
-      sku.skuName ? `<span title="${esc(sku.skuName)}">${esc(sku.skuName)}</span>` : DASH,
-      sku.skuCode ? `<span class="tk-mono" title="${esc(sku.skuCode)}">${esc(sku.skuCode)}</span>` : DASH,
-      sku.originalPrice ? esc(sku.originalPrice) : DASH,
-      esc(sku.promoPrice),
-      discount ? esc(discount) : DASH,
-      esc(sku.promoStock),
-      sku.regularStock !== '' && sku.regularStock !== undefined ? esc(sku.regularStock) : DASH,
-      esc(sku.limit),
-    ];
-  }
   function countCell(row, items) {
     const key = rowKey('activities', row);
-    if (state.detailLoading.has(key)) return '<span class="apps-note-detail">补全中…</span>';
-    if (state.detailCache.has(key)) {
-      if (!items.length) return '<span class="apps-note-detail">官方未返回商品明细</span>';
-      return `<span class="erp-cell-stack"><span class="erp-count-text">${num(new Set(items.map(x => x.productId)).size)} 个商品 / ${num(items.length)} 个规格</span>`
-        + `<button type="button" class="erp-expand-btn" data-promo-all="${esc(key)}">查看全部明细</button></span>`;
+    const expanded = state.expanded.has(key);
+    const loading = state.detailLoading.has(key);
+    const error = state.detailError.get(key);
+    let summary;
+    if (loading) {
+      summary = '<span class="erp-count-loading">加载明细…</span>';
+    } else if (error) {
+      summary = `<span class="erp-count-error" title="${esc(error)}">明细加载失败</span>`;
+    } else if (state.detailCache.has(key)) {
+      summary = items.length
+        ? `<span class="erp-count-text">${num(new Set(items.map(x => x.productId)).size)} 个商品 / ${num(items.length)} 个规格</span>`
+        : '<span class="apps-note-detail">官方未返回商品明细</span>';
+    } else if (state.autoDetailBlocked) {
+      summary = '<span class="apps-note-detail">需超级管理员权限</span>';
+    } else {
+      summary = '<span class="apps-note-detail">待加载</span>';
     }
-    return `<button type="button" class="erp-expand-btn erp-fetch-btn" data-promo-fetch="${esc(key)}">补全详情</button>`;
+    const toggle = `<button type="button" class="erp-row-toggle${expanded ? ' is-open' : ''}" data-promo-toggle="${esc(key)}" aria-expanded="${expanded ? 'true' : 'false'}">${expanded ? '收起' : '展开'}<span class="erp-row-chevron" aria-hidden="true">▾</span></button>`;
+    return `<span class="erp-count-cell">${summary}${toggle}</span>`;
+  }
+  function expandMetaHtml(row, detail) {
+    const chips = [
+      ['持续时间', row.durationText],
+      ['持续时间类型', preferValue(row.durationTypeLabel, detailDurationTypeLabel(detail))],
+      ['参与限制', preferValue(row.participationLimit, detailParticipationText(detail))],
+      ['目标人群', preferValue(row.targetUserLabel, detailTargetUserLabel(detail))],
+      ['库存模式', preferValue(row.inventoryModeLabel, detailInventoryModeLabel(detail))],
+      ['活动指令', row.activityCommands],
+    ].map(([k, v]) => [k, prettyValue(v)]).filter(([, v]) => v);
+    if (!chips.length) return '';
+    return '<div class="erp-expand-meta">' + chips.map(([k, v]) =>
+      `<span class="erp-expand-chip"><em>${esc(k)}</em>${esc(v)}</span>`).join('') + '</div>';
+  }
+  // 行内展开的商品 / 规格明细：官方 Get Activity + Product API 能拿到的字段一次性铺开。
+  function expandRowHtml(row, items) {
+    const key = rowKey('activities', row);
+    const entry = detailEntry(row);
+    const detail = entry ? entry.data : null;
+    const loading = state.detailLoading.has(key);
+    const error = state.detailError.get(key) || '';
+    let body;
+    if (loading) {
+      body = '<div class="erp-expand-state">正在向 TikTok 官方补全商品 / 规格明细…</div>';
+    } else if (error) {
+      body = `<div class="erp-expand-state is-error">明细拉取失败：${esc(error)} <button type="button" class="erp-expand-link" data-promo-fetch="${esc(key)}">重试</button></div>`;
+    } else if (state.autoDetailBlocked && !detail) {
+      body = '<div class="erp-expand-state">当前账号不是超级管理员，无法向官方拉取商品 / 规格明细。</div>';
+    } else if (!detail) {
+      body = `<div class="erp-expand-state">尚未加载明细 <button type="button" class="erp-expand-link" data-promo-fetch="${esc(key)}">立即加载</button></div>`;
+    } else if (!items.length) {
+      body = '<div class="erp-expand-state">官方未返回该活动的商品明细（全店级 / 多买多优惠 / 购物赠礼类活动通常不含商品与规格）。</div>';
+    } else {
+      body = inlineSkusHtml(items);
+    }
+    const tools = '<div class="erp-expand-actions">'
+      + `<button type="button" class="erp-expand-link" data-promo-refresh-row="${esc(key)}">重新拉取官方详情</button>`
+      + `<button type="button" class="erp-expand-link" data-promo-all="${esc(key)}">完整详情与原始 JSON</button>`
+      + '</div>';
+    return `<tr class="erp-discount-expand-row"><td colspan="6"><div class="erp-discount-expand">`
+      + '<div class="erp-expand-head">' + expandMetaHtml(row, detail) + tools + '</div>'
+      + body + '</div></td></tr>';
   }
   function discountRowHtml(row, items) {
-    const loaded = state.detailCache.has(rowKey('activities', row));
-    const summaryText = effectiveDiscountSummary(row);
-    const discountText = isPlaceholderSummary(summaryText) ? '' : summaryText;
-    const skuTail = loaded && items.length ? skuCells(items[0], discountText) : emptySkuCells();
-    const first = `<tr class="erp-discount-main-row">${activityHeadCells(row).map(x => `<td>${x}</td>`).join('')}<td>${countCell(row, items)}</td>`
-      + skuTail.map(x => `<td>${x}</td>`).join('') + '</tr>';
-    if (!loaded || items.length < 2) return first;
-    // 仅预览 1 条规格；完整明细统一由主行「查看全部明细」进入，避免重复行与重复按钮。
-    return first + items.slice(1, 2).map(sku =>
-      `<tr class="erp-discount-continuation"><td colspan="6" class="erp-discount-continuation-gap"></td>${skuCells(sku, '').map(x => `<td>${x}</td>`).join('')}</tr>`).join('');
+    const key = rowKey('activities', row);
+    const expanded = state.expanded.has(key);
+    const cells = [...activityHeadCells(row), countCell(row, items)];
+    const first = `<tr class="erp-discount-main-row${expanded ? ' is-open' : ''}" data-promo-toggle="${esc(key)}">`
+      + cells.map(x => `<td>${x}</td>`).join('') + '</tr>';
+    return first + (expanded ? expandRowHtml(row, items) : '');
   }
 
   function rowsOf(tab) {
@@ -469,22 +510,68 @@
     }
     const size = Number(state.size.activities) || 20;
     const pageRows = list.slice(state.page.activities * size, (state.page.activities + 1) * size);
-    let detailCount = 0;
-    const html = pageRows.map(row => {
-      const items = productSkuRows(row);
-      if (state.detailCache.has(rowKey('activities', row))) detailCount += items.length;
-      return discountRowHtml(row, items);
-    }).join('');
-    host.innerHTML = html || `<tr><td colspan="17" class="empty">${all.length ? '没有符合筛选条件的结果。' : '暂无商品折扣活动，可点击右上角「刷新」重新读取。'}</td></tr>`;
+    const loadedCount = pageRows.filter(row => state.detailCache.has(rowKey('activities', row))).length;
+    const html = pageRows.map(row => discountRowHtml(row, productSkuRows(row))).join('');
+    host.innerHTML = html || `<tr><td colspan="6" class="empty">${all.length ? '没有符合筛选条件的结果。' : '暂无商品折扣活动，可点击右上角「刷新」重新读取。'}</td></tr>`;
     const detailInfo = $('tiktokPromoDiscountDetailTotal');
-    if (detailInfo) detailInfo.textContent = detailCount ? ` · 已补全 ${num(detailCount)} 条规格` : '';
+    if (detailInfo) detailInfo.textContent = pageRows.length ? ` · 当前页明细已加载 ${num(loadedCount)} / ${num(pageRows.length)}` : '';
     host.onclick = event => {
-      const fetchBtn = event.target.closest && event.target.closest('[data-promo-fetch]');
-      if (fetchBtn) { fetchActivityDetail(fetchBtn.dataset.promoFetch); return; }
-      const allBtn = event.target.closest && event.target.closest('[data-promo-all]');
-      if (allBtn) openDetail('activities', allBtn.dataset.promoAll);
+      const closest = sel => event.target.closest && event.target.closest(sel);
+      const fetchBtn = closest('[data-promo-fetch]');
+      if (fetchBtn) { fetchActivityDetail(fetchBtn.dataset.promoFetch, { fresh: true }); return; }
+      const refreshBtn = closest('[data-promo-refresh-row]');
+      if (refreshBtn) { fetchActivityDetail(refreshBtn.dataset.promoRefreshRow, { fresh: true }); return; }
+      const allBtn = closest('[data-promo-all]');
+      if (allBtn) { openDetail('activities', allBtn.dataset.promoAll); return; }
+      const toggle = closest('[data-promo-toggle]');
+      if (toggle) toggleExpand(toggle.dataset.promoToggle);
     };
     mountPager('activities', list.length);
+    queueAutoDetails(pageRows);
+  }
+  function toggleExpand(key) {
+    if (!key) return;
+    if (state.expanded.has(key)) {
+      state.expanded.delete(key);
+    } else {
+      state.expanded.add(key);
+      const row = rowOf('activities', key);
+      if (row && !state.detailCache.has(key) && !state.detailLoading.has(key)
+        && !state.detailError.has(key) && !state.autoDetailBlocked) {
+        fetchActivityDetail(key, { silent: true });
+        return;
+      }
+    }
+    renderDiscounts();
+  }
+  function queueAutoDetails(pageRows) {
+    if (state.autoDetailBlocked) return;
+    const fresh = !!state.freshDetails;
+    let added = false;
+    for (const row of pageRows) {
+      const key = rowKey('activities', row);
+      if (state.detailCache.has(key) || state.detailLoading.has(key)) continue;
+      if (state.detailError.has(key) || state.detailQueued.has(key)) continue;
+      state.detailQueued.add(key);
+      detailQueue.push({ key, fresh });
+      added = true;
+    }
+    if (added) pumpDetailQueue();
+  }
+  function pumpDetailQueue() {
+    if (pumpingDetails) return;
+    pumpingDetails = true;
+    try {
+      while (detailActive < DETAIL_CONCURRENCY && detailQueue.length) {
+        const job = detailQueue.shift();
+        state.detailQueued.delete(job.key);
+        detailActive += 1;
+        fetchActivityDetail(job.key, { fresh: job.fresh, silent: true })
+          .finally(() => { detailActive -= 1; pumpDetailQueue(); });
+      }
+    } finally {
+      pumpingDetails = false;
+    }
   }
   function renderTabs() {
     document.querySelectorAll('[data-promo-tab]').forEach(btn => {
@@ -551,7 +638,7 @@
       },
     };
   }
-  async function load() {
+  async function load({ fresh = false } = {}) {
     render();
     if (!state.shops.length) await loadShops();
     const shops = state.shops;
@@ -583,6 +670,15 @@
         });
       });
       if (!pairs.length) throw new Error(failures[0] ? failures[0].message : '读取店铺活动失败');
+      if (fresh) {
+        // 手动刷新：清掉前端明细缓存，并让本轮自动补全请求带 fresh=1 绕过服务端 5 分钟缓存。
+        state.detailCache.clear();
+        state.detailError.clear();
+        state.detailLoading.clear();
+        state.detailQueued.clear();
+        detailQueue.length = 0;
+        state.autoDetailBlocked = false;
+      }
       state.data = state.shopId ? pairs[0][1] : mergeShopData(pairs);
       const errored = (state.data.meta || []).filter(m => m.lastCode);
       const messages = [];
@@ -595,31 +691,58 @@
           + '。请确认已授权 Promotion Information 权限。');
       }
       notice(messages.length ? 'warn' : '', messages.join('；'));
+      state.freshDetails = fresh;
       render();
+      state.freshDetails = false;
     } catch (error) {
       notice('error', '读取店铺活动失败：' + error.message);
       state.data = EMPTY_DATA;
       render();
     }
   }
-  async function fetchActivityDetail(key) {
+  function modalShowsActivity(cacheKey) {
+    const modal = $('tiktokPromotionDetailModal');
+    return !!(modal && !modal.classList.contains('hidden')
+      && state.modalKind === 'activities' && state.modalKey === cacheKey);
+  }
+  /**
+   * 拉取单个活动明细。
+   * - 默认不强制 fresh：自动补全可复用服务端 5 分钟缓存，翻页 / 切 Tab 很快。
+   * - fresh=true：用户点「重新拉取 / 重试」时绕过缓存。
+   * - silent=true：自动补全失败只落到行内错误态，不弹全局提示；403 时停掉后续自动补全。
+   */
+  async function fetchActivityDetail(key, { fresh = false, silent = false } = {}) {
     const row = rowOf('activities', key);
     if (!row) return;
     const cacheKey = rowKey('activities', row);
-    if (state.detailLoading.has(cacheKey) || state.detailCache.has(cacheKey)) return;
+    if (state.detailLoading.has(cacheKey)) return;
+    if (!fresh && state.detailCache.has(cacheKey)) return;
     const shopId = String(row.shopId || state.shopId || '');
     state.detailLoading.add(cacheKey);
+    state.detailError.delete(cacheKey);
     renderDiscounts();
+    if (modalShowsActivity(cacheKey)) renderDetailBody('activities', cacheKey);
     try {
-      const res = await json(`${BASE}/tiktok/shops/${encodeURIComponent(shopId)}/promotions/${encodeURIComponent(String(row.id))}/detail`);
+      const res = await json(`${BASE}/tiktok/shops/${encodeURIComponent(shopId)}/promotions/${encodeURIComponent(String(row.id))}/detail${fresh ? '?fresh=1' : ''}`);
       state.detailCache.set(cacheKey, { data: (res && res.data) || {}, catalog: (res && res.catalog) || null });
+      state.detailError.delete(cacheKey);
     } catch (error) {
-      notice('warn', error.status === 403
-        ? '仅超级管理员可向官方补全商品 / SKU 明细。'
-        : '官方详情拉取失败：' + error.message);
+      const forbidden = error.status === 403;
+      const message = forbidden ? '仅超级管理员可向官方补全商品 / 规格明细' : (error.message || '请求失败');
+      state.detailError.set(cacheKey, message);
+      if (forbidden) {
+        const firstBlock = !state.autoDetailBlocked;
+        state.autoDetailBlocked = true;
+        detailQueue.length = 0;
+        state.detailQueued.clear();
+        if (!silent || firstBlock) notice('warn', '仅超级管理员可向官方补全商品 / 规格明细。');
+      } else if (!silent) {
+        notice('warn', '官方详情拉取失败：' + message);
+      }
     } finally {
       state.detailLoading.delete(cacheKey);
       renderDiscounts();
+      if (modalShowsActivity(cacheKey)) renderDetailBody('activities', cacheKey);
     }
   }
   function isPlaceholderSummary(text) {
@@ -720,25 +843,40 @@
       '<div class="tk-promo-detail-item"><span>' + esc(k) + '</span><strong>' + esc(v) + '</strong></div>'
     ).join('') + '</div>';
   }
+  const SKU_DETAIL_HEADS = ['商品 ID', '商品名称', '规格 ID', '规格名称', '商品 SKU', '原价', '促销价', '折扣', '促销库存', '常规库存', '限购'];
+  function skuDetailRowHtml(sku) {
+    const cells = [
+      ['tk-mono', esc(sku.productId), sku.productId],
+      ['', esc(sku.productName || '—'), sku.productName],
+      ['tk-mono', esc(sku.skuId), sku.skuId],
+      ['', esc(sku.skuName || '—'), sku.skuName],
+      ['tk-mono', esc(sku.skuCode || '—'), sku.skuCode],
+      ['', esc(sku.originalPrice || '—'), ''],
+      ['', esc(sku.promoPrice), ''],
+      ['', esc(sku.discountText || '—'), ''],
+      ['', esc(sku.promoStock), ''],
+      ['', esc(sku.regularStock !== '' && sku.regularStock !== undefined ? sku.regularStock : '—'), ''],
+      ['', esc(sku.limit), ''],
+    ];
+    return cells.map(([cls, html, title]) =>
+      `<td${cls ? ` class="${cls}"` : ''}${title ? ` title="${esc(title)}"` : ''}>${html}</td>`).join('');
+  }
   // 弹窗里的完整明细表：与主表同口径，商品名 / 规格名 / 卖家 SKU / 原价 / 折扣 / 库存 都由 API 数据补齐。
   function detailSkusHtml(items) {
-    const heads = ['商品 ID', '商品名称', '规格 ID', '规格名称', '商品 SKU', '原价', '促销价', '折扣', '促销库存', '常规库存', '限购'];
     return '<div class="apps-table-wrap"><table class="apps-table erp-detail-table">'
       + '<thead><tr>'
-      + heads.map(label => `<th data-no-sort>${label}</th>`).join('')
+      + SKU_DETAIL_HEADS.map(label => `<th data-no-sort>${label}</th>`).join('')
       + '</tr></thead><tbody>'
-      + items.map(sku => '<tr>'
-        + '<td class="tk-mono" title="' + esc(sku.productId) + '">' + esc(sku.productId) + '</td>'
-        + '<td title="' + esc(sku.productName) + '">' + esc(sku.productName || '—') + '</td>'
-        + '<td class="tk-mono" title="' + esc(sku.skuId) + '">' + esc(sku.skuId) + '</td>'
-        + '<td title="' + esc(sku.skuName) + '">' + esc(sku.skuName || '—') + '</td>'
-        + '<td class="tk-mono" title="' + esc(sku.skuCode) + '">' + esc(sku.skuCode || '—') + '</td>'
-        + '<td>' + esc(sku.originalPrice || '—') + '</td>'
-        + '<td>' + esc(sku.promoPrice) + '</td>'
-        + '<td>' + esc(sku.discountText || '—') + '</td>'
-        + '<td>' + esc(sku.promoStock) + '</td>'
-        + '<td>' + esc(sku.regularStock !== '' && sku.regularStock !== undefined ? sku.regularStock : '—') + '</td>'
-        + '<td>' + esc(sku.limit) + '</td></tr>').join('')
+      + items.map(sku => `<tr>${skuDetailRowHtml(sku)}</tr>`).join('')
+      + '</tbody></table></div>';
+  }
+  // 主表行内展开的明细表：同一份字段，表头吸顶、行内横向滚动。
+  function inlineSkusHtml(items) {
+    return '<div class="erp-expand-scroll"><table class="erp-expand-table">'
+      + '<thead><tr>'
+      + SKU_DETAIL_HEADS.map(label => `<th>${label}</th>`).join('')
+      + '</tr></thead><tbody>'
+      + items.map(sku => `<tr>${skuDetailRowHtml(sku)}</tr>`).join('')
       + '</tbody></table></div>';
   }
   function rawJsonHtml(row, detail, catalog) {
@@ -770,8 +908,10 @@
       const coverage = catalog && catalog.stats ? catalog.stats : null;
       let hint = '';
       if (!items.length) {
+        const error = state.detailError.get(cacheKey);
         hint = loading ? '正在向官方拉取商品 / 规格明细…'
-          : (detail ? '官方未返回该活动的商品明细。' : '列表接口不含商品与规格价格，点「向官方补全」从 TikTok 拉取。');
+          : (detail ? '官方未返回该活动的商品明细。'
+            : (error ? '明细拉取失败：' + error : '列表接口不含商品与规格价格，点「向官方补全」从 TikTok 拉取。'));
       }
       const coverageText = coverage && detail
         ? ` · 商品目录 ${num(coverage.local)} 本地${coverage.live ? ` + ${num(coverage.live)} 实时` : ''}${coverage.missing ? ` · ${num(coverage.missing)} 个未匹配` : ''}`
@@ -809,32 +949,25 @@
       sub.textContent = (kind === 'coupons' ? '优惠券' : '商品折扣活动')
         + ' #' + row.id + ' · ' + shopLabel + ' · ' + (row.statusLabel || '');
     }
-    renderDetailBody(kind, key);
+    state.modalKind = kind;
+    state.modalKey = rowKey(kind, row);
     modal.classList.remove('hidden');
-  }
-  async function fetchLiveDetail(key) {
-    const row = rowOf('activities', key);
-    if (!row) return;
-    const cacheKey = rowKey('activities', row);
-    if (state.detailLoading.has(cacheKey)) return;
-    const shopId = String(row.shopId || state.shopId || '');
-    state.detailLoading.add(cacheKey);
-    renderDetailBody('activities', cacheKey);
-    try {
-      const res = await json(`${BASE}/tiktok/shops/${encodeURIComponent(shopId)}/promotions/${encodeURIComponent(String(row.id))}/detail`);
-      state.detailCache.set(cacheKey, { data: (res && res.data) || {}, catalog: (res && res.catalog) || null });
-    } catch (error) {
-      notice('warn', error.status === 403
-        ? '仅超级管理员可向官方补全商品 / 规格明细。'
-        : '官方详情拉取失败：' + error.message);
-    } finally {
-      state.detailLoading.delete(cacheKey);
-      // 弹窗与表格都要重绘：弹窗里折扣摘要与明细要立刻出现，表格里的「补全详情」也要变成已补全。
-      renderDetailBody('activities', cacheKey);
-      renderDiscounts();
+    renderDetailBody(kind, key);
+    if (kind === 'activities') {
+      const cacheKey = state.modalKey;
+      if (!state.detailCache.has(cacheKey) && !state.detailLoading.has(cacheKey)
+        && !state.detailError.has(cacheKey) && !state.autoDetailBlocked) {
+        fetchActivityDetail(cacheKey, { silent: true });
+      }
     }
   }
+  // 弹窗里的「重新拉取 / 向官方补全」：强制绕过服务端缓存，表格与弹窗同步刷新。
+  function fetchLiveDetail(key) {
+    return fetchActivityDetail(key, { fresh: true });
+  }
   function closeDetail() {
+    state.modalKind = '';
+    state.modalKey = '';
     $('tiktokPromotionDetailModal')?.classList.add('hidden');
   }
   function csvSkuCells(sku) {
@@ -899,7 +1032,7 @@
     $('tiktokPromoCouponNext')?.addEventListener('click', () => { state.page.coupons += 1; renderCoupons(); });
     $('tiktokPromoDiscountPrev')?.addEventListener('click', () => { state.page.activities = Math.max(0, state.page.activities - 1); renderDiscounts(); });
     $('tiktokPromoDiscountNext')?.addEventListener('click', () => { state.page.activities += 1; renderDiscounts(); });
-    $('tiktokPromotionsRefreshBtn')?.addEventListener('click', load);
+    $('tiktokPromotionsRefreshBtn')?.addEventListener('click', () => load({ fresh: true }));
     $('tiktokPromotionsExportBtn')?.addEventListener('click', exportCsv);
     $('tiktokPromoDiscountExportBtn')?.addEventListener('click', exportCsv);
     $('closeTiktokPromotionDetailBtn')?.addEventListener('click', closeDetail);

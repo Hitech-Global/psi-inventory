@@ -2355,7 +2355,8 @@ function createShopeeAnalyticsRouter({
       if (!canSeeTikTokShop(req, shopId)) {
         throw scopeError('TIKTOK_SHOP_FORBIDDEN', 'This TikTok shop is not assigned to you', 403);
       }
-      res.json(await tiktokOpenApiDetailsService.fetchActivityDetail({ shopId, activityId }));
+      const fresh = ['1', 'true', 'yes'].includes(String(req.query.fresh || '').toLowerCase());
+      res.json(await tiktokOpenApiDetailsService.fetchActivityDetail({ shopId, activityId, fresh }));
     } catch (error) { next(error); }
   });
 

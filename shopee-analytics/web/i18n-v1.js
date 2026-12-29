@@ -822,6 +822,18 @@
   EXACT.set("查看全部明细", "View all details");
   EXACT.set("已补全", "Enriched");
   EXACT.set("不限", "Unlimited");
+  EXACT.set("加载明细…", "Loading details…");
+  EXACT.set("明细加载失败", "Failed to load details");
+  EXACT.set("需超级管理员权限", "Super admin only");
+  EXACT.set("待加载", "Pending");
+  EXACT.set("立即加载", "Load now");
+  EXACT.set("尚未加载明细", "Details not loaded");
+  EXACT.set("完整详情与原始 JSON", "Full details & raw JSON");
+  EXACT.set("正在向 TikTok 官方补全商品 / 规格明细…", "Loading products and variations from TikTok…");
+  EXACT.set("当前账号不是超级管理员，无法向官方拉取商品 / 规格明细。", "This account is not a super admin and cannot fetch product or variation details from TikTok.");
+  EXACT.set("官方未返回该活动的商品明细（全店级 / 多买多优惠 / 购物赠礼类活动通常不含商品与规格）。", "TikTok returned no product details for this campaign (shop-wide, multi-buy or gift campaigns usually have none).");
+  EXACT.set("仅超级管理员可向官方补全商品 / 规格明细。", "Only super admins can fetch product and variation details from TikTok.");
+  EXACT.set("仅超级管理员可向官方补全商品 / 规格明细", "Only super admins can fetch product and variation details from TikTok");
 
   // ★ ERP 页签分组导航（六语言对齐）
 
@@ -830,6 +842,9 @@
   addPunctuationAliases(EXACT);
 
   const PATTERNS = [
+    [/^当前页明细已加载 (\d+) \/ (\d+)$/, 'Page details loaded $1 / $2'],
+    [/^(\d+) 个商品 \/ (\d+) 个规格$/, '$1 products / $2 variations'],
+    [/^明细拉取失败：(.+)$/, 'Failed to load details: $1'],
     [/^已授权店铺数 (\d+)$/, 'Authorized $1 shops'],
     [/^已连接店铺数 (\d+)$/, 'Connected $1 shops'],
     [/^尝试授权次数：(\d+)$/, 'Authorization attempts: $1'],

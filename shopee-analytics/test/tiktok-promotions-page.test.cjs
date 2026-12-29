@@ -159,7 +159,7 @@ test('后端路由与前端契约全部就位', () => {
   const couponsSection = html.slice(html.indexOf('id="tiktokPromoCouponsPanel"'), html.indexOf('id="tiktokPromoDiscountsPanel"'));
   assert.equal((couponsSection.match(/<th scope="col">/g) || []).length, 9, '优惠券表应为 9 列');
   const discountsSection = html.slice(html.indexOf('id="tiktokPromoDiscountsPanel"'), html.indexOf('id="tiktokPromotionDetailModal"'));
-  assert.equal((discountsSection.match(/<th scope="col"/g) || []).length, 17, '商品折扣表应为 17 列');
+  assert.equal((discountsSection.match(/<th scope="col"/g) || []).length, 6, '商品折扣主表只保留活动层 6 列');
   assert.ok(discountsSection.includes('id="tiktokPromoDiscountPagerInfo"'), '商品折扣表缺少分页条');
   assert.ok(!read('web/styles.css').includes('#view-tiktok-promotions .tk-promo-shopbar'), '重复的店铺栏样式应已删除');
   assert.ok(!html.includes('tiktokPromotionsSyncBtn'), '冗余的「同步活动与优惠券」按钮应已删除');
@@ -170,7 +170,9 @@ test('后端路由与前端契约全部就位', () => {
   const css = read('web/styles.css');
   assert.ok(!css.includes('.erp-discounts-table tbody td:nth-child(6){display:flex'), '折扣表第 6 列使用 display:flex 会导致整行列错位');
   assert.ok(css.includes('.erp-discounts-table tbody td{padding:7px 9px;vertical-align:top'), '折扣表单元格应保持 table-cell 并紧凑对齐');
-  assert.ok(css.includes('#view-tiktok-promotions .erp-discounts-table tbody td{padding:5px 8px'), '商品折扣页应以 ID 作用域覆盖 comfortable 密度，避免行高被撑大');
+  assert.ok(css.includes('#view-tiktok-promotions .erp-discounts-table tbody td{padding:7px 10px'), '商品折扣页应以 ID 作用域覆盖 comfortable 密度，避免行高被撑大');
+  assert.ok(css.includes('#view-tiktok-promotions .erp-expand-table'), '行内展开的明细表应有独立样式');
+  assert.ok(css.includes('#view-tiktok-promotions .erp-row-toggle'), '行展开按钮应有样式');
   assert.ok(!ui.includes('查看全部（另'), '规格预览行不应重复放置「查看全部」按钮');
 });
 
@@ -215,7 +217,7 @@ test('全部店铺模式并发汇总各店活动并回填所属店铺（vm）', 
         { shopId: 's2', displayName: 'Shop B', countryCode: 'TH' },
       ] }) };
     }
-    if (text.endsWith('/detail')) {
+    if (text.includes('/detail')) {
       return { ok: true, json: async () => ({ data: { id: 'a1', products: [] } }) };
     }
     if (text.endsWith('/tiktok/shops/s1/promotions')) {
@@ -259,14 +261,15 @@ test('全部店铺模式并发汇总各店活动并回填所属店铺（vm）', 
   assert.equal(data.summary.couponCount, 2);
   assert.equal(data.summary.syncedAt, '2026-12-21T00:00:00Z', '最近同步时间取所有店铺最新值');
   assert.equal(data.meta.some(m => m.shopId === 's2' && m.lastCode === '105005'), true, '同步受限信息应带店铺标识');
-  // 相同活动 ID 来自不同店铺：补全详情的请求必须发往该活动所属店铺。
+  // 相同活动 ID 来自不同店铺：自动补全明细的请求必须各自发往活动所属店铺。
+  await new Promise(resolve => setTimeout(resolve, 0));
+  assert.ok(requests.some(url => url.includes('/tiktok/shops/s1/promotions/a1/detail')),
+    '自动补全应按活动所属店铺（s1）发起请求');
+  assert.ok(requests.some(url => url.includes('/tiktok/shops/s2/promotions/a1/detail')),
+    '自动补全应按活动所属店铺（s2）发起请求');
   const host = document.getElementById('tiktokPromoDiscountRows');
   assert.equal(typeof host.onclick, 'function', '表格应绑定点击事件');
-  host.onclick({ target: { closest: sel => (sel === '[data-promo-fetch]' ? { dataset: { promoFetch: 's2:a1' } } : null) } });
-  await new Promise(resolve => setTimeout(resolve, 0));
-  assert.ok(nodes.get('tiktokPromoDiscountRows').innerHTML !== undefined);
-  assert.ok(requests.some(url => url.includes('/tiktok/shops/s2/promotions/a1/detail')),
-    '补全详情应按活动所属店铺（s2）发起请求');
+  assert.ok(nodes.get('tiktokPromoDiscountRows').innerHTML.includes('erp-row-toggle'), '商品明细列应提供展开按钮');
 });
 
 test('商品折扣活动表行列对齐、状态时间分行且搜索独立生效（vm）', async () => {
@@ -309,14 +312,15 @@ test('商品折扣活动表行列对齐、状态时间分行且搜索独立生�
   const api = window.TikTokPromotionsUI;
   await api.render({ shopId: 's1' });
   const html = nodes.get('tiktokPromoDiscountRows').innerHTML;
-  const mainRows = html.match(/<tr class="erp-discount-main-row">[\s\S]*?<\/tr>/g) || [];
+  const mainRows = html.match(/<tr class="erp-discount-main-row[^"]*"[\s\S]*?<\/tr>/g) || [];
   assert.equal(mainRows.length, 2, '两条活动应各渲染一条主行');
-  for (const row of mainRows) assert.equal((row.match(/<td[ >]/g) || []).length, 17, '每条活动主行必须恰好 17 列');
+  for (const row of mainRows) assert.equal((row.match(/<td[ >]/g) || []).length, 6, '每条活动主行必须恰好 6 列（活动层字段）');
   assert.match(mainRows[0], /erp-pill[^>]*>进行中<\/span><small>剩约 165 天<\/small>/, '剩余天数应拆成状态小字，避免撑高列宽');
   assert.match(mainRows[0], /2026-12-14 ~ 2027-06-12<\/span><small>10:09:58 ~ 09:58:00<\/small>/, '起止时间应日期与时间分行');
-  assert.match(mainRows[0], /erp-fetch-btn[^>]*>补全详情<\/button>/, '未补全时应提供轻量补全详情按钮');
-  assert.match(mainRows[0], /class="erp-dash">—<\/span>/, '未返回的 SKU 字段应以浅灰占位');
-  assert.ok(!html.includes('查看全部（另'), '规格预览不应生成重复的「查看全部」行');
+  assert.match(mainRows[0], /erp-row-toggle[^>]*>展开/, '明细列应提供展开按钮，不再要求先点「补全详情」');
+  assert.ok(!html.includes('补全详情'), '主表不再出现需要手动点击的「补全详情」按钮');
+  assert.ok(!html.includes('erp-discount-continuation'), '不再把规格预览拼成延续行');
+  assert.ok(!html.includes('erp-discount-expand-row'), '未展开时不渲染行内明细');
 
   const search = nodes.get('tiktokPromoDiscountSearch');
   assert.equal(typeof search.listeners.input, 'function', '商品折扣搜索框应已绑定输入事件');
@@ -404,7 +408,7 @@ test('fetchActivityDetail 返回 Product API 商品目录补全，并实时回�
   assert.ok(queries.some(q => q.sql.includes('INSERT INTO tiktok_openapi_details')), '实时回源的商品详情应落库缓存');
 });
 
-test('商品折扣表补全后显示商品名、规格、SKU、原价、折扣与常规库存（vm）', async () => {
+test('商品折扣自动补全并点击行内展开显示商品名、规格、SKU、原价、折扣与常规库存（vm）', async () => {
   const vm = require('node:vm');
   const source = read('web/tiktok-promotions-ui-v1.js');
   const nodes = new Map();
@@ -441,7 +445,7 @@ test('商品折扣表补全后显示商品名、规格、SKU、原价、折扣�
     if (text.endsWith('/tiktok/shops')) {
       return { ok: true, json: async () => ({ shops: [{ shopId: 's1', displayName: 'Shop A', countryCode: 'MY' }] }) };
     }
-    if (text.endsWith('/detail')) {
+    if (text.includes('/detail')) {
       return { ok: true, json: async () => detailBody };
     }
     if (text.endsWith('/tiktok/shops/s1/promotions')) {
@@ -463,11 +467,21 @@ test('商品折扣表补全后显示商品名、规格、SKU、原价、折扣�
   vm.runInContext(source, sandbox, { filename: 'tiktok-promotions-ui-v1.js' });
   const api = window.TikTokPromotionsUI;
   await api.render({ shopId: 's1' });
+  await new Promise(resolve => setTimeout(resolve, 0));
+  // 进入页面即自动补全当前页明细，无需先点「补全详情」。
+  assert.ok(api.state.detailCache.get('s1:a1').catalog, '详情缓存应保留 catalog');
+  let html = nodes.get('tiktokPromoDiscountRows').innerHTML;
+  assert.match(html, /1 个商品 \/ 1 个规格/, '主表直接显示官方可获取的商品 / 规格数');
+  assert.match(html, /活动价 77\.99 MYR/, '未点开也先用官方明细推导折扣摘要');
+  assert.ok(!html.includes('ZETA 无线鼠标'), '折叠状态不在主表铺开 SKU 明细');
+  // 点击任意活动行（或「展开」按钮）直接展开行内明细表。
   const host = document.getElementById('tiktokPromoDiscountRows');
   assert.equal(typeof host.onclick, 'function');
-  host.onclick({ target: { closest: sel => (sel === '[data-promo-fetch]' ? { dataset: { promoFetch: 's1:a1' } } : null) } });
-  await new Promise(resolve => setTimeout(resolve, 0));
-  const html = nodes.get('tiktokPromoDiscountRows').innerHTML;
+  host.onclick({ target: { closest: sel => (sel === '[data-promo-toggle]' ? { dataset: { promoToggle: 's1:a1' } } : null) } });
+  html = nodes.get('tiktokPromoDiscountRows').innerHTML;
+  assert.match(html, /erp-discount-expand-row/, '展开后应渲染行内明细行');
+  assert.match(html, /erp-expand-table/, '行内展开使用独立的商品 / 规格明细表');
+  assert.equal((html.match(/<th>/g) || []).length, 11, '行内明细表应铺开 11 个字段');
   assert.match(html, /ZETA 无线鼠标/, '应显示 Product API 补全的商品名称');
   assert.match(html, /颜色: 白色/, '应显示 Product API 补全的规格名称');
   assert.match(html, /RDM734WBWL/, '应显示 Product API 补全的卖家 SKU');
@@ -476,5 +490,136 @@ test('商品折扣表补全后显示商品名、规格、SKU、原价、折扣�
   assert.match(html, /-54%/, '应按原价与促销价推导折扣');
   assert.match(html, />94</, '应显示常规库存');
   assert.match(html, /固定价折扣 · 规格级 \(SKU\)/, '活动名下方应显示活动类型与商品层级');
-  assert.ok(api.state.detailCache.get('s1:a1').catalog, '详情缓存应保留 catalog');
+  assert.match(html, /收起/, '展开后按钮切换为收起');
+});
+
+
+test('商品折扣只自动补全当前页明细，并发不超过 3，翻页后再补全新页（vm）', async () => {
+  const vm = require('node:vm');
+  const source = read('web/tiktok-promotions-ui-v1.js');
+  const nodes = new Map();
+  const makeNode = () => ({
+    innerHTML: '', textContent: '', value: '', disabled: false, onclick: null, listeners: {},
+    classList: { add() {}, remove() {}, toggle() {}, contains() { return false; } },
+    addEventListener(type, fn) { this.listeners[type] = fn; },
+    querySelector() { return null; }, querySelectorAll() { return []; }, setAttribute() {},
+  });
+  const document = {
+    getElementById(id) { if (!nodes.has(id)) nodes.set(id, makeNode()); return nodes.get(id); },
+    querySelectorAll() { return []; }, addEventListener() {},
+  };
+  const activities = Array.from({ length: 25 }, (_, i) => ({
+    id: 'a' + (i + 1), title: '活动 ' + (i + 1), status: 'ONGOING',
+    beginTime: '2026-12-01 00:00:00', endTime: '2026-12-31 23:59:59',
+  }));
+  const detailRequests = [];
+  let active = 0;
+  let maxActive = 0;
+  const fetch = async url => {
+    const text = String(url);
+    if (text.endsWith('/tiktok/shops')) {
+      return { ok: true, json: async () => ({ shops: [{ shopId: 's1', displayName: 'Shop A', countryCode: 'MY' }] }) };
+    }
+    if (text.endsWith('/tiktok/shops/s1/promotions')) {
+      return { ok: true, json: async () => ({ activities, coupons: [], summary: {}, meta: [] }) };
+    }
+    if (text.includes('/detail')) {
+      detailRequests.push(text);
+      active += 1;
+      maxActive = Math.max(maxActive, active);
+      await new Promise(resolve => setTimeout(resolve, 3));
+      active -= 1;
+      return { ok: true, json: async () => ({ data: { products: [] } }) };
+    }
+    return { ok: false, status: 404, statusText: 'Not Found', json: async () => ({}) };
+  };
+  const window = {};
+  const sandbox = { window, document, fetch, console, URLSearchParams, Event: class {}, Blob: class {}, URL: { createObjectURL: () => '', revokeObjectURL() {} } };
+  vm.createContext(sandbox);
+  vm.runInContext(source, sandbox, { filename: 'tiktok-promotions-ui-v1.js' });
+  const api = window.TikTokPromotionsUI;
+  await api.render({ shopId: 's1' });
+  await new Promise(resolve => setTimeout(resolve, 80));
+  assert.equal(detailRequests.length, 20, '只自动补全当前页 20 条活动，不一次性打满 25 条');
+  assert.ok(!detailRequests.some(url => url.includes('/a21/detail')), '第 2 页活动暂不请求');
+  assert.ok(maxActive <= 3, '自动补全并发不得超过 3，避免触发官方限流');
+  const next = document.getElementById('tiktokPromoDiscountNext');
+  next.listeners.click();
+  await new Promise(resolve => setTimeout(resolve, 60));
+  assert.equal(detailRequests.length, 25, '翻到第 2 页后自动补全剩余 5 条');
+  assert.ok(detailRequests.some(url => url.includes('/a25/detail')), '第 2 页活动进入队列');
+});
+
+test('自动补全失败时行内显示失败态，展开后可重试并强制 fresh 刷新（vm）', async () => {
+  const vm = require('node:vm');
+  const source = read('web/tiktok-promotions-ui-v1.js');
+  const nodes = new Map();
+  const makeNode = () => ({
+    innerHTML: '', textContent: '', value: '', disabled: false, onclick: null, listeners: {},
+    classList: { add() {}, remove() {}, toggle() {}, contains() { return false; } },
+    addEventListener(type, fn) { this.listeners[type] = fn; },
+    querySelector() { return null; }, querySelectorAll() { return []; }, setAttribute() {},
+  });
+  const document = {
+    getElementById(id) { if (!nodes.has(id)) nodes.set(id, makeNode()); return nodes.get(id); },
+    querySelectorAll() { return []; }, addEventListener() {},
+  };
+  const detailRequests = [];
+  let fail = true;
+  const fetch = async url => {
+    const text = String(url);
+    if (text.endsWith('/tiktok/shops')) {
+      return { ok: true, json: async () => ({ shops: [{ shopId: 's1', displayName: 'Shop A', countryCode: 'MY' }] }) };
+    }
+    if (text.endsWith('/tiktok/shops/s1/promotions')) {
+      return { ok: true, json: async () => ({ activities: [{ id: 'a1', title: '失败重试活动', status: 'ONGOING' }], coupons: [], summary: {}, meta: [] }) };
+    }
+    if (text.includes('/detail')) {
+      detailRequests.push(text);
+      if (fail) return { ok: false, status: 500, statusText: 'Internal Server Error', json: async () => ({ message: 'boom' }) };
+      return { ok: true, json: async () => ({ data: { products: [{ id: 'p1', skus: [{ id: 'k1', activity_price: { amount: '9', currency: 'MYR' } }] }] }, catalog: { products: {}, stats: {} } }) };
+    }
+    return { ok: false, status: 404, statusText: 'Not Found', json: async () => ({}) };
+  };
+  const window = {};
+  const sandbox = { window, document, fetch, console, URLSearchParams, Event: class {}, Blob: class {}, URL: { createObjectURL: () => '', revokeObjectURL() {} } };
+  vm.createContext(sandbox);
+  vm.runInContext(source, sandbox, { filename: 'tiktok-promotions-ui-v1.js' });
+  const api = window.TikTokPromotionsUI;
+  await api.render({ shopId: 's1' });
+  await new Promise(resolve => setTimeout(resolve, 0));
+  let html = nodes.get('tiktokPromoDiscountRows').innerHTML;
+  assert.match(html, /明细加载失败/, '自动补全失败时行内显示失败文案');
+  const host = document.getElementById('tiktokPromoDiscountRows');
+  host.onclick({ target: { closest: sel => (sel === '[data-promo-toggle]' ? { dataset: { promoToggle: 's1:a1' } } : null) } });
+  html = nodes.get('tiktokPromoDiscountRows').innerHTML;
+  assert.match(html, /erp-expand-state is-error/, '展开后显示失败原因');
+  assert.match(html, /data-promo-fetch="s1:a1">重试<\/button>/, '展开区提供重试按钮');
+  fail = false;
+  host.onclick({ target: { closest: sel => (sel === '[data-promo-fetch]' ? { dataset: { promoFetch: 's1:a1' } } : null) } });
+  await new Promise(resolve => setTimeout(resolve, 0));
+  assert.ok(detailRequests[detailRequests.length - 1].endsWith('/detail?fresh=1'), '手动重试应带 fresh=1 绕过服务端缓存');
+  html = nodes.get('tiktokPromoDiscountRows').innerHTML;
+  assert.match(html, /1 个商品 \/ 1 个规格/, '重试成功后主表显示明细数量');
+  assert.match(html, /erp-expand-table/, '展开状态保持并显示重试成功后的明细表');
+});
+
+test('fetchActivityDetail 服务端 5 分钟缓存，fresh 参数可绕过', async () => {
+  const { TikTokOpenApiDetailsService } = require('../src/tiktok-openapi-details-service');
+  const svc = new TikTokOpenApiDetailsService({ pool: { query: async () => ({ rows: [] }) }, regionGroup: 'ROW' });
+  svc.tokenManager = { getAccessToken: async () => ({ accessToken: 'tok', shopCipher: 'cipher' }) };
+  let calls = 0;
+  svc.request = async ({ endpointKey }) => {
+    calls += 1;
+    assert.equal(endpointKey, 'promotionActivityDetail');
+    return { data: { activity_id: 'a1', products: [] }, request: {} };
+  };
+  const first = await svc.fetchActivityDetail({ shopId: 's1', activityId: 'a1' });
+  assert.ok(!first.cached, '首次请求回源官方');
+  const second = await svc.fetchActivityDetail({ shopId: 's1', activityId: 'a1' });
+  assert.equal(second.cached, true, '5 分钟内二次请求直接命中内存缓存');
+  assert.equal(calls, 1, '缓存命中不重复调用官方');
+  const forced = await svc.fetchActivityDetail({ shopId: 's1', activityId: 'a1', fresh: true });
+  assert.ok(!forced.cached, 'fresh=true 绕过缓存');
+  assert.equal(calls, 2, 'fresh 请求重新回源官方');
 });

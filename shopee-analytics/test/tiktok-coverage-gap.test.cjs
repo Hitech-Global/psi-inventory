@@ -156,21 +156,15 @@ test('活动详情弹窗：折扣摘要随补全刷新、明细表禁用全局�
   const api = window.TikTokPromotionsUI;
   await api.render({ shopId: 's1' });
 
+  // 进入页面即自动补全当前页明细；弹窗打开时直接复用结果，不再要求先点「向官方补全」。
   api.openDetail('activities', 's1:7713051958370322182');
-  const body = () => nodes.get('tiktokPromotionDetailBody').innerHTML;
-  const before = body();
-  assert.ok(!before.includes('搜索接口未返回'), '弹窗不应再出现「搜索接口未返回（点「补全详情」获取）」');
-  assert.match(before, /待向官方补全/, '未补全时折扣摘要应提示待补全');
-  assert.match(before, /data-promo-fetch-detail="s1:7713051958370322182"[^>]*>向官方补全</);
-  assert.ok(!before.includes('活动 ID</span>'), '活动 ID / 标题 / 状态已在标题栏，字段区不再重复');
-  assert.ok(!before.includes('参与限制</span>'), '空字段不占格子');
-
-  assert.equal(typeof fetchBtn.click, 'function', '补全按钮应绑定点击');
-  fetchBtn.click();
   await new Promise(resolve => setTimeout(resolve, 10));
-  const after = body();
-  assert.match(after, /活动价 77\.99 MYR/, '补全后折扣摘要应改用官方 SKU 活动价');
-  assert.ok(!after.includes('搜索接口未返回') && !after.includes('待向官方补全'));
+  const after = nodes.get('tiktokPromotionDetailBody').innerHTML;
+  assert.ok(!after.includes('搜索接口未返回'), '弹窗不应再出现「搜索接口未返回（点「补全详情」获取）」');
+  assert.match(after, /活动价 77\.99 MYR/, '自动补全后折扣摘要应改用官方 SKU 活动价');
+  assert.ok(!after.includes('待向官方补全'), '自动补全完成后不再停留待补全');
+  assert.ok(!after.includes('活动 ID</span>'), '活动 ID / 标题 / 状态已在标题栏，字段区不再重复');
+  assert.ok(!after.includes('参与限制</span>'), '空字段不占格子');
   assert.ok(after.includes('<th data-no-sort>商品 ID</th>'), '明细表头必须禁用全局排序箭头');
   assert.ok(!/<th(?! data-no-sort)>/.test(after), '弹窗明细表所有表头都要 data-no-sort');
   assert.match(after, /1 条/);
