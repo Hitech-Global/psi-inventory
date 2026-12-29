@@ -1094,79 +1094,85 @@
     </section>
 
     <section id="view-products" class="view-section hidden pm-workspace">
-      <!-- ★ Shopee 官方「我的商品」布局：页标题 + 主操作按钮 -->
-      <div class="pm-page-head">
-        <div class="pm-page-title">
-          <h1>我的商品</h1>
-          <p class="pm-subline" id="pmHeadMeta">共 <b>0</b> 个商品</p>
+      <div class="content-toolbar pm-toolbar">
+        <div class="content-tabs" role="tablist" aria-label="产品管理">
+          <button class="content-tab active" type="button" role="tab" aria-selected="true" data-products-tab="items">商品明细</button>
+          <button class="content-tab" type="button" role="tab" aria-selected="false" data-products-tab="shops">按店铺看</button>
+          <button class="content-tab" type="button" role="tab" aria-selected="false" data-products-tab="discounts">折扣活动</button>
+          <button class="content-tab" type="button" role="tab" aria-selected="false" data-products-tab="risks">风险诊断</button>
         </div>
-        <div class="pm-head-actions">
-          <button id="pmBulkUploadBtn" class="ghost" type="button" title="通过 Excel 批量上传商品">
-            <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M8 1a.8.8 0 0 1 .8.8V7.2h5.4a.8.8 0 0 1 0 1.6H8.8v5.4a.8.8 0 0 1-1.6 0V8.8H1.8a.8.8 0 0 1 0-1.6h5.4V1.8A.8.8 0 0 1 8 1Z" fill="currentColor"/></svg>
-            批量上传
-          </button>
-          <button id="pmCreateBtn" class="primary" type="button" title="新建单个商品">
-            <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M8 1a.8.8 0 0 1 .8.8V7.2h5.4a.8.8 0 0 1 0 1.6H8.8v5.4a.8.8 0 0 1-1.6 0V8.8H1.8a.8.8 0 0 1 0-1.6h5.4V1.8A.8.8 0 0 1 8 1Z" fill="currentColor"/></svg>
-            新增商品
-          </button>
-        </div>
-      </div>
-
-      <!-- ★ 筛选行：搜索 + 类目 + 状态 Tab + 视图切换 -->
-      <div class="pm-filterbar">
-        <input type="search" id="pmSearch" class="apps-search pm-search" placeholder="搜索商品名称 / SKU / 商品ID" aria-label="搜索商品" />
-        <select id="pmCategoryFilter" class="apps-brand-filter" aria-label="商品类目"><option value="">全部类目</option></select>
-        <div class="pm-status-tabs" role="tablist" aria-label="商品状态">
-          <button class="pm-status-tab active" type="button" role="tab" aria-selected="true" data-pm-status="">全部</button>
-          <button class="pm-status-tab" type="button" role="tab" aria-selected="false" data-pm-status="NORMAL">在售</button>
-          <button class="pm-status-tab" type="button" role="tab" aria-selected="false" data-pm-status="UNLIST">已下架</button>
-          <button class="pm-status-tab" type="button" role="tab" aria-selected="false" data-pm-status="IN_REVIEW">审核中</button>
-          <button class="pm-status-tab" type="button" role="tab" aria-selected="false" data-pm-status="BANNED">违规</button>
-          <button class="pm-status-tab" type="button" role="tab" aria-selected="false" data-pm-status="DELETED">已删除</button>
-        </div>
-        <div class="pm-spacer"></div>
-        <div class="pm-view-switch" role="group" aria-label="视图切换">
-          <button id="pmViewListBtn" class="pm-view-btn active" type="button" data-pm-view="list" title="列表视图" aria-label="列表视图"><svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><path d="M1 2.5A.5.5 0 0 1 1.5 2h13a.5.5 0 0 1 0 1h-13a.5.5 0 0 1-.5-.5Zm0 5.5a.5.5 0 0 1 .5-.5h13a.5.5 0 0 1 0 1h-13a.5.5 0 0 1-.5-.5Zm0 5.5a.5.5 0 0 1 .5-.5h13a.5.5 0 0 1 0 1h-13a.5.5 0 0 1-.5-.5Z" fill="currentColor"/></svg></button>
-          <button id="pmViewGridBtn" class="pm-view-btn" type="button" data-pm-view="grid" title="卡片视图" aria-label="卡片视图"><svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><path d="M1.5 1.5A.5.5 0 0 1 2 1h4a.5.5 0 0 1 .5.5v4A.5.5 0 0 1 6 6H2a.5.5 0 0 1-.5-.5v-4Zm8 0A.5.5 0 0 1 10 1h4a.5.5 0 0 1 .5.5v4A.5.5 0 0 1 14 6h-4a.5.5 0 0 1-.5-.5v-4Zm-8 8A.5.5 0 0 1 2 9h4a.5.5 0 0 1 .5.5v4A.5.5 0 0 1 6 14H2a.5.5 0 0 1-.5-.5v-4Zm8 0A.5.5 0 0 1 10 9h4a.5.5 0 0 1 .5.5v4a.5.5 0 0 1-.5.5h-4a.5.5 0 0 1-.5-.5v-4Z" fill="currentColor"/></svg></button>
+        <div class="panel-actions content-toolbar-actions">
+          <input type="search" id="productsSearch" class="apps-search" placeholder="搜商品名 / SKU" aria-label="搜索商品" />
+          <select id="productsStatusFilter" class="apps-brand-filter" aria-label="商品状态">
+            <option value="">全部状态</option><option value="NORMAL">在售</option><option value="BANNED">被封禁</option><option value="UNLIST">已下架</option><option value="DISPLAY_HIDDEN">展示中隐藏</option><option value="IN_REVIEW">审核中</option><option value="PENDING">待上架</option><option value="DELETED">已删除</option>
+          </select>
+          <select id="productsCategoryFilter" class="apps-brand-filter" aria-label="商品类目"><option value="">全部类目</option></select>
+          <button id="productsExportBtn" class="ghost" type="button">导出 CSV</button>
+          <button id="productsRefreshBtn" class="ghost" type="button">刷新</button>
         </div>
       </div>
+      <div class="pm-quickbar" role="group" aria-label="快捷风险筛选">
+        <span class="pm-quick-label">快捷筛选</span>
+        <button type="button" class="pm-chip" data-products-quick="out_of_stock">缺货 <b data-count="out_of_stock">0</b></button>
+        <button type="button" class="pm-chip" data-products-quick="stagnant">零销量滞销 <b data-count="stagnant">0</b></button>
+        <button type="button" class="pm-chip" data-products-quick="advertised">有广告投放 <b data-count="advertised">0</b></button>
+        <button type="button" class="pm-chip" data-products-quick="low_rating">低分评价 <b data-count="low_rating">0</b></button>
+        <button type="button" class="pm-chip pm-chip--danger" data-products-quick="negative_margin">负毛利 <b data-count="negative_margin">0</b></button>
+      </div>
+      <section id="productsSummary" class="pm-kpi-grid hidden"></section>
+      <div id="productsNotice" class="content-notice hidden"></div>
+      <div id="productsToast" class="products-toast hidden" role="status" aria-live="polite"></div>
 
-      <!-- ★ 批量操作栏 -->
-      <div class="pm-bulkbar">
-        <label class="pm-check"><input id="pmCheckAll" type="checkbox" aria-label="选择本页全部商品" /> 全选本页</label>
-        <select id="pmBulkAction" class="apps-brand-filter" aria-label="批量操作">
-          <option value="">批量操作</option>
-          <option value="list">批量上架</option>
-          <option value="unlist">批量下架</option>
-          <option value="delete">批量删除</option>
-          <option value="export">导出选中</option>
-        </select>
-        <button id="pmBulkRun" class="ghost" type="button">执行</button>
-        <span id="pmSelectedCount" class="pm-muted">已选 0 项</span>
-        <span class="pm-spacer"></span>
-        <span id="pmSyncNote" class="pm-muted"></span>
+      <div class="content-tab-panel" data-products-panel="items">
+        <section class="panel content-panel pm-panel">
+          <div class="panel-head pm-panel-head">
+            <div><h2>商品明细 <span class="pm-muted" id="productsMeta"></span></h2><p class="pm-subline">SKU 粒度 · 指标口径与阈值说明悬停查看 · 正常数据弱化，异常优先</p></div>
+            <div class="panel-actions">
+              <select id="productsViewSelect" class="apps-brand-filter" aria-label="个人视图"><option value="">个人视图</option></select>
+              <button id="productsSaveViewBtn" class="ghost" type="button">保存视图</button>
+              <details class="pm-columns"><summary class="ghost">自定义列</summary><div id="productsColumnMenu" class="pm-column-menu"></div></details>
+            </div>
+          </div>
+          <div class="pm-bulkbar">
+            <label class="pm-check"><input id="productsCheckAll" type="checkbox" aria-label="选择本页全部 SKU" /> 全选本页</label>
+            <select id="productsBulkAction" class="apps-brand-filter" aria-label="批量操作"><option value="">批量操作</option><option value="export">导出选中</option><option value="follow">标记跟进</option><option value="copy">复制 SKU</option><option value="open">打开首个商品</option></select>
+            <button id="productsBulkRun" class="ghost" type="button">执行</button>
+            <span id="productsSelectedCount" class="pm-muted">已选 0 项</span>
+            <span class="pm-spacer"></span><span id="productsSyncNote" class="pm-muted"></span>
+          </div>
+          <div class="table-wrap content-table-wrap pm-table-wrap">
+            <table class="content-table pm-table" id="productsTable">
+              <thead id="productsHead"></thead><tbody id="productsBody"><tr><td class="empty">等待加载数据。</td></tr></tbody>
+            </table>
+          </div>
+          <div class="products-pager"><select id="productsPageSize" class="apps-brand-filter" aria-label="每页条数"><option value="20">20 条 / 页</option><option value="50">50 条 / 页</option><option value="100">100 条 / 页</option></select><button id="productsPrevBtn" class="ghost" type="button">上一页</button><span class="content-meta" id="productsPageInfo">—</span><button id="productsNextBtn" class="ghost" type="button">下一页</button></div>
+        </section>
       </div>
 
-      <!-- ★ 商品列表 / 卡片视图容器 -->
-      <div id="pmListView" class="pm-list-view">
-        <div class="table-wrap content-table-wrap pm-table-wrap">
-          <table class="content-table pm-table pm-shopee-table" id="pmTable">
-            <thead id="pmHead"></thead>
-            <tbody id="pmBody"><tr><td class="empty">等待加载数据。</td></tr></tbody>
-          </table>
-        </div>
+      <div class="content-tab-panel hidden" data-products-panel="shops">
+        <section class="panel content-panel pm-panel">
+          <div class="panel-head"><div><h2>按店铺看</h2><p class="pm-subline">一行一个店铺 · 点击行下钻该店商品明细 · 金额保留店铺币种</p></div><span id="productsShopMeta" class="pm-muted"></span></div>
+          <div class="table-wrap content-table-wrap pm-table-wrap"><table class="content-table pm-table pm-shop-table"><thead id="productsShopHead"></thead><tbody id="productsShopBody"><tr><td class="empty">等待加载数据。</td></tr></tbody></table></div>
+        </section>
       </div>
-      <div id="pmGridView" class="pm-grid-view hidden"></div>
 
-      <div id="pmNotice" class="content-notice hidden"></div>
-      <div id="pmToast" class="products-toast hidden" role="status" aria-live="polite"></div>
+      <div class="content-tab-panel hidden" data-products-panel="discounts">
+        <section class="panel content-panel pm-panel">
+          <div class="panel-head"><div><h2>折扣活动</h2><p class="pm-subline">ERP 同步 Daily Price · 活动期销量与 ROAS 按活动时间与全局日期求交 · 未配置成本不计算毛利</p></div><div class="panel-actions"><select id="productsDiscountStateFilter" class="apps-brand-filter" aria-label="折扣活动状态"><option value="ongoing">进行中</option><option value="all">全部</option><option value="upcoming">即将开始</option><option value="expiring">7 天内到期</option><option value="expired">已结束</option><option value="negative_margin">高折扣负毛利风险</option></select><button id="productsDiscountRefreshBtn" class="ghost" type="button">刷新</button></div></div>
+          <div id="productsDiscountNotice" class="content-notice hidden"></div>
+          <div class="table-wrap content-table-wrap pm-table-wrap"><table class="content-table pm-table pm-discount-table"><thead id="productsDiscountHead"></thead><tbody id="productsDiscountBody"><tr><td class="empty">切到本页后自动加载。</td></tr></tbody></table></div>
+          <div class="products-pager"><div class="pm-pager-left"><button id="productsDiscountPrev" class="ghost" type="button">上一页</button><span id="productsDiscountPageInfo" class="content-meta">—</span><button id="productsDiscountNext" class="ghost" type="button">下一页</button></div><div class="pm-pager-right"><span class="content-meta">每页</span><select id="productsDiscountPageSize" class="apps-brand-filter" aria-label="每页条数"><option value="20">20</option><option value="50">50</option><option value="100">100</option></select><span class="content-meta">跳至</span><input id="productsDiscountJump" class="pm-pager-jump" type="number" min="1" placeholder="页码" title="输入页码后回车或点跳转"><button id="productsDiscountGo" class="ghost" type="button">跳转</button></div></div>
+        </section>
+      </div>
 
-      <!-- ★ 分页 -->
-      <div class="products-pager pm-pager">
-        <select id="pmPageSize" class="apps-brand-filter" aria-label="每页条数"><option value="20">20 条 / 页</option><option value="50">50 条 / 页</option><option value="100">100 条 / 页</option></select>
-        <button id="pmPrevBtn" class="ghost" type="button">上一页</button>
-        <span class="content-meta" id="pmPageInfo">—</span>
-        <button id="pmNextBtn" class="ghost" type="button">下一页</button>
+      <div class="content-tab-panel hidden" data-products-panel="risks">
+        <section class="panel content-panel pm-panel">
+          <div class="panel-head"><div><h2>风险诊断</h2><p class="pm-subline">事实来自已入库数据，建议动作需人工复核 · P0 优先处理</p></div><div class="panel-actions"><button id="productsThresholdBtn" class="ghost" type="button">配置阈值</button><button id="productsRiskRefreshBtn" class="ghost" type="button">重新诊断</button></div></div>
+          <section id="productsRiskSummary" class="pm-kpi-grid pm-risk-kpis hidden"></section>
+          <div id="productsRiskNotice" class="content-notice hidden"></div>
+          <div class="table-wrap content-table-wrap pm-table-wrap"><table class="content-table pm-table pm-risk-table"><thead id="productsRiskHead"></thead><tbody id="productsRiskBody"><tr><td class="empty">切到本页后自动诊断。</td></tr></tbody></table></div>
+          <div class="products-pager"><button id="productsRiskPrev" class="ghost" type="button">上一页</button><span id="productsRiskPageInfo" class="content-meta">—</span><button id="productsRiskNext" class="ghost" type="button">下一页</button></div>
+        </section>
       </div>
     </section>
 
@@ -2603,7 +2609,7 @@
   <script src="/shop-health-dashboard-ui-v1.js?v=20261225-health-dashboard-v4" defer></script>
   <script src="/shop-content-ui-v1.js?v=20261218-all-fields" defer></script>
   <script src="/product-management-ui-v1.js?v=20261225-store-activities-v6" defer></script>
-  <script src="/product-management-shopee-ui-v1.js?v=20261229-shopee-products-layout-v1" defer></script>
+  <script src="/product-management-workspace-v1.js?v=20261228-frontend-density-v1" defer></script>
   <script src="/fx-ui-v1.js?v=20261228-tiktok-orders-fx-v2" defer></script>
   <script src="/shop-orders-ui-v1.js?v=20261228-tiktok-orders-fx-v2" defer></script>
   <!-- 高德 Key 运行时注入脚本（可选，未配置时文件不存在；见 docs/amap-key-setup.md） -->
