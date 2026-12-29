@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="google" content="notranslate">
   <title>电商运营系统</title>
-  <link rel="stylesheet" href="/styles.css?v=20261228-store-diagnosis-traffic-tab-v2">
+  <link rel="stylesheet" href="/styles.css?v=20261229-shopee-nav-order-v1">
   <link rel="stylesheet" href="/platform-connections-console.css?v=20261225-topbar-bell-v17">
   <link rel="stylesheet" href="/overview-dashboard.css?v=20261228-overview-dashboard-v1">
 </head>
@@ -32,22 +32,23 @@
       <nav class="side-nav">
         <div class="side-group">
           <div class="side-group-title">Shopee</div>
-          <button class="side-item active" data-view="overview" type="button">经营总览</button>
-          <!-- 「店铺诊断」已并入「流量诊断」的第三个页签；一级导航不再单列，
+          <!-- 一级导航按日常运营动线排列：经营 → 商品 → 订单 → 活动 → 流量 → 内容 → 健康 → 数据。
+               「店铺诊断」已并入「流量诊断」的第三个页签，一级导航不再单列；
                从经营总览的店铺行下钻仍会直接落到该页签。 -->
-          <button class="side-item" data-view="traffic" type="button">流量诊断</button>
+          <button class="side-item active" data-view="overview" type="button">经营总览</button>
+          <button class="side-item" data-view="products" type="button">产品管理</button>
           <button class="side-item" data-view="orders" type="button">Shopee订单</button>
           <button class="side-item" data-view="erp" type="button">店铺活动</button>
-      <button class="side-item" data-view="health" type="button">店铺健康</button>
-      <button class="side-item" data-view="content" type="button">内容营销</button>
-      <button class="side-item" data-view="products" type="button">产品管理</button>
+          <button class="side-item" data-view="traffic" type="button">流量诊断</button>
+          <button class="side-item" data-view="content" type="button">内容营销</button>
+          <button class="side-item" data-view="health" type="button">店铺健康</button>
           <button class="side-item" data-view="status" type="button">数据状态</button>
         </div>
 
         <div class="side-group">
           <div class="side-group-title">TikTok</div>
-          <!-- 顺序对照 Shopee 分组的动线（经营 → 诊断 → 漏斗 → 订单 → 商品 → 健康/达人）：
-               同一类问题在两边落在同一个位置，切平台不用重新找菜单。 -->
+          <!-- TikTok 分组保持自己的动线（经营 → 诊断 → 漏斗 → 订单 → 商品 → 健康/达人 → API 明细），
+               不与 Shopee 分组的位置一一对应；切平台时按分组标题区分。 -->
           <button class="side-item" data-view="tiktok" type="button">经营数据</button>
           <button class="side-item" data-view="tiktok-store" type="button">店铺诊断</button>
           <button class="side-item" data-view="tiktok-ads" type="button">广告诊断</button>
@@ -2663,7 +2664,7 @@
   <script src="/country-names-v1.js" defer></script>
   <script src="/shop-tag-v1.js" defer></script>
   <script src="/page-size-ui-v1.js" defer></script>
-  <script src="/app.js?v=20261228-store-diagnosis-traffic-tab-v2" defer></script>
+  <script src="/app.js?v=20261229-shopee-nav-order-v1" defer></script>
   <script src="/overview-dashboard-v1.js?v=20261228-overview-dashboard-v1" defer></script>
   <script src="/shop-select-ui-v2.js" defer></script>
   <script src="/funnel-ui-v1.js?v=20261228-funnel-products-empty-v1" defer></script>

@@ -68,8 +68,8 @@ assert.equal(legacy.productClicks, 'none');
   for (const marker of ['id="storeDataGuide"', 'data-store-bi-col', 'data-store-pc-col']) {
     assert.ok(html.includes(marker), `index.html 缺少 ${marker}`);
   }
-  assert.ok(html.includes('/app.js?v=20261228-store-diagnosis-traffic-tab-v2'), '静态资源版本需升级');
-  assert.ok(html.includes('/styles.css?v=20261228-store-diagnosis-traffic-tab-v2'), '样式版本需升级');
+  assert.ok(html.includes('/app.js?v=20261229-shopee-nav-order-v1'), '静态资源版本需升级');
+  assert.ok(html.includes('/styles.css?v=20261229-shopee-nav-order-v1'), '样式版本需升级');
 
   // ── 补数入口指向报表导入，而不是 OAuth 授权 ──
   for (const marker of ['openShopTrafficImport', 'ShopeeTrafficImport', 'storeGuideImportBtn']) {
