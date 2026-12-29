@@ -238,7 +238,7 @@
     const host = document.getElementById('odMapHost');
     if (!mapInstance || !host || typeof mapInstance.setZoomAndCenter !== 'function') return;
     const width = host.clientWidth || 300;
-    const height = host.clientHeight || 270;
+    const height = host.clientHeight || 200;
     const lonSpan = 50; // 94~144°E 留边
     const latSpan = 36; // -12~24°N 留边
     const degPerPx = Math.max(lonSpan / width, latSpan / height);
@@ -343,11 +343,11 @@
   function renderChart(hourly) {
     const rows = Array.isArray(hourly) ? hourly : [];
     const width = 560;
-    const height = 205;
+    const height = 146;
     const padL = 42;
     const padR = 8;
-    const padT = 10;
-    const padB = 24;
+    const padT = 8;
+    const padB = 20;
     const plotH = height - padT - padB;
     const plotW = width - padL - padR;
     const rawMax = Math.max(1, ...rows.flatMap(r => [r.yesterday || 0, r.today || 0]));
@@ -406,7 +406,7 @@
         <div class="od-card-tools"><span>${esc(cur.startDate || '')} ~ ${esc(cur.endDate || '')}</span><span class="od-gear">⚙</span></div>
       </div>
       <div class="od-period-tabs">${tabs}</div>
-      <div class="od-kpi-grid" style="margin-top:12px">${tiles}</div>
+      <div class="od-kpi-grid" style="margin-top:8px">${tiles}</div>
       ${renderChart(data.composite?.hourly || [])}
     </article>`;
   }
@@ -431,7 +431,7 @@
   function renderMonthly(data) {
     const m = data.monthly || {};
     const progress = Math.max(0, Math.min(100, m.elapsedPct || 0));
-    const circumference = 2 * Math.PI * 30;
+    const circumference = 2 * Math.PI * 26;
     const dash = circumference * progress / 100;
     return `<article class="od-card">
       <div class="od-card-head">
@@ -445,10 +445,10 @@
         </div>
         <div class="od-monthly-right">
           <div class="od-donut">
-            <svg viewBox="0 0 74 74" width="74" height="74">
-              <circle cx="37" cy="37" r="30" fill="none" stroke="#e2e8f0" stroke-width="7"></circle>
-              <circle cx="37" cy="37" r="30" fill="none" stroke="#3b82f6" stroke-width="7" stroke-linecap="round"
-                      stroke-dasharray="${dash.toFixed(1)} ${circumference.toFixed(1)}" transform="rotate(-90 37 37)"></circle>
+            <svg viewBox="0 0 66 66" width="66" height="66">
+              <circle cx="33" cy="33" r="26" fill="none" stroke="#e2e8f0" stroke-width="6"></circle>
+              <circle cx="33" cy="33" r="26" fill="none" stroke="#3b82f6" stroke-width="6" stroke-linecap="round"
+                      stroke-dasharray="${dash.toFixed(1)} ${circumference.toFixed(1)}" transform="rotate(-90 33 33)"></circle>
             </svg>
             <div class="od-donut-label"><span>目标进度</span><b>${pct(m.elapsedPct)}</b></div>
           </div>
