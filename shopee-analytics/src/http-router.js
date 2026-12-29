@@ -1,6 +1,7 @@
 'use strict';
 
 const { countryName } = require('./country-names');
+const { buildShopDomainFreshness } = require('./optimization-router');
 const {
   ACCOUNT_BUSINESS_FIELDS,
   ACCOUNT_COMMENT_ENDPOINTS,
@@ -3207,7 +3208,7 @@ function createShopeeAnalyticsRouter({
       if (brandCode) shops = shops.filter(shop => shop.brandCode === brandCode);
       if (shopIds.size) shops = shops.filter(shop => shopIds.has(shop.shopId));
 
-      const [statuses, backupStatus] = await Promise.all([
+      const [statuses, backupStatus, domainFreshness] = await Promise.all([
         Promise.all(shops.map(async shop => {
         const status = await queryRepository.getSystemStatus({ shopId: shop.shopId });
         const warnings = buildSystemWarnings(status);
@@ -3233,11 +3234,13 @@ function createShopeeAnalyticsRouter({
         };
         })),
         backupStatusProvider(),
+        buildShopDomainFreshness({ pool: pool || queryRepository?.pool, shopIds: shops.map(shop => shop.shopId) }),
       ]);
 
       res.json({
         filters: { countryCode, brandCode, shopIds: Array.from(shopIds) },
         backup: backupStatus,
+        domainFreshness,
         shopCount: statuses.length,
         okShopCount: statuses.filter(status => status.ok).length,
         errorShopCount: statuses.filter(status => !status.ok).length,

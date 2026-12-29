@@ -410,73 +410,10 @@
       });
     });
   }
-  function freshnessHtml(data) {
-    const rows = (data.items || []).map(i => {
-      const tone = i.state === 'fresh' ? 'good' : (i.state === 'stale' || i.state === 'old' ? 'warn' : 'bad');
-      const label = { fresh: '新鲜', stale: '陈旧', old: '过期', never: '从未同步', unavailable: '不可查' }[i.state] || i.state;
-      const syncText = i.hoursAgo === null ? '—' : `${i.hoursAgo} 小时前`;
-      const dateLine = i.lastDate ? `<small class="opt-fresh-sub">截至 ${esc(i.lastDate)}</small>` : '';
-      const coverage = data.shopsTotal ? `${i.shopsCovered}/${data.shopsTotal}` : (i.shopsCovered || '—');
-      const actionBtn = i.action === 'import_traffic'
-        ? '<button class="opt-import-btn" type="button" data-import-btn="openShopTrafficImportBtn">导入访客数据</button>'
-        : i.action === 'import_livestream'
-          ? '<button class="opt-import-btn" type="button" data-import-btn="openShopLivestreamImportBtn">导入直播报表</button>'
-          : '';
-      const authLink = i.needs === 'brand_portal'
-        ? '<a class="opt-fresh-link" href="/connections.html" target="_blank" rel="noopener">去授权 →</a>'
-        : '';
-      const reason = i.reason
-        ? `<div class="opt-fresh-reason">${esc(i.reason)}</div>${actionBtn}${authLink}`
-        : '';
-      return `<tr>
-        <td>${esc(i.label)}</td>
-        <td><strong>${syncText}</strong>${dateLine}</td>
-        <td class="opt-fresh-coverage">${coverage}</td>
-        <td><span class="status-dot-text tone-${tone}"><i class="status-dot" aria-hidden="true"></i>${label}</span></td>
-        <td>${reason}</td>
-      </tr>`;
-    }).join('');
-    const attention = Number(data.attentionCount) || 0;
-    const stale = Number(data.staleCount) || 0;
-    const never = Number(data.neverCount) || 0;
-    const summary = attention
-      ? `${attention} 个域需关注（${stale} 陈旧/过期${never ? ` · ${never} 从未同步` : ''}）`
-      : '全部数据域新鲜';
-    return `<section class="panel opt-panel" id="optFreshnessPanel">
-      <div class="panel-head">
-        <div><h2>数据新鲜度监控</h2><p>每个数据域距最近一次同步多久、覆盖几家店。阈值：≤36h 新鲜、36–96h 陈旧、>96h 过期。</p></div>
-        <div class="panel-head-actions">
-          <span class="opt-grade">来源等级 <b>A</b> · ${summary}</span>
-          <button class="ghost" type="button" id="optFreshnessRefresh">刷新</button>
-        </div>
-      </div>
-      <div class="table-wrap"><table><thead><tr><th>数据域</th><th>最近同步</th><th>覆盖店铺</th><th>状态</th><th>原因与操作</th></tr></thead><tbody>${rows}</tbody></table></div>
-    </section>`;
-  }
-  async function loadFreshness(force) {
-    const host = document.getElementById('optFreshnessHost');
-    if (!host) return;
-    if (host.dataset.loaded && !force) return;
-    try {
-      host.innerHTML = freshnessHtml(await getJson(`${BASE}/optimization/freshness`));
-      host.dataset.loaded = '1';
-      const refresh = host.querySelector('#optFreshnessRefresh');
-      if (refresh) refresh.addEventListener('click', () => loadFreshness(true));
-      bindImportButtons(host);
-    } catch (error) {
-      host.innerHTML = `<div class="opt-notice warn">新鲜度读取失败：${esc(error.message)}</div>`;
-    }
-  }
-  function ensureFreshnessHost() {
-    const extra = document.getElementById('statusExtraHost');
-    const view = document.getElementById('view-status');
-    if (!view || document.getElementById('optFreshnessHost')) return;
-    const host = document.createElement('div');
-    host.id = 'optFreshnessHost';
-    // 折叠进「数据域新鲜度与导入说明」，主视觉只保留一张店铺状态主表。
-    if (extra) extra.appendChild(host);
-    else view.insertBefore(host, view.firstChild);
-  }
+  // ── 数据新鲜度监控已并入店铺主表 ───────────────────────────────
+  // 全局域覆盖摘要在主表顶部 #statusDomainSummary，逐店域状态与原因/操作
+  // 在 app.js 的 renderStatusPortfolio 行内圆点与展开明细里呈现，
+  // 不再单独渲染「数据新鲜度监控」表，避免页面出现第二张主表。
 
   // ── P1-③ 数据导入中心 + P0-② Brand Portal 批量引导 ──────────
   // 平台没有 Brand Ads / Live Ads 的投放数据端点，也没有「列出直播场次」的端点；
@@ -527,20 +464,14 @@
     </section>`;
     const extra = document.getElementById('statusExtraHost');
     if (extra) extra.appendChild(host);
-    else {
-      const freshness = document.getElementById('optFreshnessHost');
-      if (freshness && freshness.nextSibling) view.insertBefore(host, freshness.nextSibling);
-      else view.appendChild(host);
-    }
+    else view.appendChild(host);
     bindImportButtons(host);
   }
 
   function onViewChanged(event) {
     const view = event && event.detail && event.detail.view;
     if (view === 'status') {
-      ensureFreshnessHost();
       ensureImportCenter();
-      loadFreshness(false);
     } else if (view === 'settings') {
       ensureMatrixHost();
       loadHealthMatrix(false);
@@ -578,10 +509,7 @@
       const el = document.getElementById(id);
       return el && !el.classList.contains('hidden');
     };
-    if (visible('view-status')) {
-      ensureFreshnessHost(); ensureImportCenter();
-      loadFreshness(false);
-    }
+    if (visible('view-status')) ensureImportCenter();
     if (visible('view-settings')) {
       ensureMatrixHost(); loadHealthMatrix(false);
     }

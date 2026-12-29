@@ -42,6 +42,10 @@ const test = () => {
     }
   }
   const fnSource = appSource.slice(start, end);
+  // 新鲜度并入主表后的辅助函数紧邻 renderStatusPortfolio 之前，一并载入沙箱
+  const helperStart = appSource.indexOf('const STATUS_DOMAIN_STATE = Object.freeze(');
+  const helpers = helperStart > 0 && helperStart < start
+    ? appSource.slice(helperStart, start) : '';
 
   // 最小 DOM：它要往几个 id 里写东西
   const written = {};
@@ -65,7 +69,7 @@ const test = () => {
   };
   sandbox.window.document = { querySelectorAll: () => [] };
   vm.createContext(sandbox);
-  vm.runInContext(fnSource, sandbox);
+  vm.runInContext(helpers + fnSource, sandbox);
 
   // ── 喂一份真实形状的数据 ──────────────────────────────────────
   const payload = {
@@ -73,6 +77,22 @@ const test = () => {
     okShopCount: 1,
     errorShopCount: 1,
     backup: { ok: false },
+    domainFreshness: {
+      domains: [{ key: 'orders', label: '订单', short: '订' }],
+      byShop: {
+        1326456001: [
+          { key: 'orders', label: '订单', short: '订', state: 'fresh', hoursAgo: 2, lastDate: '2026-12-29', reason: '', needs: null, action: null },
+          { key: 'shopBi', label: '店铺 BI/访客', short: 'BI', state: 'old', hoursAgo: 142, lastDate: '2026-12-23', reason: 'Brand Portal 授权域', needs: 'brand_portal', action: 'import_traffic' },
+        ],
+      },
+      summary: {
+        grade: 'A', shopsTotal: 10, attentionCount: 1, staleCount: 1, neverCount: 0,
+        items: [
+          { label: '订单', state: 'fresh', hoursAgo: 1, shopsCovered: 10 },
+          { label: '店铺 BI/访客', state: 'old', hoursAgo: 142, shopsCovered: 1 },
+        ],
+      },
+    },
     statuses: [
       {
         shop: {
@@ -140,6 +160,13 @@ const test = () => {
   // 未授权的那家不该有「去授权」以外的错乱：授权的那家不该出现「去授权」
   const authorizedRow = rows.split('</tr>').find(r => r.includes('1326456001'));
   assert(!authorizedRow.includes('data-authorize-shop'), 'an authorized shop is offered authorization');
+  // 数据新鲜度已并入主表：顶部域摘要 + 行内 8 域圆点 + 可展开逐域明细
+  assert(written['#statusDomainSummary'].includes('来源等级'), 'domain summary is missing');
+  assert(written['#statusDomainSummary'].includes('1/10'), 'domain coverage is missing');
+  assert(rows.includes('data-domain-toggle="1326456001"'), 'per-shop domain dots toggle is missing');
+  assert(rows.includes('data-domain-detail="1326456001"'), 'per-shop domain detail row is missing');
+  assert(rows.includes('Brand Portal 授权域'), 'domain reason is missing in the detail row');
+  assert(rows.includes('data-import-btn="openShopTrafficImportBtn"'), 'domain action button is missing');
 
   console.log('Status render runtime tests: ok');
 };

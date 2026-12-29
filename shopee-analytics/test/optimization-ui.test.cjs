@@ -13,6 +13,7 @@ const path = require('path');
 const root = path.join(__dirname, '..');
 const ui = fs.readFileSync(path.join(root, 'web/optimization-ui.js'), 'utf8');
 const index = fs.readFileSync(path.join(root, 'web/index.html'), 'utf8');
+const app = fs.readFileSync(path.join(root, 'web/app.js'), 'utf8');
 const css = fs.readFileSync(path.join(root, 'web/styles.css'), 'utf8');
 
 const test = () => {
@@ -24,7 +25,17 @@ const test = () => {
   assert(ui.includes('optDecisionHost'), 'ad decision board host present');
   assert(ui.includes('optFeeHost'), 'fee closure host present');
   assert(ui.includes('optLiveHost'), 'livestream layer host present');
-  assert(ui.includes('optFreshnessHost'), 'freshness host present');
+  // 数据新鲜度监控已并入店铺主表：独立的监控表不再渲染，
+  // 全局摘要进顶部 #statusDomainSummary，逐店圆点与展开明细在 app.js。
+  assert(!ui.includes('optFreshnessPanel'), 'standalone freshness table should be removed');
+  assert(index.includes('id="statusDomainSummary"'), 'domain freshness summary host missing');
+  assert(app.includes('statusDomainSummaryHtml'), 'domain summary renderer missing');
+  assert(app.includes('statusDomainDotsHtml'), 'per-shop domain dots renderer missing');
+  assert(app.includes('statusDomainDetailHtml'), 'per-shop domain detail renderer missing');
+  assert(app.includes('覆盖 ${coverage}'), 'freshness still shows per-domain shop coverage');
+  assert(app.includes('个域需关注'), 'freshness attention summary missing');
+  assert(app.includes('status-domain-detail-reason'), 'freshness reason block missing');
+  assert(app.includes("tone-${meta.tone}"), 'freshness state tones applied');
 
   // P1-③ 导入中心：入口 + 无端点原因
   assert(ui.includes('ensureImportCenter'), 'import center exists');
@@ -34,11 +45,6 @@ const test = () => {
   assert(ui.includes('Brand Ads') && ui.includes('Live Ads'), 'no-endpoint ad channels explained');
   assert(ui.includes('无接口'), 'explains why export/import is the only way');
   assert(ui.includes('openShopLivestreamImportBtn'), 'livestream report import wired to existing modal');
-  // 新鲜度监控：覆盖店铺数、原因与操作、分级配色、独立刷新
-  assert(ui.includes('覆盖店铺'), 'freshness shows per-domain shop coverage');
-  assert(ui.includes('原因与操作'), 'freshness explains why a domain is stale and what to do');
-  assert(ui.includes('optFreshnessRefresh'), 'freshness panel has its own refresh button');
-  assert(ui.includes("tone-${tone}"), 'freshness state tones applied');
   assert(css.includes('.tone-bad'), 'expired/never states use a distinct danger tone');
   assert(ui.includes('href="#platformShopeeApps"'), 'Brand Portal guide links to the authorization table above');
   // 数据健康矩阵已合并到「系统设置 → 平台接入 → Shopee」子页签，不再挂在数据状态页顶部。

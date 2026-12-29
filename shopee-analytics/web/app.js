@@ -5022,6 +5022,83 @@ async function loadAnalysis(campaignId) {
   }
 }
 
+// ── 数据新鲜度并入店铺主表 ─────────────────────────────────────
+// 原来独立的「数据新鲜度监控」表已合并到这里：
+//   顶部一行全局域摘要（覆盖店铺 / 需关注域数），
+//   每家店行内 8 个域的状态圆点，点击可展开该店逐域明细与原因操作。
+const STATUS_DOMAIN_STATE = Object.freeze({
+  fresh: { label: '新鲜', tone: 'good' },
+  stale: { label: '陈旧', tone: 'warn' },
+  old: { label: '过期', tone: 'warn' },
+  never: { label: '从未同步', tone: 'bad' },
+  unavailable: { label: '不可查', tone: 'bad' },
+});
+
+function statusDomainMeta(state) {
+  return STATUS_DOMAIN_STATE[state] || STATUS_DOMAIN_STATE.never;
+}
+
+function statusDomainSyncText(item) {
+  return item.hoursAgo === null || item.hoursAgo === undefined
+    ? '—'
+    : `${item.hoursAgo} 小时前`;
+}
+
+function statusDomainSummaryHtml(summary) {
+  if (!summary || !Array.isArray(summary.items) || !summary.items.length) return '';
+  const attention = Number(summary.attentionCount) || 0;
+  const stale = Number(summary.staleCount) || 0;
+  const never = Number(summary.neverCount) || 0;
+  const text = attention
+    ? `${attention} 个域需关注（${stale} 陈旧/过期${never ? ` · ${never} 从未同步` : ''}）`
+    : '全部数据域新鲜';
+  const dots = summary.items.map(item => {
+    const meta = statusDomainMeta(item.state);
+    const coverage = summary.shopsTotal ? `${item.shopsCovered}/${summary.shopsTotal}` : (item.shopsCovered || '—');
+    const title = `${item.label} · ${meta.label} · 覆盖 ${coverage} 家店 · 最近同步 ${statusDomainSyncText(item)}`;
+    return `<span class="status-dot-text tone-${meta.tone}" title="${escapeHtml(title)}"><i class="status-dot" aria-hidden="true"></i>${escapeHtml(item.label)} <em>${escapeHtml(coverage)}</em></span>`;
+  }).join('');
+  return `<span class="domain-summary-grade">来源等级 <b>${escapeHtml(summary.grade || 'A')}</b> · ${escapeHtml(text)}</span>`
+    + `<div class="domain-summary-items">${dots}</div>`;
+}
+
+function statusDomainDotsHtml(items) {
+  return (items || []).map(item => {
+    const meta = statusDomainMeta(item.state);
+    const title = `${item.label} · ${meta.label} · 最近同步 ${statusDomainSyncText(item)}`
+      + (item.lastDate ? ` · 截至 ${item.lastDate}` : '')
+      + (item.reason ? ` · ${item.reason}` : '');
+    return `<span class="status-domain-chip tone-${meta.tone}" title="${escapeHtml(title)}"><i class="status-dot" aria-hidden="true"></i>${escapeHtml(item.short || item.label.slice(0, 2))}</span>`;
+  }).join('');
+}
+
+function statusDomainDetailHtml(name, items) {
+  const cards = (items || []).map(item => {
+    const meta = statusDomainMeta(item.state);
+    const dateLine = item.lastDate ? `<small class="opt-fresh-sub">截至 ${escapeHtml(item.lastDate)}</small>` : '';
+    const actionBtn = item.action === 'import_traffic'
+      ? '<button class="opt-import-btn" type="button" data-import-btn="openShopTrafficImportBtn">导入访客数据</button>'
+      : item.action === 'import_livestream'
+        ? '<button class="opt-import-btn" type="button" data-import-btn="openShopLivestreamImportBtn">导入直播报表</button>'
+        : '';
+    const authLink = item.needs === 'brand_portal'
+      ? '<a class="opt-fresh-link" href="/connections.html" target="_blank" rel="noopener">去授权 →</a>'
+      : '';
+    const reason = item.reason
+      ? `<div class="status-domain-detail-reason">${escapeHtml(item.reason)}${actionBtn}${authLink}</div>`
+      : '';
+    return `<div class="status-domain-detail-item">
+      <div class="status-domain-detail-title"><span class="status-dot-text tone-${meta.tone}"><i class="status-dot" aria-hidden="true"></i>${escapeHtml(item.label)}</span></div>
+      <div class="status-domain-detail-time"><strong>${escapeHtml(statusDomainSyncText(item))}</strong>${dateLine}</div>
+      ${reason}
+    </div>`;
+  }).join('');
+  return `<div class="status-domain-detail">
+    <div class="status-domain-detail-head">${escapeHtml(name)} · 各数据域同步明细（≤36h 新鲜 · 36–96h 陈旧 · >96h 过期）</div>
+    <div class="status-domain-detail-grid">${cards}</div>
+  </div>`;
+}
+
 function renderStatusPortfolio(data) {
   const statuses = data.statuses || [];
   const warningTotal = statuses.reduce(
@@ -5044,6 +5121,10 @@ function renderStatusPortfolio(data) {
     ),
   ].join('');
   $('#statusPortfolioSummary').classList.remove('hidden');
+  const domainSummaryHost = $('#statusDomainSummary');
+  if (domainSummaryHost) {
+    domainSummaryHost.innerHTML = statusDomainSummaryHtml(data.domainFreshness?.summary);
+  }
 
   // ★ 一行一家店，说清楚它是谁、数据从哪来、授权建起来没有，
   //   以及要补数据时按哪个键。
@@ -5073,6 +5154,8 @@ function renderStatusPortfolio(data) {
         ? `${Math.max(0, Math.round((nowMs - new Date(row.lastAnySyncAt).getTime()) / 3600000))} 小时前`
           + `<small class="opt-fresh-sub">${escapeHtml(formatDateTime(row.lastAnySyncAt))}</small>`
         : '—';
+      const domainItems = (data.domainFreshness && data.domainFreshness.byShop
+        && data.domainFreshness.byShop[shopId]) || [];
       return `<tr data-status-shop="${escapeHtml(shopId)}">
         <td>${escapeHtml(countryLabel(shop.countryCode, shop.countryName))}</td>
         <td>${escapeHtml(shop.brandName || shop.brandCode || '—')}</td>
@@ -5081,19 +5164,44 @@ function renderStatusPortfolio(data) {
         <td><span class="bound-tag ${authorized ? 'api' : 'manual'}">${escapeHtml(authorized ? '已授权' : '未授权')}</span>${
           authorized ? '' : `<button type="button" class="ghost status-authorize" data-authorize-shop="${escapeHtml(shopId)}">去授权</button>`
         }</td>
-        <td><span class="status-dot-text tone-${tone}" title="${escapeHtml(stateDetail)}"><i class="status-dot" aria-hidden="true"></i>${stateLabel}</span></td>
+        <td><div class="status-fresh-cell">
+          <span class="status-dot-text tone-${tone}" title="${escapeHtml(stateDetail)}"><i class="status-dot" aria-hidden="true"></i>${stateLabel}</span>
+          <button type="button" class="status-domain-dots" data-domain-toggle="${escapeHtml(shopId)}" aria-expanded="false" title="展开各数据域同步明细">
+            ${statusDomainDotsHtml(domainItems)}<i class="status-domain-caret" aria-hidden="true"></i>
+          </button>
+        </div></td>
         <td>${lastAny}</td>
         <td class="status-actions">
           <button type="button" class="ghost status-import" data-import-shop="${escapeHtml(shopId)}" data-import-shop-name="${escapeHtml(name)}">数据导入</button>
         </td>
+      </tr>
+      <tr class="status-domain-detail-row hidden" data-domain-detail="${escapeHtml(shopId)}">
+        <td colspan="8">${statusDomainDetailHtml(name, domainItems)}</td>
       </tr>`;
     }).join('')
     : '<tr><td colspan="8" class="empty">当前筛选没有店铺。</td></tr>';
 
+  $$('[data-domain-toggle]').forEach(button => {
+    button.addEventListener('click', event => {
+      event.stopPropagation();
+      const detail = $(`[data-domain-detail="${button.dataset.domainToggle}"]`);
+      if (!detail) return;
+      const expanded = detail.classList.toggle('hidden') === false;
+      button.setAttribute('aria-expanded', expanded ? 'true' : 'false');
+    });
+  });
+  $$('[data-import-btn]').forEach(button => {
+    button.addEventListener('click', event => {
+      event.stopPropagation();
+      const target = document.getElementById(button.dataset.importBtn);
+      if (target) target.click();
+    });
+  });
+
   $$('[data-status-shop]').forEach(row => {
     row.addEventListener('click', event => {
-      // 「去授权」这一下不是下钻，是去把授权补上 —— 别让它顺带改了筛选。
-      if (event.target.closest('[data-authorize-shop]')) return;
+      // 「去授权」「数据导入」「域明细展开」都不是下钻，别顺带改了筛选。
+      if (event.target.closest('[data-authorize-shop],[data-import-shop],[data-domain-toggle],[data-import-btn],.opt-fresh-link')) return;
       $('#shopSelect').value = row.dataset.statusShop;
       updateSingleShopPrompts();
       loadSystemStatus();

@@ -546,6 +546,90 @@ async function buildFreshness({ pool }) {
   };
 }
 
+const DOMAIN_SHORT = Object.freeze({
+  orders: '订',
+  gms: '商',
+  productAds: '广',
+  shopBi: 'BI',
+  traffic: '导',
+  health: '健',
+  affiliate: '联',
+  livestream: '直',
+});
+
+/**
+ * P3-② 逐店分域新鲜度：把「数据新鲜度监控」并进店铺主表的数据结构。
+ * 与 buildFreshness 共用同一套域白名单与阈值（≤36h 新鲜 / 36–96h 陈旧 / >96h 过期 / 无记录 从未同步），
+ * 但按 shop_id 分组，让一行店铺就能看到自己 8 个域各自的圆点，并可下钻原因与操作。
+ * summary 仍保留全局「覆盖店铺 / 需关注域数」，收敛到主表顶部一行摘要，信息不丢。
+ */
+async function buildShopDomainFreshness({ pool, shopIds = [] }) {
+  const now = Date.now();
+  const domains = DATA_DOMAINS.filter(d => d.syncCol);
+  if (!pool) return { domains: [], byShop: {}, summary: null };
+  const ids = shopIds.map(Number).filter(n => Number.isInteger(n) && n > 0);
+  const [perDomain, summary] = await Promise.all([
+    Promise.all(domains.map(async (domain) => {
+      const dateExpr = domain.dateCol
+        ? `MAX(${domain.dateCol})::text`
+        : (domain.key === 'orders'
+          ? `to_char(to_timestamp(MAX(update_time)), 'YYYY-MM-DD')`
+          : 'NULL::text');
+      const sql = `SELECT shop_id, MAX(${domain.syncCol}) AS last_sync, ${dateExpr} AS last_date FROM ${domain.table}`
+        + (ids.length ? ' WHERE shop_id = ANY($1::bigint[]) GROUP BY shop_id' : ' GROUP BY shop_id');
+      try {
+        const result = await pool.query(sql, ids.length ? [ids] : []);
+        return { domain, rows: result.rows || [], unavailable: false };
+      } catch (_) {
+        return { domain, rows: [], unavailable: true };
+      }
+    })),
+    buildFreshness({ pool }),
+  ]);
+
+  const byShop = {};
+  for (const shopId of ids) byShop[shopId] = [];
+  for (const { domain, rows, unavailable } of perDomain) {
+    const byId = new Map(rows.map(r => [Number(r.shop_id), r]));
+    // 未传 shopIds 时也要返回数据，按行里的 shop_id 动态建桶。
+    const targets = ids.length ? ids : Array.from(byId.keys());
+    for (const shopId of targets) {
+      if (!byShop[shopId]) byShop[shopId] = [];
+      const row = byId.get(shopId) || {};
+      const raw = row.last_sync || null;
+      let state = 'never';
+      let hoursAgo = null;
+      if (unavailable) state = 'unavailable';
+      else if (raw) {
+        const last = new Date(raw).getTime();
+        hoursAgo = Number.isFinite(last) ? Math.max(0, Math.round((now - last) / 3600000)) : null;
+        state = hoursAgo === null ? 'never' : (hoursAgo <= 36 ? 'fresh' : hoursAgo <= 96 ? 'stale' : 'old');
+      }
+      const item = {
+        key: domain.key,
+        label: domain.label,
+        short: DOMAIN_SHORT[domain.key] || domain.label.slice(0, 2),
+        source: domain.source,
+        needs: domain.needs,
+        lastSyncAt: raw ? new Date(raw).toISOString() : null,
+        lastDate: isoDay(row.last_date),
+        hoursAgo,
+        state,
+      };
+      Object.assign(item, freshnessGuidance(item));
+      byShop[shopId].push(item);
+    }
+  }
+  return {
+    domains: domains.map(d => ({
+      key: d.key, label: d.label, short: DOMAIN_SHORT[d.key] || d.label.slice(0, 2),
+      needs: d.needs, source: d.source,
+    })),
+    byShop,
+    summary,
+  };
+}
+
 function createOptimizationRouter({ pool, queryRepository }) {
   const router = express.Router();
 
@@ -644,4 +728,5 @@ module.exports = {
   buildFeeClosure,
   buildLivestreamLayers,
   buildFreshness,
+  buildShopDomainFreshness,
 };
