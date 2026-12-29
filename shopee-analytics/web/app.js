@@ -5137,9 +5137,12 @@ function statusDomainDetailHtml(name, items, withShopName = true) {
     const authLink = item.needs === 'brand_portal'
       ? '<a class="opt-fresh-link" href="/connections.html" target="_blank" rel="noopener">去授权 →</a>'
       : '';
-    const reason = item.reason
-      ? `<div class="status-domain-detail-reason">${escapeHtml(item.reason)}${actionBtn}${authLink}</div>`
+    const links = actionBtn || authLink
+      ? `<div class="status-domain-detail-links">${actionBtn}${authLink}</div>`
       : '';
+    const reason = item.reason
+      ? `<div class="status-domain-detail-reason">${escapeHtml(item.reason)}</div>${links}`
+      : links;
     return `<div class="status-domain-detail-item">
       <div class="status-domain-detail-title"><span class="status-dot-text tone-${meta.tone}"><i class="status-dot" aria-hidden="true"></i>${escapeHtml(item.label)}</span></div>
       <div class="status-domain-detail-time"><strong>${escapeHtml(statusDomainSyncText(item))}</strong>${dateLine}</div>
