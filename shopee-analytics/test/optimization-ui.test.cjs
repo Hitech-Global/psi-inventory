@@ -54,7 +54,7 @@ const test = () => {
 
   // 口径与纪律文案
   assert(ui.includes('来源等级'), 'source grade shown');
-  assert(ui.includes('不能断定店铺从未直播'), 'livestream wording does not overclaim');
+  assert(ui.includes('不拿空表硬充看板'), 'livestream wording does not overclaim');
 
   // 样式到位
   assert(css.includes('.opt-panel'), 'opt panel styles');
