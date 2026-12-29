@@ -182,6 +182,10 @@ function resolveDateRange({ startDate, endDate, today = new Date(), maxDays = 93
  */
 function mapCatalogRow(row) {
   const raw = row.rawJson && typeof row.rawJson === 'object' ? row.rawJson : {};
+  // ★ 商品详情字段（来自 productDetail，LEFT JOIN 合并进本行的 detailJson）。
+  //   与 productSearch 的 raw_json 分开存：productSearch 只有 15 个基础字段，
+  //   品牌/类目名称/包装/属性等要靠 productDetail 补齐。
+  const detail = row.detailJson && typeof row.detailJson === 'object' ? row.detailJson : {};
   const rawSkus = Array.isArray(raw.skus) ? raw.skus : [];
   const fallbackCurrency = row.currency && row.currency !== 'UNKNOWN' ? String(row.currency) : null;
 
@@ -227,6 +231,75 @@ function mapCatalogRow(row) {
     return null;
   })();
 
+  // ★ 品牌：productDetail.brand 是 { id, name }。
+  const brandName = (() => {
+    const brand = detail.brand && typeof detail.brand === 'object' ? detail.brand : null;
+    if (brand && typeof brand.name === 'string' && brand.name.trim()) return brand.name.trim();
+    return null;
+  })();
+
+  // ★ 类目链：productDetail.category_chains 是 [{ id, parent_id, is_leaf, local_name }]。
+  //   取叶子节点（is_leaf=true）的 local_name 作为主类目名；无叶子则取最后一项。
+  const categoryChains = Array.isArray(detail.category_chains) ? detail.category_chains : [];
+  const categoryName = (() => {
+    const leaf = categoryChains.find(c => c && c.is_leaf === true);
+    const fallback = categoryChains[categoryChains.length - 1];
+    const target = leaf || fallback;
+    if (target && typeof target.local_name === 'string' && target.local_name.trim()) return target.local_name.trim();
+    return null;
+  })();
+
+  // ★ 包装重量 / 尺寸：{ unit, value } 与 { unit, width, height, length }。
+  const packageWeight = (() => {
+    const w = detail.package_weight;
+    if (!w || typeof w !== 'object') return null;
+    const value = Number(w.value);
+    if (!Number.isFinite(value)) return null;
+    return { value, unit: w.unit ? String(w.unit) : null };
+  })();
+  const packageDimensions = (() => {
+    const d = detail.package_dimensions;
+    if (!d || typeof d !== 'object') return null;
+    const width = Number(d.width);
+    const height = Number(d.height);
+    const length = Number(d.length);
+    if (!Number.isFinite(width) || !Number.isFinite(height) || !Number.isFinite(length)) return null;
+    return { width, height, length, unit: d.unit ? String(d.unit) : null };
+  })();
+
+  // ★ 商品属性：productDetail.product_attributes 是 [{ id, name, values: [{ id, name }] }]。
+  const attributes = (Array.isArray(detail.product_attributes) ? detail.product_attributes : [])
+    .map((attr) => {
+      if (!attr || typeof attr !== 'object') return null;
+      const values = Array.isArray(attr.values)
+        ? attr.values.map(v => (v && typeof v.name === 'string' ? v.name : null)).filter(Boolean)
+        : [];
+      return { name: attr.name ? String(attr.name) : null, values };
+    })
+    .filter(attr => attr && attr.name);
+
+  // ★ SKU 表现（来自 shopSkuPerformance，LEFT JOIN 已按 product_id 聚合进 skuPerfJson）。
+  //   店铺口径 GMV（自然+付费+达人都含）。
+  const skuPerf = row.skuPerfJson && typeof row.skuPerfJson === 'object' ? row.skuPerfJson : {};
+  const gmvAmount = (() => {
+    const gmv = skuPerf.gmv;
+    if (!gmv) return null;
+    if (typeof gmv === 'number') return Number.isFinite(gmv) ? gmv : null;
+    if (typeof gmv === 'object') {
+      const amount = Number(gmv.amount);
+      return Number.isFinite(amount) ? amount : null;
+    }
+    const amount = Number(gmv);
+    return Number.isFinite(amount) ? amount : null;
+  })();
+  const gmvCurrency = (() => {
+    const gmv = skuPerf.gmv;
+    if (gmv && typeof gmv === 'object' && gmv.currency) return String(gmv.currency);
+    return null;
+  })();
+  const unitsSold = Number(skuPerf.units_sold);
+  const skuOrders = Number(skuPerf.sku_orders);
+
   return {
     shopId: row.shopId != null ? String(row.shopId) : null,
     productId: String(row.productId),
@@ -238,6 +311,12 @@ function mapCatalogRow(row) {
       ? raw.audit.pre_approved_reasons.map(String)
       : [],
     categoryId: raw.category_id || (raw.category && raw.category.id) || row.categoryId || null,
+    brand: brandName,
+    categoryName,
+    categoryChains: categoryChains.map(c => (c && c.local_name ? String(c.local_name) : null)).filter(Boolean),
+    packageWeight,
+    packageDimensions,
+    attributes,
     priceMin: prices.length ? Math.min(...prices) : null,
     priceMax: prices.length ? Math.max(...prices) : null,
     currency: firstCurrency || null,
@@ -249,6 +328,10 @@ function mapCatalogRow(row) {
     sellingFormat: raw.selling_format ? String(raw.selling_format) : null,
     salesRegions: Array.isArray(raw.sales_regions) ? raw.sales_regions.map(String) : [],
     productTags: Array.isArray(raw.product_tags) ? raw.product_tags.map(String) : [],
+    gmvAmount: gmvAmount !== null ? gmvAmount : null,
+    gmvCurrency,
+    unitsSold: Number.isFinite(unitsSold) ? unitsSold : null,
+    skuOrders: Number.isFinite(skuOrders) ? skuOrders : null,
     createdAt: toIsoFromUnix(raw.create_time),
     updatedAt: toIsoFromUnix(raw.update_time),
     syncedAt: row.syncedAt ? new Date(row.syncedAt).toISOString() : null,
@@ -526,25 +609,49 @@ class TikTokQueryRepository {
     if (!regionGroup) throw new Error('regionGroup is required');
     // ★ 「全部店铺」：shopId 为空时查该 regionGroup 下**所有**店铺的商品，
     //   结果按店铺分组返回（每行带 shopId），供前端跨店列表与汇总。
-    const shopFilter = shopId ? 'AND shop_id = $2' : '';
+    const shopFilter = shopId ? 'AND p.shop_id = $2' : '';
     const params = shopId ? [regionGroup, String(shopId)] : [regionGroup];
     const result = await this.pool.query(
-      `SELECT shop_id AS "shopId",
-              product_id AS "productId",
-              product_name AS "productName",
-              status,
-              price,
-              currency,
-              sku_count AS "skuCount",
-              raw_json AS "rawJson",
-              synced_at AS "syncedAt"
-         FROM tiktok_products
-        WHERE region_group = $1
+      `SELECT p.shop_id AS "shopId",
+              p.product_id AS "productId",
+              p.product_name AS "productName",
+              p.status,
+              p.price,
+              p.currency,
+              p.sku_count AS "skuCount",
+              p.raw_json AS "rawJson",
+              p.synced_at AS "syncedAt",
+              pd.raw_json AS "detailJson",
+              sp.perf_json AS "skuPerfJson"
+         FROM tiktok_products p
+         LEFT JOIN tiktok_openapi_details pd
+           ON pd.region_group = $1
+          AND pd.shop_id = p.shop_id
+          AND pd.dataset = 'productDetail'
+          AND pd.record_key = p.product_id::text
+         LEFT JOIN (
+           SELECT shop_id,
+                  raw_json->>'product_id' AS product_id,
+                  jsonb_build_object(
+                    'gmv', to_jsonb(SUM(COALESCE((raw_json->'gmv'->>'amount')::numeric, 0))),
+                    'currency', MIN(raw_json->'gmv'->>'currency'),
+                    'units_sold', SUM(COALESCE((raw_json->>'units_sold')::numeric, 0)),
+                    'sku_orders', SUM(COALESCE((raw_json->>'sku_orders')::numeric, 0))
+                  ) AS perf_json
+             FROM tiktok_openapi_details
+            WHERE region_group = $1
+              AND dataset = 'shopSkuPerformance'
+              AND raw_json ? 'product_id'
+            GROUP BY shop_id, raw_json->>'product_id'
+         ) sp
+           ON sp.shop_id = p.shop_id
+          AND sp.product_id = p.product_id::text
+        WHERE p.region_group = $1
           ${shopFilter}
-        ORDER BY shop_id ASC,
-                 CASE WHEN raw_json->>'update_time' ~ '^[0-9]+$'
-                      THEN (raw_json->>'update_time')::bigint ELSE 0 END DESC,
-                 product_name ASC`,
+        ORDER BY p.shop_id ASC,
+                 CASE WHEN p.raw_json->>'update_time' ~ '^[0-9]+$'
+                      THEN (p.raw_json->>'update_time')::bigint ELSE 0 END DESC,
+                 p.product_name ASC`,
       params,
     );
 

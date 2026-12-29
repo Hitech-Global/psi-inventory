@@ -2380,7 +2380,7 @@
   let tkStatusFilter = '';    // 商品状态筛选（下拉）
   let tkViewMode = 'list';    // list | grid
   let tkPmTab = 'items';      // items | shops | discounts | risks
-  let tkCategoryFilter = '';  // 类目筛选（categoryId）
+  let tkCategoryFilter = '';  // 类目筛选（categoryName 类目名称，无详情时回退 categoryId）
   let tkQuick = '';           // 快捷筛选：out_of_stock | draft | deleted
   let tkPmPage = 1;
   let tkPmPageSize = 20;
@@ -2393,7 +2393,7 @@
     const cat = String(tkCategoryFilter || '').trim();
     return rows.filter((row) => {
       if (wanted && String(row.status || '').toUpperCase() !== wanted) return false;
-      if (cat && String(row.categoryId || '') !== cat) return false;
+      if (cat && String(row.categoryName || row.categoryId || '') !== cat) return false;
       if (tkQuick === 'out_of_stock') {
         if (!isMissing(row.stockTotal) && Number(row.stockTotal) > 0) return false;
       } else if (tkQuick === 'draft') {
@@ -2482,13 +2482,13 @@
       }
     }
 
-    // ★ 填充类目下拉（TikTok 只有 categoryId，无名称，显示 id）。
+    // ★ 填充类目下拉（优先类目名称 categoryName，无详情回退「类目 <ID>」）。
     const catSelect = document.querySelector('#tiktokProductsCategoryFilter');
     if (catSelect) {
-      const cats = [...new Set(rows.map(r => String(r.categoryId || '').trim()).filter(Boolean))].sort();
+      const cats = [...new Set(rows.map(r => String(r.categoryName || r.categoryId || '').trim()).filter(Boolean))].sort();
       const current = catSelect.value;
       catSelect.innerHTML = '<option value="">全部类目</option>'
-        + cats.map(c => `<option value="${escapeHtml(c)}">类目 ${escapeHtml(c)}</option>`).join('');
+        + cats.map(c => `<option value="${escapeHtml(c)}">${escapeHtml(c)}</option>`).join('');
       if (current) catSelect.value = current;
     }
 
@@ -2812,12 +2812,13 @@
     // 关键指标卡（对齐 Shopee：价格区间/库存合计/商品评分/近7天销量/广告ROAS/规格数量）。
     const priceText = productPriceLabel(row);
     const skuCount = Number(row.skuCount) || (Array.isArray(row.skus) ? row.skus.length : 0);
+    // ★ 销量/GMV 来自 SKU 表现（店铺口径）；无数据时保持空态「—」。
     const snapshotFacts = [
       tkDetailFact('价格区间', priceText),
       tkDetailFact('库存合计', escapeHtml(formatNumber(row.stockTotal))),
       tkDetailFact('商品评分', '—'),
-      tkDetailFact('近7天销量', '—'),
-      tkDetailFact('广告 ROAS', '—'),
+      tkDetailFact('销量', isMissing(row.unitsSold) ? '—' : escapeHtml(formatNumber(row.unitsSold))),
+      tkDetailFact('GMV', formatMoney(row.gmvAmount, row.gmvCurrency)),
       tkDetailFact('规格数量', escapeHtml(formatNumber(skuCount))),
     ].join('');
     const detailAlerts = [];
@@ -2834,31 +2835,52 @@
         <div class="product-detail-alerts">${detailAlerts.length ? detailAlerts.join('') : '<span class="pm-badge pm-badge--success">暂无显著异常</span>'}</div>
       </div>`;
 
-    // 概览页签：基本信息（TikTok 商品接口能拿到的字段）。
-    const categoryHtml = row.categoryId ? `类目 ${escapeHtml(String(row.categoryId))}` : '—';
+    // 概览页签：基本信息（TikTok 商品接口 + 商品详情 + SKU 表现能拿到的字段）。
+    const categoryHtml = row.categoryName
+      ? escapeHtml(row.categoryName)
+      : (row.categoryId ? `类目 ${escapeHtml(String(row.categoryId))}` : '—');
     const salesRegions = Array.isArray(row.salesRegions) && row.salesRegions.length
       ? escapeHtml(row.salesRegions.join('、')) : '—';
     const productTags = Array.isArray(row.productTags) && row.productTags.length
       ? escapeHtml(row.productTags.join('、')) : '—';
+    // 包装重量 / 尺寸：{ value, unit } / { width, height, length, unit }。
+    const packageWeightHtml = row.packageWeight
+      ? `${escapeHtml(formatNumber(row.packageWeight.value))} ${escapeHtml(String(row.packageWeight.unit || ''))}`.trim() : '—';
+    const packageDimensionsHtml = row.packageDimensions
+      ? `${escapeHtml(formatNumber(row.packageDimensions.width))} × ${escapeHtml(formatNumber(row.packageDimensions.height))} × ${escapeHtml(formatNumber(row.packageDimensions.length))} ${escapeHtml(String(row.packageDimensions.unit || ''))}`.trim() : '—';
+    // 商品属性：[{ name, values: [] }]。
+    const attributesHtml = Array.isArray(row.attributes) && row.attributes.length
+      ? row.attributes.map(a => `${escapeHtml(a.name)}：${escapeHtml(a.values.length ? a.values.join('、') : '—')}`).join('<br>') : '—';
     const facts = [
       tkDetailFact('价格区间', priceText),
       tkDetailFact('库存合计', escapeHtml(formatNumber(row.stockTotal))),
       tkDetailFact('规格数量', escapeHtml(formatNumber(skuCount))),
-      tkDetailFact('类目 ID', categoryHtml),
+      tkDetailFact('品牌', row.brand ? escapeHtml(row.brand) : '—'),
+      tkDetailFact('类目', categoryHtml),
       tkDetailFact('商品状态', tkStatusPill(row.status)),
       tkDetailFact('审核状态', row.auditStatus ? escapeHtml(String(row.auditStatus)) : '—'),
       tkDetailFact('销售地区', salesRegions),
       tkDetailFact('商品标签', productTags),
       tkDetailFact('销售形式', row.sellingFormat ? escapeHtml(String(row.sellingFormat)) : '—'),
+      tkDetailFact('包装重量', packageWeightHtml),
+      tkDetailFact('包装尺寸', packageDimensionsHtml),
+      tkDetailFact('销量', isMissing(row.unitsSold) ? '—' : escapeHtml(formatNumber(row.unitsSold))),
+      tkDetailFact('GMV', formatMoney(row.gmvAmount, row.gmvCurrency)),
+      tkDetailFact('订单数', isMissing(row.skuOrders) ? '—' : escapeHtml(formatNumber(row.skuOrders))),
       tkDetailFact('创建时间', row.createdAt ? escapeHtml(String(row.createdAt).slice(0, 19).replace('T', ' ')) : '—'),
       tkDetailFact('更新时间', row.updatedAt ? escapeHtml(String(row.updatedAt).slice(0, 19).replace('T', ' ')) : '—'),
       tkDetailFact('同步时间', row.syncedAt ? escapeHtml(String(row.syncedAt).slice(0, 19).replace('T', ' ')) : '—'),
     ].join('');
+    const attributesSection = Array.isArray(row.attributes) && row.attributes.length
+      ? `<section class="product-detail-section">
+          <h3>商品属性 <span class="content-meta">来自商品详情（productDetail）</span></h3>
+          <div class="product-detail-facts product-detail-facts--basic">${tkDetailFact('属性', attributesHtml)}</div>
+        </section>` : '';
     const overviewSection = `
       <section class="product-detail-section">
-        <h3>基本信息 <span class="content-meta">TikTok 商品档案字段（Product Basic）</span></h3>
+        <h3>基本信息 <span class="content-meta">TikTok 商品档案字段（Product Basic + 商品详情）</span></h3>
         <div class="product-detail-facts product-detail-facts--basic">${facts}</div>
-      </section>`;
+      </section>${attributesSection}`;
 
     // 规格与内容页签：SKU 明细表。
     const skus = Array.isArray(row.skus) ? row.skus : [];
