@@ -89,6 +89,22 @@
     }).join('');
   }
 
+  /** 指标小项（label + 加粗值，可带 data-tip 悬停说明与色调）。对齐 Shopee 商品明细的 pm-metric。 */
+  function metric(label, value, tip, tone = '') {
+    return `<span class="pm-metric${tone ? ` pm-tone-${tone}` : ''}"${tip ? ` data-tip="${escapeHtml(tip)}"` : ''}><span>${escapeHtml(label)}</span><b>${escapeHtml(value)}</b></span>`;
+  }
+
+  /** 彩色胶囊标签。 */
+  function badge(text, tone = 'neutral') {
+    return `<span class="pm-badge pm-badge--${tone}">${escapeHtml(text)}</span>`;
+  }
+
+  /** 日期（YYYY-MM-DD）。 */
+  function day(value) {
+    if (isMissing(value)) return MISSING;
+    return String(value).slice(0, 10);
+  }
+
   /** 百分比展示：值是小数（0.05 = 5%）。缺失时显示破折号。 */
   function formatPercent(value) {
     if (isMissing(value)) return MISSING;
@@ -2308,31 +2324,45 @@
     const rows = (payload && payload.rows) || [];
     const summary = (payload && payload.summary) || {};
 
-    // 表头（Shopee 布局）。
+    // 表头（对齐 Shopee 商品明细格式：图片/商品/SKU规格/类目/原价/促销价/活动起止/库存/经营指标/广告指标/评价/更新时间/操作）。
+    // TikTok 商品接口（Product Basic）无销量/广告/评分数据，这些列显示空态「—」。
     head.innerHTML = `<tr>
       <th scope="col" class="pm-check-col"><input type="checkbox" id="tkPmHeadCheckAll" aria-label="全选本页" /></th>
-      <th scope="col">商品</th>
-      <th scope="col">价格</th>
-      <th scope="col">SKU 数</th>
-      <th scope="col">库存</th>
-      <th scope="col">状态</th>
-      <th scope="col">更新时间</th>
+      <th scope="col" class="pm-col-image">图片</th>
+      <th scope="col" class="pm-col-product">商品</th>
+      <th scope="col" class="pm-col-sku">SKU / 规格</th>
+      <th scope="col" class="pm-col-category">类目</th>
+      <th scope="col" class="pm-col-price">原价</th>
+      <th scope="col" class="pm-col-promotion">促销价</th>
+      <th scope="col" class="pm-col-period">活动起止时间</th>
+      <th scope="col" class="pm-col-stock">库存</th>
+      <th scope="col" class="pm-col-sales">经营指标</th>
+      <th scope="col" class="pm-col-ads">广告指标</th>
+      <th scope="col" class="pm-col-rating">评价</th>
+      <th scope="col" class="pm-col-updated">更新时间</th>
+      <th scope="col" class="pm-col-actions">操作</th>
     </tr>`;
 
     if (metaHost) {
       metaHost.innerHTML = `TikTok 商品档案 · 共 <b>${escapeHtml(formatNumber(summary.total || rows.length))}</b> 个商品`;
     }
 
+    // ★ 缺货 SKU 数：从全部商品（rows 是接口返回的当前页，可能被 limit 截断）的 SKU 里数 stock=0 的。
+    //   为对齐 Shopee 的「缺货率 / 缺货 SKU」卡片，这里用商品级的缺货数近似（stockTotal 为 0 的商品）。
+    //   缺货率 = 缺货商品数 / 商品总数（Shopee 是缺货 SKU / SKU 总数，TikTok 无 SKU 级缺货汇总，退化为商品级）。
+    const outOfStockCount = rows.filter(r => !isMissing(r.stockTotal) && Number(r.stockTotal) === 0).length;
+    const oosRate = summary.total ? (outOfStockCount / summary.total) : 0;
     if (summaryHost) {
       if (rows.length) {
         const cards = [
-          { label: '商品总数', value: formatNumber(summary.total), hint: summary.matched !== undefined && summary.matched !== summary.total ? `当前筛选 ${formatNumber(summary.matched)} 个` : `已删除 ${formatNumber(summary.deleted || 0)} 个` },
-          { label: '在售', value: formatNumber(summary.active), hint: '状态 ACTIVATE' },
-          { label: '草稿', value: formatNumber(summary.draft), hint: '状态 DRAFT' },
-          { label: 'SKU 总数', value: formatNumber(summary.skuTotal), hint: '各商品 SKU 数合计' },
-          { label: '库存合计', value: formatNumber(summary.stockTotal), hint: 'SKU 库存快照，非库存接口实时值' },
+          { label: '缺货率', value: summary.total ? `${(oosRate * 100).toFixed(1)}%` : MISSING, hint: `${formatNumber(outOfStockCount)} 缺货商品 / ${formatNumber(summary.total)} 商品`, tone: outOfStockCount > 0 ? 'danger' : '' },
+          { label: '在售商品', value: formatNumber(summary.active), hint: '状态为在售的商品', tone: '' },
+          { label: 'SKU 数', value: formatNumber(summary.skuTotal), hint: '各商品 SKU 数合计', tone: '' },
+          { label: '库存合计', value: formatNumber(summary.stockTotal), hint: '所有 SKU 库存相加；未上报不补 0', tone: '' },
+          { label: '缺货商品', value: formatNumber(outOfStockCount), hint: '库存 = 0 的商品', tone: outOfStockCount > 0 ? 'danger' : '' },
+          { label: '已接店铺', value: '1 / 1', hint: '当前选中店铺 / 全部店铺', tone: '' },
         ];
-        summaryHost.innerHTML = kpiCardsHtml(cards);
+        summaryHost.innerHTML = cards.map(card => `<button type="button" class="pm-kpi${card.tone ? ` pm-kpi--${card.tone}` : ''} pm-kpi--static" data-tip="${escapeHtml(card.hint)}"><span>${escapeHtml(card.label)}</span><strong>${escapeHtml(card.value)}</strong><small>${escapeHtml(card.hint)}</small></button>`).join('');
         summaryHost.classList.remove('hidden');
       } else {
         summaryHost.innerHTML = '';
@@ -2409,22 +2439,37 @@
       const thumb = typeof window.productThumbHtml === 'function' ? window.productThumbHtml(row, { cls: 'pm-thumb' }) : '';
       const name = escapeHtml(row.title || '');
       const checked = tkSelected.has(String(row.productId)) ? ' checked' : '';
-      return `<tr class="pm-row">
+      // 缺货判定：stockTotal 为 0（或缺失）视为缺货。
+      const isOos = !isMissing(row.stockTotal) && Number(row.stockTotal) === 0;
+      const skuCount = Number(row.skuCount) || 0;
+      // 类目：TikTok 只有 categoryId，无名称。
+      const categoryLabel = row.categoryId ? `类目 ${escapeHtml(row.categoryId)}` : MISSING;
+      const statusToneMap = { ACTIVATE: 'normal', DRAFT: 'warn', DELETED: 'muted' };
+      const statusToneVal = statusToneMap[String(row.status || '').toUpperCase()] || 'neutral';
+      const rowClass = isOos ? 'pm-row pm-row-danger' : 'pm-row';
+      return `<tr class="${rowClass}">
         <td class="pm-check-col"><input type="checkbox" class="tk-pm-row-check" data-tk-item="${escapeHtml(row.productId || '')}"${checked} aria-label="选择商品" /></td>
-        <td class="pm-item-cell">
+        <td class="pm-image-cell">${thumb || '<span class="pm-image-empty">无图</span>'}</td>
+        <td class="pm-product-cell">
           <span class="pm-item-link">
-            ${thumb}
+            ${thumb ? '' : ''}
             <span class="pm-item-text">
               <span class="pm-item-name">${name}${tagHtml}</span>
               <span class="pm-item-meta">#${escapeHtml(row.productId || '')}</span>
             </span>
           </span>
         </td>
-        <td class="pm-num">${productPriceLabel(row)}</td>
-        <td class="pm-num">${escapeHtml(formatNumber(row.skuCount))}</td>
-        <td class="pm-num">${stockText(row)}</td>
-        <td><span class="pm-status pm-status--${statusTone(row.status)}">${escapeHtml(statusText(row))}</span></td>
-        <td class="pm-muted">${escapeHtml(updated)}</td>
+        <td class="pm-col-sku"><div class="pm-sku-cell"><div class="pm-sku-info"><span class="pm-sku-code">${skuCount} 个规格</span><small>${escapeHtml(row.skus && row.skus.length ? row.skus.slice(0, 2).map(s => s.sellerSku || s.skuId).filter(Boolean).join(' / ') || '默认规格' : '默认规格')}${row.skus && row.skus.length > 2 ? ' …' : ''}</small></div></div></td>
+        <td class="pm-col-category"><span>${categoryLabel}</span><small>${badge(statusText(row), statusToneVal === 'normal' ? 'success' : 'neutral')}</small></td>
+        <td class="pm-num pm-col-price"><b>${productPriceLabel(row)}</b><small class="pm-muted">${skuCount} 个规格原价</small></td>
+        <td class="pm-num pm-col-promotion">${MISSING}</td>
+        <td class="pm-col-period">${MISSING}</td>
+        <td class="pm-num pm-col-stock">${metric('库存合计', formatNumber(row.stockTotal), '同一商品下全部 SKU 的库存合计', isOos ? 'danger' : '')}${isOos ? '<small class="pm-text-danger">缺货</small>' : ''}</td>
+        <td class="pm-col-sales">${metric('销量', MISSING, 'TikTok 商品接口（Product Basic）不返回销量')}${metric('销售额', MISSING, 'TikTok 商品接口（Product Basic）不返回销售额')}${metric('浏览', MISSING, 'TikTok 商品接口（Product Basic）不返回浏览量')}</td>
+        <td class="pm-col-ads">${metric('花费', MISSING, 'TikTok 商品接口（Product Basic）不返回广告花费')}${metric('GMV', MISSING, 'TikTok 商品接口（Product Basic）不返回广告 GMV')}${metric('ROAS', MISSING, 'TikTok 商品接口（Product Basic）不返回广告 ROAS')}</td>
+        <td class="pm-col-rating">${metric('评分', MISSING, 'TikTok 商品接口（Product Basic）不返回商品评分')}${metric('评价', MISSING, 'TikTok 商品接口（Product Basic）不返回评价数')}</td>
+        <td class="pm-updated">${escapeHtml(updated)}</td>
+        <td class="pm-actions"><button type="button" class="pm-link" data-tk-product-detail="${escapeHtml(row.productId || '')}">详情</button></td>
       </tr>`;
     };
     const cardHtml = (row) => {
@@ -2449,8 +2494,8 @@
       ? '<div class="pm-grid-empty">这家店还没有商品快照。请先同步 TikTok 商品（Product Basic），再回来刷新。</div>'
       : '<div class="pm-grid-empty">没有匹配当前筛选条件的商品。</div>';
     const emptyRowHtml = !rows.length
-      ? '<tr><td colspan="7" class="empty">这家店还没有商品快照。请先同步 TikTok 商品（Product Basic），再回来刷新。</td></tr>'
-      : '<tr><td colspan="7" class="empty">没有匹配当前筛选条件的商品。</td></tr>';
+      ? '<tr><td colspan="14" class="empty">这家店还没有商品快照。请先同步 TikTok 商品（Product Basic），再回来刷新。</td></tr>'
+      : '<tr><td colspan="14" class="empty">没有匹配当前筛选条件的商品。</td></tr>';
 
     body.innerHTML = tableRows.length ? tableRows.map(rowHtml).join('') : emptyRowHtml;
     if (gridHost) {
@@ -2552,6 +2597,41 @@
   }
 
   // ── TikTok 产品管理四页签：页签切换 / 按店铺看 / 风险诊断 / 批量操作 ────────
+
+  /** 打开 TikTok 商品详情弹窗：图 + 名称 + ID + 状态 + 价格区间 + SKU 明细。 */
+  function openTkProductDetail(productId) {
+    const modal = document.querySelector('#tkProductDetailModal');
+    const title = document.querySelector('#tkProductDetailTitle');
+    const sub = document.querySelector('#tkProductDetailSub');
+    const body = document.querySelector('#tkProductDetailBody');
+    if (!modal || !body) return;
+    const rows = (currentProductCatalog && currentProductCatalog.rows) || [];
+    const row = rows.find(r => String(r.productId) === String(productId));
+    if (!row) {
+      if (title) title.textContent = '商品详情';
+      if (sub) sub.textContent = '';
+      body.innerHTML = '<p class="content-meta">未找到该商品快照，请刷新后重试。</p>';
+      modal.classList.remove('hidden');
+      return;
+    }
+    const name = escapeHtml(row.title || '');
+    const statusMap = { ACTIVATE: '在售', DRAFT: '草稿', DELETED: '已删除', SELLER_DEACTIVATED: '停售' };
+    const status = statusMap[String(row.status || '').toUpperCase()] || productStatusLabel(row.status);
+    const thumb = typeof window.productThumbHtml === 'function' ? window.productThumbHtml(row, { cls: 'pm-thumb' }) : '';
+    const skuDetail = productSkuCell(row);
+    if (title) title.textContent = name;
+    if (sub) sub.textContent = `#${escapeHtml(String(row.productId || ''))} · ${escapeHtml(status)}`;
+    body.innerHTML = `<div class="tk-product-detail">
+      <div class="tk-product-detail-head">${thumb}<div><div class="tk-product-detail-price">${productPriceLabel(row)}</div><div class="tk-product-detail-meta">SKU ${escapeHtml(formatNumber(row.skuCount))} · 库存 ${escapeHtml(formatNumber(row.stockTotal))}</div></div></div>
+      <div class="tk-product-detail-section"><h3>SKU 明细</h3>${skuDetail}</div>
+    </div>`;
+    modal.classList.remove('hidden');
+  }
+
+  function closeTkProductDetail() {
+    const modal = document.querySelector('#tkProductDetailModal');
+    if (modal) modal.classList.add('hidden');
+  }
 
   /** 切换页签（items | shops | discounts | risks）。 */
   function setTkPmTab(tab) {
@@ -2878,5 +2958,5 @@
   const exportHealthCsv = () => exportDomTable('tiktokHealthHead', 'tiktokHealthBody', `tiktok-health-${dateStamp()}.csv`);
   const exportCreatorsCsv = () => exportDomTable('tiktokCreatorsHead', 'tiktokCreatorsBody', `tiktok-creators-${dateStamp()}.csv`);
 
-  window.TikTokUI = { render, renderDiagnosis, renderAds, renderAdsDiagnosis, renderAdsDetails, renderHealth, renderCreators, renderLive, renderFunnel, exportCsv, exportFunnelCsv, renderOrders, exportOrdersCsv, openTikTokOrderDetail, renderProductCatalog, applyProductCatalogFilter, exportProductCatalogCsv, setTableState, exportAdsCsv, exportLiveCsv, exportStoreDiagnosisCsv, exportAdsDiagnosisCsv, exportAdsDetailsCsv, exportHealthCsv, exportCreatorsCsv, setTkViewMode, setTkStatusFilter, setTkPmTab, renderTkShopSummary, renderTkRisk, setTkQuick, setTkCategoryFilter, setTkPmPage, setTkPmPageSize, tkPmPrev, tkPmNext, tkSelectedAdd, tkSelectedDel, syncTkSelection, toggleTkSelectAll, runTkBulk };
+  window.TikTokUI = { render, renderDiagnosis, renderAds, renderAdsDiagnosis, renderAdsDetails, renderHealth, renderCreators, renderLive, renderFunnel, exportCsv, exportFunnelCsv, renderOrders, exportOrdersCsv, openTikTokOrderDetail, renderProductCatalog, applyProductCatalogFilter, exportProductCatalogCsv, setTableState, exportAdsCsv, exportLiveCsv, exportStoreDiagnosisCsv, exportAdsDiagnosisCsv, exportAdsDetailsCsv, exportHealthCsv, exportCreatorsCsv, setTkViewMode, setTkStatusFilter, setTkPmTab, renderTkShopSummary, renderTkRisk, setTkQuick, setTkCategoryFilter, setTkPmPage, setTkPmPageSize, tkPmPrev, tkPmNext, tkSelectedAdd, tkSelectedDel, syncTkSelection, toggleTkSelectAll, runTkBulk, openTkProductDetail, closeTkProductDetail };
 })();

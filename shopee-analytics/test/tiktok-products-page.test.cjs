@@ -134,7 +134,7 @@ const sampleRows = [
   ui.renderProductCatalog(result);
   const head = byId('tkPmHead').innerHTML;
   const body = byId('tkPmBody').innerHTML;
-  assert.strictEqual((head.match(/<th/g) || []).length, 7, '表头应有 7 列（含复选框）');
+  assert.strictEqual((head.match(/<th/g) || []).length, 14, '表头应有 14 列（含复选框，对齐 Shopee 商品明细格式）');
   assert.match(body, /Redragon M933 Wireless Mouse/, '应渲染商品名称');
   assert.match(body, /在售/, '状态应显示中文「在售」');
   assert.match(body, /189,000 – 199,000 IDR/, '售价应显示区间与币种');
