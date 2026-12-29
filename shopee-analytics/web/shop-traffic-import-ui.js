@@ -241,11 +241,16 @@
    *   「是哪一次导入把它放进去的」——
    *   这一块答的就是那个。
    */
-  async function loadImportHistory() {
+  let historyShopId = null;
+
+  async function loadImportHistory(shopId) {
     const rows = document.querySelector('#trafficImportHistoryRows');
     if (!rows) return;
     try {
-      const response = await fetch('/api/shopee-analytics/shop-traffic/imports?limit=40', {
+      if (shopId !== undefined) historyShopId = shopId || null;
+      const params = new URLSearchParams({ limit: '40' });
+      if (historyShopId) params.set('shop_id', String(historyShopId));
+      const response = await fetch(`/api/shopee-analytics/shop-traffic/imports?${params}`, {
         headers: { accept: 'application/json' },
       });
       const payload = await response.json().catch(() => ({}));
@@ -374,17 +379,10 @@
   fileInput.addEventListener('change', () => runPreview());
 
   // ★ 历史 ——
+  //   历史表已收进「导入历史」弹窗：打开哪家店就读哪一家，
+  //   页面一进来不再预读（预读出来的会是全部店铺的记录）。
   document.querySelector('#refreshTrafficImportHistoryBtn')
     ?.addEventListener('click', () => loadImportHistory());
-  // ★ 页面一进来就读一次 ——
-  if (document.querySelector('#trafficImportHistoryRows')) loadImportHistory();
-  // ★ 切到「数据状态」页时也读一次 ——
-  //   那张表在那一页里，
-  //   页面一进来的时候它还藏着，读到的也是旧的。
-  //   这里挂一个钩子，切过去时再读。
-  window.addEventListener('shopee:view-changed', event => {
-    if (event.detail && event.detail.view === 'status') loadImportHistory();
-  });
 
   // ★ 换了店，之前读的那些就不作数了 ——
   //   那是给另一家店的数（或者是按别的店名认出来的）。
@@ -405,6 +403,11 @@
       if (shops) fillShops(shops);
       else if (window.state && window.state.shops) fillShops(window.state.shops);
       modal && modal.classList.remove('hidden');
+    },
+    // 按店铺读导入历史（数据状态页操作列的「导入历史」）。
+    loadHistory(shopId) {
+      historyShopId = shopId ? String(shopId) : null;
+      return loadImportHistory(shopId || null);
     },
   };
 })();

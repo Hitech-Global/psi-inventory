@@ -203,11 +203,16 @@
     });
   }
 
-  async function loadImportHistory() {
+  let historyShopId = null;
+
+  async function loadImportHistory(shopId) {
     const rows = document.querySelector('#livestreamImportHistoryRows');
     if (!rows) return;
     try {
-      const response = await fetch('/api/shopee-analytics/shop-livestream/imports?limit=40', {
+      if (shopId !== undefined) historyShopId = shopId || null;
+      const params = new URLSearchParams({ limit: '40' });
+      if (historyShopId) params.set('shop_id', String(historyShopId));
+      const response = await fetch(`/api/shopee-analytics/shop-livestream/imports?${params}`, {
         headers: { accept: 'application/json' },
       });
       const payload = await response.json().catch(() => ({}));
@@ -320,12 +325,9 @@
 
   fileInput.addEventListener('change', () => runPreview());
 
+  // 历史表已收进「导入历史」弹窗：打开哪家店就读哪一家，页面加载时不再预读。
   document.querySelector('#refreshLivestreamImportHistoryBtn')
     ?.addEventListener('click', () => loadImportHistory());
-  if (document.querySelector('#livestreamImportHistoryRows')) loadImportHistory();
-  window.addEventListener('shopee:view-changed', event => {
-    if (event.detail && event.detail.view === 'status') loadImportHistory();
-  });
 
   targetSelect.addEventListener('change', () => {
     if (fileInput.files && fileInput.files.length) runPreview();
@@ -341,6 +343,11 @@
       if (shops) fillShops(shops);
       else if (window.state && window.state.shops) fillShops(window.state.shops);
       modal && modal.classList.remove('hidden');
+    },
+    // 按店铺读导入历史（数据状态页操作列的「导入历史」）。
+    loadHistory(shopId) {
+      historyShopId = shopId ? String(shopId) : null;
+      return loadImportHistory(shopId || null);
     },
   };
 })();

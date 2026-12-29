@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="google" content="notranslate">
   <title>电商运营系统</title>
-  <link rel="stylesheet" href="/styles.css?v=20261229-shopee-nav-order-v1&status-hig=1&status-single=1&status-merged=1">
+  <link rel="stylesheet" href="/styles.css?v=20261229-shopee-nav-order-v1&status-hig=1&status-single=1&status-merged=1&status-history=1">
   <link rel="stylesheet" href="/platform-connections-console.css?v=20261225-topbar-bell-v17">
   <link rel="stylesheet" href="/overview-dashboard.css?v=20261228-overview-dashboard-v1">
 </head>
@@ -2406,85 +2406,6 @@
 
       </section>
 
-      <details id="statusExtraDetails" class="status-fold">
-        <summary>导入说明与导入中心</summary>
-        <div id="statusExtraHost"></div>
-      </details>
-
-      <details id="statusHistoryDetails" class="status-fold">
-        <summary>导入历史</summary>
-        <div class="status-fold-body">
-
-      <!-- 访客数据的导入历史 ——
-           数一旦看着不对，第一个要问的是「是哪一次导入把它放进去的」。
-           这一块答的就是那个。 -->
-      <section class="panel opt-panel status-history-panel">
-        <div class="panel-head">
-          <div>
-            <h2>访客数据导入历史</h2>
-            <p>访客数据只能从卖家中心的导出进来 —— 平台的接口取不到。这里记着每一次导入：哪个文件、哪一家店、盖掉了多少天。</p>
-          </div>
-          <div class="panel-head-actions">
-            <button id="refreshTrafficImportHistoryBtn" class="ghost" type="button">刷新</button>
-          </div>
-        </div>
-        <div class="table-wrap status-table-wrap">
-          <table>
-            <thead>
-              <tr>
-                <th>时间</th>
-                <th>店铺</th>
-                <th>文件</th>
-                <th>认店方式</th>
-                <th>覆盖区间</th>
-                <th>天数</th>
-                <th>覆盖 / 新增</th>
-                <th>导入人</th>
-              </tr>
-            </thead>
-            <tbody id="trafficImportHistoryRows">
-              <tr><td colspan="8" class="empty">还没有导入记录。</td></tr>
-            </tbody>
-          </table>
-        </div>
-      </section>
-
-      <!-- 直播报表的导入历史 ——
-           平台把店铺级直播日报只给了 Brand Portal（品牌主体），
-           普通店只能从卖家中心导出后导入。 -->
-      <section class="panel opt-panel status-history-panel">
-        <div class="panel-head">
-          <div>
-            <h2>直播报表导入历史</h2>
-            <p>店铺级直播日报只有 Brand Portal 的接口能给，普通店只能从卖家中心导出后导入。这里记着每一次导入：哪个文件、哪一家店、盖掉了多少天。</p>
-          </div>
-          <div class="panel-head-actions">
-            <button id="refreshLivestreamImportHistoryBtn" class="ghost" type="button">刷新</button>
-          </div>
-        </div>
-        <div class="table-wrap status-table-wrap">
-          <table>
-            <thead>
-              <tr>
-                <th>时间</th>
-                <th>店铺</th>
-                <th>文件</th>
-                <th>认店方式</th>
-                <th>覆盖区间</th>
-                <th>天数</th>
-                <th>覆盖 / 新增</th>
-                <th>导入人</th>
-              </tr>
-            </thead>
-            <tbody id="livestreamImportHistoryRows">
-              <tr><td colspan="8" class="empty">还没有导入记录。</td></tr>
-            </tbody>
-          </table>
-        </div>
-      </section>
-        </div>
-      </details>
-
       <section id="systemStatus" class="status-panel hidden">
         <div class="status-panel-head">
           <div>
@@ -2673,7 +2594,7 @@
   <script src="/country-names-v1.js" defer></script>
   <script src="/shop-tag-v1.js" defer></script>
   <script src="/page-size-ui-v1.js" defer></script>
-  <script src="/app.js?v=20261229-shopee-nav-order-v1&status-hig=1&status-single=1&status-merged=1" defer></script>
+  <script src="/app.js?v=20261229-shopee-nav-order-v1&status-hig=1&status-single=1&status-merged=1&status-history=1" defer></script>
   <script src="/overview-dashboard-v1.js?v=20261228-overview-dashboard-v1" defer></script>
   <script src="/tiktok-overview-dashboard-v1.js?v=20261229-tiktok-overview-v1" defer></script>
   <script src="/shop-select-ui-v2.js" defer></script>
@@ -2695,10 +2616,10 @@
   <!-- platform-connections-ui-v1.js / tiktok-ui-v1.js 已改为按需加载：
        在进入对应视图（平台接入 / TikTok 页签）时由 app.js 动态注入。 -->
   <script src="/ad-group-import-async.js" defer></script>
-  <script src="/shop-traffic-import-ui.js" defer></script>
-  <script src="/shop-livestream-import-ui.js" defer></script>
+  <script src="/shop-traffic-import-ui.js?v=20261229-status-history-1" defer></script>
+  <script src="/shop-livestream-import-ui.js?v=20261229-status-history-1" defer></script>
   <script src="/docs-menu-v1.js" defer></script>
-  <script src="/optimization-ui.js?v=20261229-status-hig-1&status-single=1&status-merged=1" defer></script>
+  <script src="/optimization-ui.js?v=20261229-status-hig-1&status-single=1&status-merged=1&status-history=1" defer></script>
   <!-- 点订单号弹窗：订单信息 + 商品明细 + 费用拆分。
        费用是点开时由后端实时向 Shopee ERP 结算接口取的，抓不到只写原因。 -->
   <!-- 健康表「事件 N 条 →」：点开用弹窗看这家店的绩效与违规事件，不切页签、不改顶部筛选。 -->
@@ -3007,6 +2928,90 @@
       </div>
       <div id="shopLivestreamPreview" class="ad-group-batch-list empty-inline">尚未选择文件。预览不会写入数据。</div>
       <div id="shopLivestreamResult" class="product-ad-detail empty-inline"></div>
+    </section>
+  </div>
+
+  <!-- 导入历史 ——
+       操作列的「导入历史」按店铺打开这一层。
+       访客数据与直播报表都只能从卖家中心导出后导入，
+       这里记着每一次导入：哪个文件、盖掉了多少天。 -->
+  <div id="statusHistoryModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="statusHistoryTitle">
+    <section class="ad-group-modal status-history-modal">
+      <div class="panel-head">
+        <div>
+          <h2 id="statusHistoryTitle">导入历史</h2>
+          <p id="statusHistorySub">访客数据只能从卖家中心的导出进来，直播报表只有 Brand Portal 的接口能给。这里记着每一次导入：哪个文件、盖掉了多少天。</p>
+        </div>
+        <button id="closeStatusHistoryBtn" class="ghost" type="button">关闭</button>
+      </div>
+
+      <!-- 访客数据的导入历史 ——
+           数一旦看着不对，第一个要问的是「是哪一次导入把它放进去的」。
+           这一块答的就是那个。 -->
+      <div class="status-history-block">
+        <div class="panel-head">
+          <div>
+            <h2>访客数据导入历史</h2>
+            <p>访客数据只能从卖家中心的导出进来 —— 平台的接口取不到。</p>
+          </div>
+          <div class="panel-head-actions">
+            <button id="refreshTrafficImportHistoryBtn" class="ghost" type="button">刷新</button>
+          </div>
+        </div>
+        <div class="table-wrap status-table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>时间</th>
+                <th>店铺</th>
+                <th>文件</th>
+                <th>认店方式</th>
+                <th>覆盖区间</th>
+                <th>天数</th>
+                <th>覆盖 / 新增</th>
+                <th>导入人</th>
+              </tr>
+            </thead>
+            <tbody id="trafficImportHistoryRows">
+              <tr><td colspan="8" class="empty">还没有导入记录。</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- 直播报表的导入历史 ——
+           平台把店铺级直播日报只给了 Brand Portal（品牌主体），
+           普通店只能从卖家中心导出后导入。 -->
+      <div class="status-history-block">
+        <div class="panel-head">
+          <div>
+            <h2>直播报表导入历史</h2>
+            <p>店铺级直播日报只有 Brand Portal 的接口能给，普通店只能从卖家中心导出后导入。</p>
+          </div>
+          <div class="panel-head-actions">
+            <button id="refreshLivestreamImportHistoryBtn" class="ghost" type="button">刷新</button>
+          </div>
+        </div>
+        <div class="table-wrap status-table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>时间</th>
+                <th>店铺</th>
+                <th>文件</th>
+                <th>认店方式</th>
+                <th>覆盖区间</th>
+                <th>天数</th>
+                <th>覆盖 / 新增</th>
+                <th>导入人</th>
+              </tr>
+            </thead>
+            <tbody id="livestreamImportHistoryRows">
+              <tr><td colspan="8" class="empty">还没有导入记录。</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
     </section>
   </div>
 

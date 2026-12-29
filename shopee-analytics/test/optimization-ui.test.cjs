@@ -37,16 +37,19 @@ const test = () => {
   assert(app.includes('status-domain-detail-reason'), 'freshness reason block missing');
   assert(app.includes("tone-${meta.tone}"), 'freshness state tones applied');
 
-  // P1-③ 导入中心：入口 + 无端点原因
-  assert(ui.includes('ensureImportCenter'), 'import center exists');
-  assert(ui.includes('openShopTrafficImportBtn'), 'visitor import wired to existing modal');
-  assert(ui.includes('openSellerCentreAdImportBtn'), 'ad report import wired to existing modal');
-  assert(ui.includes('openStatusImportBtn'), 'general import wired to existing modal');
-  assert(ui.includes('Brand Ads') && ui.includes('Live Ads'), 'no-endpoint ad channels explained');
-  assert(ui.includes('无接口'), 'explains why export/import is the only way');
-  assert(ui.includes('openShopLivestreamImportBtn'), 'livestream report import wired to existing modal');
+  // 数据导入中心与表格下方折叠区已移除：导入入口统一在顶部操作条，
+  // 导入历史收进操作列的「导入历史」弹窗（按店铺查看访客 / 直播记录）。
+  assert(!ui.includes('ensureImportCenter'), 'import center removed from status view');
+  assert(!index.includes('statusExtraDetails'), 'import center fold removed');
+  assert(!index.includes('statusHistoryDetails'), 'import history fold removed');
+  assert(index.includes('id="statusHistoryModal"'), 'import history modal present');
+  assert(index.includes('id="trafficImportHistoryRows"'), 'visitor history table lives in modal');
+  assert(index.includes('id="livestreamImportHistoryRows"'), 'livestream history table lives in modal');
+  assert(app.includes('data-history-shop'), 'history button in actions column');
+  assert(app.includes('openStatusImportHistory'), 'history modal opener present');
+  assert(app.includes('导入历史'), 'history action label present');
+  assert(index.includes('openShopTrafficImportBtn') && index.includes('openShopLivestreamImportBtn'), 'top import entries kept');
   assert(css.includes('.tone-bad'), 'expired/never states use a distinct danger tone');
-  assert(ui.includes('href="#platformShopeeApps"'), 'Brand Portal guide links to the authorization table above');
   // 数据健康矩阵已合并到「系统设置 → 平台接入 → Shopee」子页签，不再挂在数据状态页顶部。
   assert(ui.includes("document.getElementById('platformPanelShopee')"), 'health matrix mounts inside the platform Shopee tab');
   assert(ui.includes("document.getElementById('shopeeCapabilityGuide')"), 'health matrix sits ahead of the capability guide');
@@ -58,7 +61,7 @@ const test = () => {
 
   // 样式到位
   assert(css.includes('.opt-panel'), 'opt panel styles');
-  assert(css.includes('.opt-import-grid'), 'import center styles');
+  assert(css.includes('.status-history-modal'), 'history modal styles');
   assert(css.includes('.opt-import-btn'), 'import button styles');
 };
 

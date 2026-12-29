@@ -5173,6 +5173,7 @@ function renderStatusPortfolio(data) {
         <td>${lastAny}</td>
         <td class="status-actions">
           <button type="button" class="ghost status-import" data-import-shop="${escapeHtml(shopId)}" data-import-shop-name="${escapeHtml(name)}">数据导入</button>
+          <button type="button" class="ghost status-history" data-history-shop="${escapeHtml(shopId)}" data-history-shop-name="${escapeHtml(name)}">导入历史</button>
         </td>
       </tr>
       <tr class="status-domain-detail-row hidden" data-domain-detail="${escapeHtml(shopId)}">
@@ -5200,8 +5201,8 @@ function renderStatusPortfolio(data) {
 
   $$('[data-status-shop]').forEach(row => {
     row.addEventListener('click', event => {
-      // 「去授权」「数据导入」「域明细展开」都不是下钻，别顺带改了筛选。
-      if (event.target.closest('[data-authorize-shop],[data-import-shop],[data-domain-toggle],[data-import-btn],.opt-fresh-link')) return;
+      // 「去授权」「数据导入」「导入历史」「域明细展开」都不是下钻，别顺带改了筛选。
+      if (event.target.closest('[data-authorize-shop],[data-import-shop],[data-history-shop],[data-domain-toggle],[data-import-btn],.opt-fresh-link')) return;
       $('#shopSelect').value = row.dataset.statusShop;
       updateSingleShopPrompts();
       loadSystemStatus();
@@ -5227,6 +5228,32 @@ function renderStatusPortfolio(data) {
       );
     });
   });
+  // 「导入历史」：按这家店打开历史窗口（访客数据 + 直播报表）。
+  $$('[data-history-shop]').forEach(button => {
+    button.addEventListener('click', event => {
+      event.stopPropagation();
+      openStatusImportHistory(button.dataset.historyShop, button.dataset.historyShopName || '');
+    });
+  });
+}
+
+/**
+ * 打开某家店的导入历史。
+ * 原来这两张历史表排在数据状态页最下方，页面被拉得很长；
+ * 现在收进操作列的「导入历史」，按店铺只看这一家的记录。
+ */
+function openStatusImportHistory(shopId, shopName) {
+  const modal = document.getElementById('statusHistoryModal');
+  if (!modal) return;
+  const sub = document.getElementById('statusHistorySub');
+  if (sub) {
+    sub.textContent = `${shopName || `#${shopId}`} · 访客数据与直播报表的每一次导入都在这里 —— 哪个文件、盖掉了多少天。`;
+  }
+  modal.classList.remove('hidden');
+  const trafficLoader = window.ShopeeTrafficImport && window.ShopeeTrafficImport.loadHistory;
+  if (typeof trafficLoader === 'function') trafficLoader(shopId);
+  const livestreamLoader = window.ShopeeLivestreamImport && window.ShopeeLivestreamImport.loadHistory;
+  if (typeof livestreamLoader === 'function') livestreamLoader(shopId);
 }
 
 async function loadStatusPortfolio() {
@@ -6680,6 +6707,18 @@ $('#refreshStatusBtn').addEventListener('click', loadSystemStatus);
 $('#refreshStatusPortfolioBtn').addEventListener('click', loadStatusPortfolio);
 $('#openAdGroupImportBtn').addEventListener('click', () => $('#adGroupImportModal').classList.remove('hidden'));
 $('#closeAdGroupImportBtn').addEventListener('click', () => $('#adGroupImportModal').classList.add('hidden'));
+(() => {
+  const modal = document.getElementById('statusHistoryModal');
+  if (!modal) return;
+  const close = document.getElementById('closeStatusHistoryBtn');
+  if (close) close.addEventListener('click', () => modal.classList.add('hidden'));
+  modal.addEventListener('click', event => {
+    if (event.target === modal) modal.classList.add('hidden');
+  });
+  document.addEventListener('keydown', event => {
+    if (event.key === 'Escape' && !modal.classList.contains('hidden')) modal.classList.add('hidden');
+  });
+})();
 $('#adGroupPreviewBtn').addEventListener('click', () => previewAdGroupBatch().catch(error => { $('#adGroupImportResult').textContent = error.message; }));
 $('#adGroupImportBtn').addEventListener('click', () => confirmAdGroupBatch().catch(error => { $('#adGroupImportResult').textContent = error.message; }));
 $('#adGroupResumeBtn').addEventListener('click', () => confirmAdGroupBatch({ resume: true }).catch(error => { $('#adGroupImportResult').textContent = error.message; }));
