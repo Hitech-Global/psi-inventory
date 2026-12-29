@@ -19057,7 +19057,10 @@ function resolvePaymentSourceRow(raw, ctx, pr) {
   // 关联 CI：source_ci_id 指向的 CI（运营 CI 或历史 CI）；历史 CI 来源则自身即 CI
   let ciCtx = ciId ? ((safeCtx.ciById && safeCtx.ciById[ciId]) || (safeCtx.hciById && safeCtx.hciById[ciId]) || null) : null;
   if (!ciCtx && (st === 'ci' || st === 'historical_ci')) ciCtx = own;
-  const termsSrc = ciCtx || own;
+  // A linked CI identifies the shipment, not the logistics provider's credit terms.
+  const fee = String(raw && raw.fee_type || '').trim();
+  const expense = st === 'logistics' || ['freight','customs_clearance','port_charges','delivery','warehouse','other_local','duty','inspection'].includes(fee);
+  const termsSrc = expense ? null : (ciCtx || own);
   const rawTerms = termsSrc ? termsSrc.payment_terms : '';
   const creditDays = termsSrc ? termsSrc.credit_days : 0;
   const isLinked = !!(raw && raw.payable_item_id);
@@ -19074,7 +19077,7 @@ function resolvePaymentSourceRow(raw, ctx, pr) {
     payment_terms: String(rawTerms || ''),
     credit_days: Number(creditDays) || 0,
     payment_terms_display: formatPaymentTermsDisplay(rawTerms, creditDays)
-      || (pr ? formatPaymentTermsDisplay(pr.payment_terms, '') : ''),
+      || (expense ? '—' : (pr ? formatPaymentTermsDisplay(pr.payment_terms, '') : '')),
     fee_type: isLinked ? String(raw.fee_type || '') : '',
     fee_type_label: isLinked ? (PAY_SOURCE_FEE_TYPE_LABEL[String(raw.fee_type || '')] || String(raw.fee_type || '')) : '',
     currency: isLinked ? String(raw.currency || '') : (pr ? String(pr.currency || '') : ''),
@@ -19095,7 +19098,8 @@ function summarizePaymentSources(sources) {
     source_nos_display: compactSourceNos(list.map(s => s.source_no)),
     related_ci_nos: map(s => s.related_ci_no),
     related_ci_nos_display: compactSourceNos(list.map(s => s.related_ci_no)),
-    payment_terms_display: compactSourceNos(list.map(s => s.payment_terms_display)),
+    payment_terms_display: compactSourceNos(list.map(s => s.payment_terms_display).filter(t => t !== '—'))
+      || (list.some(s => s.payment_terms_display === '—') ? '—' : ''),
     fee_nos: map(s => s.fee_no),
     source_types: map(s => s.source_type),
     source_types_display: compactSourceNos(list.map(s => s.source_type_label), 3)
