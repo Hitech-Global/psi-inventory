@@ -4,7 +4,7 @@
  * TikTok 导航各页面 · 参照 Shopee 页面版式的契约测试。
  *
  * 锁住这几件事，避免以后改版又把它们改回去：
- *   1. 侧栏 TikTok 分组按 Shopee 的动线排序（经营 → 产品 → 订单 → 诊断 → 广告 → 漏斗 → 健康/达人）；
+ *   1. 侧栏 TikTok 分组按 Shopee 的动线排序（经营 → 产品 → 订单 → 店铺活动 → 诊断 → 广告 → 漏斗 → 健康/达人 → API 明细）；
  *   2. 每个 TikTok 页面都有统一的页头（tk-page-head：标题 + 说明 + 操作）；
  *   3. 汇总卡片用的 kpi-card 样式真的存在（此前只有类名没有样式，卡片被摊成一行字）；
  *   4. 订单页汇总不再挂 health-summary（那会把卡片竖排成一条窄列），改用订单量 / 营业额两行；
@@ -30,9 +30,9 @@ const langs = read('web/i18n-langs-v1.js');
   assert.ok(group, '找不到 TikTok 侧栏分组');
   const views = [...group[1].matchAll(/data-view="(tiktok[^"]*)"/g)].map(m => m[1]);
   assert.deepStrictEqual(views, [
-    'tiktok', 'tiktok-products', 'tiktok-orders', 'tiktok-store', 'tiktok-ads',
-    'tiktok-funnel', 'tiktok-health', 'tiktok-creators', 'tiktok-promotions', 'tiktok-openapi',
-  ], 'TikTok 侧栏顺序：经营 → 产品 → 订单 → 诊断 → 广告 → 漏斗 → 健康/达人 → 促销 → API 明细');
+    'tiktok', 'tiktok-products', 'tiktok-orders', 'tiktok-promotions', 'tiktok-store', 'tiktok-ads',
+    'tiktok-funnel', 'tiktok-health', 'tiktok-creators', 'tiktok-openapi',
+  ], 'TikTok 侧栏顺序：经营 → 产品 → 订单 → 店铺活动 → 诊断 → 广告 → 漏斗 → 健康/达人 → API 明细');
 }
 
 // ── 2. 每个页面都有统一页头 ─────────────────────────────────────
