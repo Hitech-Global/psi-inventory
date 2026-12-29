@@ -376,7 +376,10 @@ function couponDiscountSummary(raw) {
     return `${d.percentage || '?'}% OFF${cap}`;
   }
   if (d.type === 'AMOUNT_OFF') {
-    return `减 ${d.amount || d.value || '?'}${d.currency ? ' ' + d.currency : ''}`;
+    const reduction = d.reduction_amount || d.discount_amount || d;
+    const amount = reduction.amount ?? reduction.value ?? d.amount ?? d.value ?? '?';
+    const currency = reduction.currency || d.currency || '';
+    return `减 ${amount}${currency ? ' ' + currency : ''}`;
   }
   return collectDiscountHints(d).join(' · ') || '-';
 }
@@ -384,8 +387,10 @@ function couponThresholdSummary(raw) {
   const t = raw && raw.threshold;
   if (!t || typeof t !== 'object') return '-';
   if (t.type === 'NONE') return '无门槛';
-  const amount = t.amount || t.value || t.threshold_value;
-  return `${t.type}${amount ? ' ' + amount : ''}`;
+  const min = t.min_spend || t;
+  const amount = min.amount ?? min.value ?? t.threshold_value;
+  const currency = min.currency || t.currency || '';
+  return `满 ${amount ?? '?'}${currency ? ' ' + currency : ''}`;
 }
 function usageSummary(limits) {
   if (!limits || typeof limits !== 'object') return '-';

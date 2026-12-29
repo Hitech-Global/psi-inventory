@@ -75,6 +75,13 @@ test('优惠券规范化补全折扣、门槛、适用范围、用量与领取�
   assert.match(coupon.usageSummary, /总领取 200/);
   assert.match(coupon.redemptionSummary, /领取后 7 天/);
   assert.equal(coupon.targetSegmentLabel, '新客');
+
+  const amountOff = normalizePromotionCoupon({
+    status: 'EXPIRED', discount: { type: 'AMOUNT_OFF', reduction_amount: { amount: '30', currency: '฿' } },
+    threshold: { type: 'MIN_SPEND', min_spend: { amount: '200', currency: '฿' } },
+  });
+  assert.equal(amountOff.discountSummary, '减 30 ฿');
+  assert.equal(amountOff.thresholdSummary, '满 200 ฿');
 });
 
 test('loadPromotions 聚合已落库活动与优惠券并附同步状态', async () => {
