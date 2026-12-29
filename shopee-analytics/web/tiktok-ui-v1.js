@@ -2260,16 +2260,31 @@
     return `<div class="tiktok-product-skus">${shown}${rest}</div>`;
   }
 
-  // ★ 状态 Tab 当前值（Shopee 布局）。由 app.js 的状态 Tab 点击更新。
-  let tkStatusFilter = '';
-  let tkViewMode = 'list'; // list | grid
+  // ★ TikTok 产品管理四页签状态（商品明细 / 按店铺看 / 折扣活动 / 风险诊断）。
+  let tkStatusFilter = '';    // 商品状态筛选（下拉）
+  let tkViewMode = 'list';    // list | grid
+  let tkPmTab = 'items';      // items | shops | discounts | risks
+  let tkCategoryFilter = '';  // 类目筛选（categoryId）
+  let tkQuick = '';           // 快捷筛选：out_of_stock | draft | deleted
+  let tkPmPage = 1;
+  let tkPmPageSize = 20;
+  let tkSelected = new Set(); // 批量选中的商品 ID
 
   function filterProductCatalogRows(rows) {
     const search = document.querySelector('#tiktokProductsSearch');
     const needle = search ? String(search.value || '').trim().toLowerCase() : '';
     const wanted = String(tkStatusFilter || '').trim().toUpperCase();
+    const cat = String(tkCategoryFilter || '').trim();
     return rows.filter((row) => {
       if (wanted && String(row.status || '').toUpperCase() !== wanted) return false;
+      if (cat && String(row.categoryId || '') !== cat) return false;
+      if (tkQuick === 'out_of_stock') {
+        if (!isMissing(row.stockTotal) && Number(row.stockTotal) > 0) return false;
+      } else if (tkQuick === 'draft') {
+        if (String(row.status || '').toUpperCase() !== 'DRAFT' && !row.hasDraft) return false;
+      } else if (tkQuick === 'deleted') {
+        if (String(row.status || '').toUpperCase() !== 'DELETED') return false;
+      }
       if (!needle) return true;
       if (String(row.title || '').toLowerCase().includes(needle)) return true;
       if (String(row.productId || '').toLowerCase().includes(needle)) return true;
@@ -2295,6 +2310,7 @@
 
     // 表头（Shopee 布局）。
     head.innerHTML = `<tr>
+      <th scope="col" class="pm-check-col"><input type="checkbox" id="tkPmHeadCheckAll" aria-label="全选本页" /></th>
       <th scope="col">商品</th>
       <th scope="col">价格</th>
       <th scope="col">SKU 数</th>
@@ -2324,8 +2340,44 @@
       }
     }
 
-    const tableRows = filterProductCatalogRows(rows);
-    currentProductCatalogRows = tableRows;
+    // ★ 填充类目下拉（TikTok 只有 categoryId，无名称，显示 id）。
+    const catSelect = document.querySelector('#tiktokProductsCategoryFilter');
+    if (catSelect) {
+      const cats = [...new Set(rows.map(r => String(r.categoryId || '').trim()).filter(Boolean))].sort();
+      const current = catSelect.value;
+      catSelect.innerHTML = '<option value="">全部类目</option>'
+        + cats.map(c => `<option value="${escapeHtml(c)}">类目 ${escapeHtml(c)}</option>`).join('');
+      if (current) catSelect.value = current;
+    }
+
+    // ★ 快捷筛选计数（基于原始 rows，不受当前筛选影响）。
+    const quickCounts = {
+      out_of_stock: rows.filter(r => isMissing(r.stockTotal) || Number(r.stockTotal) === 0).length,
+      draft: rows.filter(r => String(r.status || '').toUpperCase() === 'DRAFT' || r.hasDraft).length,
+      deleted: rows.filter(r => String(r.status || '').toUpperCase() === 'DELETED').length,
+    };
+    document.querySelectorAll('[data-tk-quick]').forEach(chip => {
+      const key = chip.dataset.tkQuick;
+      const count = chip.querySelector('b[data-count]');
+      if (count) count.textContent = String(quickCounts[key] || 0);
+      chip.classList.toggle('active', tkQuick === key);
+    });
+
+    const filteredRows = filterProductCatalogRows(rows);
+    currentProductCatalogRows = filteredRows;
+    // ★ 分页。
+    const totalPages = Math.max(1, Math.ceil(filteredRows.length / tkPmPageSize));
+    if (tkPmPage > totalPages) tkPmPage = totalPages;
+    const start = (tkPmPage - 1) * tkPmPageSize;
+    const tableRows = filteredRows.slice(start, start + tkPmPageSize);
+    const pageInfo = document.querySelector('#tkPmPageInfo');
+    if (pageInfo) {
+      pageInfo.textContent = filteredRows.length
+        ? `${formatNumber(start + 1)}–${formatNumber(Math.min(start + tkPmPageSize, filteredRows.length))} / ${formatNumber(filteredRows.length)}`
+        : '0';
+    }
+    const pageSizeSelect = document.querySelector('#tkPmPageSize');
+    if (pageSizeSelect) pageSizeSelect.value = String(tkPmPageSize);
 
     // ★ 状态标签颜色映射。
     const statusTone = (status) => {
@@ -2356,7 +2408,9 @@
       const updated = isMissing(row.updatedAt) ? MISSING : formatDate(row.updatedAt);
       const thumb = typeof window.productThumbHtml === 'function' ? window.productThumbHtml(row, { cls: 'pm-thumb' }) : '';
       const name = escapeHtml(row.title || '');
+      const checked = tkSelected.has(String(row.productId)) ? ' checked' : '';
       return `<tr class="pm-row">
+        <td class="pm-check-col"><input type="checkbox" class="tk-pm-row-check" data-tk-item="${escapeHtml(row.productId || '')}"${checked} aria-label="选择商品" /></td>
         <td class="pm-item-cell">
           <span class="pm-item-link">
             ${thumb}
@@ -2395,8 +2449,8 @@
       ? '<div class="pm-grid-empty">这家店还没有商品快照。请先同步 TikTok 商品（Product Basic），再回来刷新。</div>'
       : '<div class="pm-grid-empty">没有匹配当前筛选条件的商品。</div>';
     const emptyRowHtml = !rows.length
-      ? '<tr><td colspan="6" class="empty">这家店还没有商品快照。请先同步 TikTok 商品（Product Basic），再回来刷新。</td></tr>'
-      : '<tr><td colspan="6" class="empty">没有匹配当前筛选条件的商品。</td></tr>';
+      ? '<tr><td colspan="7" class="empty">这家店还没有商品快照。请先同步 TikTok 商品（Product Basic），再回来刷新。</td></tr>'
+      : '<tr><td colspan="7" class="empty">没有匹配当前筛选条件的商品。</td></tr>';
 
     body.innerHTML = tableRows.length ? tableRows.map(rowHtml).join('') : emptyRowHtml;
     if (gridHost) {
@@ -2406,7 +2460,7 @@
 
     if (countHost) {
       countHost.textContent = rows.length
-        ? `显示 ${formatNumber(tableRows.length)} / ${formatNumber(rows.length)} 个商品`
+        ? `显示 ${formatNumber(tableRows.length)} / ${formatNumber(filteredRows.length)} 个商品`
         : '';
     }
 
@@ -2497,7 +2551,227 @@
     URL.revokeObjectURL(url);
   }
 
-  // ── 通用 CSV 导出与表格状态（按屏幕可见内容导出，不重算任何口径）────────
+  // ── TikTok 产品管理四页签：页签切换 / 按店铺看 / 风险诊断 / 批量操作 ────────
+
+  /** 切换页签（items | shops | discounts | risks）。 */
+  function setTkPmTab(tab) {
+    tkPmTab = tab;
+    document.querySelectorAll('[data-tk-pm-tab]').forEach(btn => {
+      const active = btn.dataset.tkPmTab === tab;
+      btn.classList.toggle('active', active);
+      btn.setAttribute('aria-selected', active ? 'true' : 'false');
+    });
+    document.querySelectorAll('[data-tk-pm-panel]').forEach(panel => {
+      const show = panel.dataset.tkPmPanel === tab;
+      panel.classList.toggle('hidden', !show);
+    });
+    // 快捷筛选栏只在「商品明细」页签显示。
+    const quickbar = document.querySelector('.pm-quickbar[data-tk-pm-panel="items"]');
+    if (quickbar) quickbar.classList.toggle('hidden', tab !== 'items');
+    if (tab === 'shops') {
+      if (typeof window.loadTikTokShopSummary === 'function') window.loadTikTokShopSummary();
+    } else if (tab === 'risks') {
+      renderTkRisk();
+    }
+  }
+
+  /** 按店铺看：聚合多店铺商品统计（由 app.js 遍历各店 catalog 后传入）。 */
+  function renderTkShopSummary(shopRows) {
+    const head = document.querySelector('#tkPmShopHead');
+    const body = document.querySelector('#tkPmShopBody');
+    const meta = document.querySelector('#tkPmShopMeta');
+    if (!head || !body) return;
+    const rows = Array.isArray(shopRows) ? shopRows : [];
+    head.innerHTML = `<tr>
+      <th scope="col">店铺</th>
+      <th scope="col">国家 / 类型</th>
+      <th scope="col">商品数</th>
+      <th scope="col">在售</th>
+      <th scope="col">草稿</th>
+      <th scope="col">SKU 总数</th>
+      <th scope="col">库存合计</th>
+      <th scope="col">最近同步</th>
+    </tr>`;
+    if (meta) meta.textContent = rows.length ? `共 ${rows.length} 家 TikTok 店铺` : '';
+    if (!rows.length) {
+      body.innerHTML = '<tr><td colspan="8" class="empty">还没有接入的 TikTok 店铺。</td></tr>';
+      return;
+    }
+    body.innerHTML = rows.map(shop => {
+      const shopLabel = `Shop ${escapeHtml(shop.shopId || '')}`;
+      const region = shop.countryName ? escapeHtml(shop.countryName) : (shop.countryCode ? escapeHtml(shop.countryCode) : '—');
+      const type = shop.shopType ? escapeHtml(shop.shopType) : '—';
+      const sync = shop.lastSyncedAt ? escapeHtml(formatDate(shop.lastSyncedAt)) : '—';
+      return `<tr class="tk-shop-row" data-tk-shop="${escapeHtml(shop.shopId || '')}">
+        <td class="pm-item-cell"><span class="pm-item-name">${shopLabel}</span></td>
+        <td class="pm-muted">${region} · ${type}</td>
+        <td class="pm-num">${escapeHtml(formatNumber(shop.total))}</td>
+        <td class="pm-num">${escapeHtml(formatNumber(shop.active))}</td>
+        <td class="pm-num">${escapeHtml(formatNumber(shop.draft))}</td>
+        <td class="pm-num">${escapeHtml(formatNumber(shop.skuTotal))}</td>
+        <td class="pm-num">${escapeHtml(formatNumber(shop.stockTotal))}</td>
+        <td class="pm-muted">${sync}</td>
+      </tr>`;
+    }).join('');
+  }
+
+  /** 风险诊断：基于当前店铺商品快照做简单风险（缺货 / 草稿滞留 / 卖家停售）。 */
+  function renderTkRisk() {
+    const summaryHost = document.querySelector('#tkPmRiskSummary');
+    const head = document.querySelector('#tkPmRiskHead');
+    const body = document.querySelector('#tkPmRiskBody');
+    const notice = document.querySelector('#tkPmRiskNotice');
+    if (!head || !body) return;
+    const rows = (currentProductCatalog && currentProductCatalog.rows) || [];
+    if (!rows.length) {
+      if (summaryHost) { summaryHost.innerHTML = ''; summaryHost.classList.add('hidden'); }
+      if (notice) { notice.classList.add('hidden'); }
+      head.innerHTML = '';
+      body.innerHTML = '<tr><td colspan="4" class="empty">还没有商品快照，无法诊断。</td></tr>';
+      return;
+    }
+    const risks = [];
+    for (const row of rows) {
+      const status = String(row.status || '').toUpperCase();
+      if (isMissing(row.stockTotal) || Number(row.stockTotal) === 0) {
+        risks.push({ level: 'P0', type: '缺货', title: row.title || `商品 ${row.productId}`, productId: row.productId, detail: '库存为 0 或未同步，访客将无法下单。' });
+      } else if (status === 'DRAFT' || row.hasDraft) {
+        risks.push({ level: 'P1', type: '草稿滞留', title: row.title || `商品 ${row.productId}`, productId: row.productId, detail: '商品停留在草稿状态，未在售，无法产生订单。' });
+      } else if (status === 'SELLER_DEACTIVATED' || row.isNotForSale) {
+        risks.push({ level: 'P1', type: '卖家停售', title: row.title || `商品 ${row.productId}`, productId: row.productId, detail: '商品已被停售，需在 TikTok 卖家中心确认原因。' });
+      }
+    }
+    const counts = { P0: risks.filter(r => r.level === 'P0').length, P1: risks.filter(r => r.level === 'P1').length };
+    if (summaryHost) {
+      if (risks.length) {
+        summaryHost.innerHTML = kpiCardsHtml([
+          { label: '风险项', value: formatNumber(risks.length), hint: '缺货 / 草稿 / 停售' },
+          { label: 'P0 缺货', value: formatNumber(counts.P0), hint: '库存为 0 或未同步' },
+          { label: 'P1 隐患', value: formatNumber(counts.P1), hint: '草稿滞留 / 卖家停售' },
+        ]);
+        summaryHost.classList.remove('hidden');
+      } else {
+        summaryHost.innerHTML = '';
+        summaryHost.classList.add('hidden');
+      }
+    }
+    if (notice) {
+      notice.innerHTML = '<div class="tiktok-notice">'
+        + '<strong>风险诊断基于 TikTok 商品接口快照。</strong>'
+        + '<span>与 Shopee 的折扣毛利 / 低分评价等模型不同，TikTok 侧只做缺货、草稿滞留与卖家停售三项事实检查；建议动作需人工复核。</span></div>';
+      notice.classList.remove('hidden');
+    }
+    head.innerHTML = `<tr>
+      <th scope="col">级别</th>
+      <th scope="col">类型</th>
+      <th scope="col">商品</th>
+      <th scope="col">说明</th>
+    </tr>`;
+    if (!risks.length) {
+      body.innerHTML = '<tr><td colspan="4" class="empty">未发现缺货、草稿滞留或卖家停售风险。</td></tr>';
+      return;
+    }
+    const tone = (level) => (level === 'P0' ? 'danger' : 'warn');
+    body.innerHTML = risks.map(r => `<tr class="pm-row">
+      <td><span class="pm-risk-badge pm-risk-badge--${tone(r.level)}">${escapeHtml(r.level)}</span></td>
+      <td class="pm-muted">${escapeHtml(r.type)}</td>
+      <td class="pm-item-cell"><span class="pm-item-name">${escapeHtml(r.title)}</span><span class="pm-item-meta">#${escapeHtml(r.productId || '')}</span></td>
+      <td class="pm-muted">${escapeHtml(r.detail)}</td>
+    </tr>`).join('');
+  }
+
+  /** 快捷筛选切换。 */
+  function setTkQuick(key) {
+    tkQuick = tkQuick === key ? '' : key;
+    tkPmPage = 1;
+    applyProductCatalogFilter();
+  }
+
+  /** 类目筛选。 */
+  function setTkCategoryFilter(id) {
+    tkCategoryFilter = id || '';
+    tkPmPage = 1;
+    applyProductCatalogFilter();
+  }
+
+  /** 状态筛选（下拉）。 */
+  function setTkStatusFilter(status) {
+    tkStatusFilter = status || '';
+    tkPmPage = 1;
+    applyProductCatalogFilter();
+  }
+
+  /** 分页。 */
+  function setTkPmPage(page) {
+    tkPmPage = page;
+    applyProductCatalogFilter();
+  }
+  function setTkPmPageSize(size) {
+    tkPmPageSize = Number(size) || 20;
+    tkPmPage = 1;
+    applyProductCatalogFilter();
+  }
+  function tkPmPrev() { setTkPmPage(Math.max(1, tkPmPage - 1)); }
+  function tkPmNext() { setTkPmPage(tkPmPage + 1); }
+  function tkSelectedAdd(id) { tkSelected.add(String(id)); }
+  function tkSelectedDel(id) { tkSelected.delete(String(id)); }
+
+  /** 批量选择同步。 */
+  function syncTkSelection() {
+    const selectedCount = document.querySelector('#tkPmSelectedCount');
+    if (selectedCount) selectedCount.textContent = `已选 ${tkSelected.size} 项`;
+    const checkAll = document.querySelector('#tkPmHeadCheckAll');
+    if (checkAll) {
+      const pageChecks = Array.from(document.querySelectorAll('.tk-pm-row-check'));
+      checkAll.checked = pageChecks.length > 0 && pageChecks.every(c => c.checked);
+    }
+  }
+  function toggleTkSelectAll(checked) {
+    document.querySelectorAll('.tk-pm-row-check').forEach(c => {
+      const id = c.dataset.tkItem;
+      if (checked) tkSelected.add(id); else tkSelected.delete(id);
+      c.checked = checked;
+    });
+    applyProductCatalogFilter();
+    syncTkSelection();
+  }
+  function runTkBulk(action) {
+    if (action === 'export') {
+      if (!currentProductCatalogRows || !currentProductCatalogRows.length) return;
+      const rows = currentProductCatalogRows.filter(r => tkSelected.has(String(r.productId)));
+      const target = rows.length ? rows : currentProductCatalogRows;
+      const head = ['商品名称', '商品ID', '状态', '最低价', '最高价', '币种', 'SKU数', '库存合计', '更新时间'];
+      const lines = [head.join(',')];
+      for (const row of target) {
+        lines.push([
+          row.title || '', row.productId || '', productStatusLabel(row.status),
+          isMissing(row.priceMin) ? '' : String(row.priceMin),
+          isMissing(row.priceMax) ? '' : String(row.priceMax),
+          row.currency || '', isMissing(row.skuCount) ? '' : String(row.skuCount),
+          isMissing(row.stockTotal) ? '' : String(row.stockTotal),
+          formatDate(row.updatedAt),
+        ].map(c => `"${String(c).replaceAll('"', '""')}"`).join(','));
+      }
+      const blob = new Blob(['\ufeff' + lines.join('\n')], { type: 'text/csv;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `tiktok-products-selected-${formatDate(new Date().toISOString())}.csv`;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      URL.revokeObjectURL(url);
+    } else if (action === 'copy') {
+      const ids = currentProductCatalogRows
+        ? currentProductCatalogRows.filter(r => tkSelected.has(String(r.productId))).map(r => r.productId)
+        : [];
+      if (ids.length) {
+        navigator.clipboard?.writeText(ids.join('\n')).catch(() => {});
+      }
+    }
+  }
+
+
   function cellText(el) {
     return String((el && el.textContent) || '').replace(/\s+/g, ' ').trim();
   }
@@ -2595,5 +2869,5 @@
   const exportHealthCsv = () => exportDomTable('tiktokHealthHead', 'tiktokHealthBody', `tiktok-health-${dateStamp()}.csv`);
   const exportCreatorsCsv = () => exportDomTable('tiktokCreatorsHead', 'tiktokCreatorsBody', `tiktok-creators-${dateStamp()}.csv`);
 
-  window.TikTokUI = { render, renderDiagnosis, renderAds, renderAdsDiagnosis, renderAdsDetails, renderHealth, renderCreators, renderLive, renderFunnel, exportCsv, exportFunnelCsv, renderOrders, exportOrdersCsv, openTikTokOrderDetail, renderProductCatalog, applyProductCatalogFilter, exportProductCatalogCsv, setTableState, exportAdsCsv, exportLiveCsv, exportStoreDiagnosisCsv, exportAdsDiagnosisCsv, exportAdsDetailsCsv, exportHealthCsv, exportCreatorsCsv, setTkViewMode, setTkStatusFilter: (status) => { tkStatusFilter = status || ''; applyProductCatalogFilter(); } };
+  window.TikTokUI = { render, renderDiagnosis, renderAds, renderAdsDiagnosis, renderAdsDetails, renderHealth, renderCreators, renderLive, renderFunnel, exportCsv, exportFunnelCsv, renderOrders, exportOrdersCsv, openTikTokOrderDetail, renderProductCatalog, applyProductCatalogFilter, exportProductCatalogCsv, setTableState, exportAdsCsv, exportLiveCsv, exportStoreDiagnosisCsv, exportAdsDiagnosisCsv, exportAdsDetailsCsv, exportHealthCsv, exportCreatorsCsv, setTkViewMode, setTkStatusFilter, setTkPmTab, renderTkShopSummary, renderTkRisk, setTkQuick, setTkCategoryFilter, setTkPmPage, setTkPmPageSize, tkPmPrev, tkPmNext, tkSelectedAdd, tkSelectedDel, syncTkSelection, toggleTkSelectAll, runTkBulk };
 })();

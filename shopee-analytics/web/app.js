@@ -3746,14 +3746,14 @@ async function loadTikTokProductCatalog() {
     }
     return;
   }
-  window.TikTokUI?.setTableState('tiktokProductsBody', 'loading', '读取中…');
+  window.TikTokUI?.setTableState('tkPmBody', 'loading', '读取中…');
   try {
     const data = await json(
       `/api/shopee-analytics/tiktok/shops/${encodeURIComponent(state.tiktokShopId)}/products/catalog?limit=500`,
     );
     window.TikTokUI?.renderProductCatalog(data);
   } catch (error) {
-    window.TikTokUI?.setTableState('tiktokProductsBody', 'error', '读取失败，可重试或检查授权。', () => loadTikTokProductCatalog());
+    window.TikTokUI?.setTableState('tkPmBody', 'error', '读取失败，可重试或检查授权。', () => loadTikTokProductCatalog());
     if (notice) {
       notice.innerHTML = tiktokNoticeHtml('读取商品基础信息失败。', error.message, { reauth: isTikTokAuthError(error), retry: true });
       notice.classList.remove('hidden');
@@ -3761,6 +3761,54 @@ async function loadTikTokProductCatalog() {
     }
   }
 }
+
+/**
+ * TikTok 产品管理「按店铺看」页签：遍历所有已接入店铺，聚合各家商品统计。
+ * 每个店铺一次 catalog 请求（limit=500），前端聚合；店铺数少，成本可控。
+ */
+async function loadTikTokShopSummary() {
+  const body = document.querySelector('#tkPmShopBody');
+  if (body) body.innerHTML = '<tr><td colspan="8" class="empty">读取中…</td></tr>';
+  try {
+    const shops = state.tiktokShops && state.tiktokShops.length
+      ? state.tiktokShops
+      : await loadTikTokShopList();
+    const rows = [];
+    for (const shop of shops) {
+      try {
+        const data = await json(
+          `/api/shopee-analytics/tiktok/shops/${encodeURIComponent(shop.shopId)}/products/catalog?limit=500`,
+        );
+        const items = (data && data.rows) || [];
+        const summary = (data && data.summary) || {};
+        rows.push({
+          shopId: shop.shopId,
+          countryCode: shop.countryCode || shop.region,
+          countryName: shop.countryName,
+          shopType: shop.shopType,
+          total: items.length,
+          active: items.filter(r => String(r.status || '').toUpperCase() === 'ACTIVATE').length,
+          draft: items.filter(r => String(r.status || '').toUpperCase() === 'DRAFT' || r.hasDraft).length,
+          skuTotal: summary.skuTotal,
+          stockTotal: summary.stockTotal,
+          lastSyncedAt: summary.lastSyncedAt,
+        });
+      } catch (error) {
+        rows.push({
+          shopId: shop.shopId,
+          countryCode: shop.countryCode || shop.region,
+          countryName: shop.countryName,
+          shopType: shop.shopType,
+          total: 0, active: 0, draft: 0, skuTotal: null, stockTotal: null, lastSyncedAt: null,
+        });
+      }
+    }
+    window.TikTokUI?.renderTkShopSummary(rows);
+  } catch (error) {
+    if (body) body.innerHTML = '<tr><td colspan="8" class="empty">读取店铺列表失败，可刷新重试。</td></tr>';
+  }
+}
+window.loadTikTokShopSummary = loadTikTokShopSummary;
 
 /**
  * 加载 TikTok 广告数据。
@@ -6054,8 +6102,10 @@ function resetTikTokProductsFilters() {
   resetTikTokShopToDefault();
   const search = $('#tiktokProductsSearch');
   if (search) search.value = '';
-  const status = $('#tiktokProductsStatus');
+  const status = $('#tiktokProductsStatusFilter');
   if (status) status.value = '';
+  const cat = $('#tiktokProductsCategoryFilter');
+  if (cat) cat.value = '';
   if (state.view === 'tiktok-products') loadTikTokProductCatalog().catch(() => {});
   else window.TikTokUI?.applyProductCatalogFilter();
 }
@@ -6518,20 +6568,53 @@ $('#funnelProductsGroupToggle')?.addEventListener('click', () => {
   $('#tiktokProductsRefreshBtn')?.addEventListener('click', () => loadTikTokProductCatalog());
   $('#tiktokProductsExportBtn')?.addEventListener('click', () => window.TikTokUI?.exportProductCatalogCsv());
   $('#tiktokProductsSearch')?.addEventListener('input', () => window.TikTokUI?.applyProductCatalogFilter());
-  // ★ TikTok 商品状态 Tab（Shopee 布局）：点击切换状态筛选。
-  document.querySelectorAll('[data-tk-status]').forEach(tab => {
-    tab.addEventListener('click', () => {
-      document.querySelectorAll('[data-tk-status]').forEach(t => {
-        const active = t === tab;
-        t.classList.toggle('active', active);
-        t.setAttribute('aria-selected', active ? 'true' : 'false');
-      });
-      window.TikTokUI?.setTkStatusFilter(tab.dataset.tkStatus || '');
-    });
+  // ★ TikTok 产品管理四页签切换（商品明细 / 按店铺看 / 折扣活动 / 风险诊断）。
+  document.querySelectorAll('[data-tk-pm-tab]').forEach(tab => {
+    tab.addEventListener('click', () => window.TikTokUI?.setTkPmTab(tab.dataset.tkPmTab));
+  });
+  // ★ 状态筛选（下拉）。
+  $('#tiktokProductsStatusFilter')?.addEventListener('change', e => window.TikTokUI?.setTkStatusFilter(e.target.value));
+  // ★ 类目筛选（下拉）。
+  $('#tiktokProductsCategoryFilter')?.addEventListener('change', e => window.TikTokUI?.setTkCategoryFilter(e.target.value));
+  // ★ 快捷筛选。
+  document.querySelectorAll('[data-tk-quick]').forEach(chip => {
+    chip.addEventListener('click', () => window.TikTokUI?.setTkQuick(chip.dataset.tkQuick));
+  });
+  // ★ 分页。
+  $('#tkPmPrevBtn')?.addEventListener('click', () => window.TikTokUI?.tkPmPrev());
+  $('#tkPmNextBtn')?.addEventListener('click', () => window.TikTokUI?.tkPmNext());
+  $('#tkPmPageSize')?.addEventListener('change', e => window.TikTokUI?.setTkPmPageSize(e.target.value));
+  // ★ 批量操作。
+  $('#tkPmHeadCheckAll')?.addEventListener('change', e => window.TikTokUI?.toggleTkSelectAll(e.target.checked));
+  document.addEventListener('change', e => {
+    if (e.target && e.target.classList && e.target.classList.contains('tk-pm-row-check')) {
+      const id = e.target.dataset.tkItem;
+      if (e.target.checked) window.TikTokUI?.tkSelectedAdd(id); else window.TikTokUI?.tkSelectedDel(id);
+      window.TikTokUI?.syncTkSelection();
+    }
+  });
+  $('#tkPmBulkRun')?.addEventListener('click', () => {
+    const action = $('#tkPmBulkAction')?.value;
+    if (action) window.TikTokUI?.runTkBulk(action);
   });
   // ★ TikTok 商品列表/卡片视图切换。
   $('#tkPmViewListBtn')?.addEventListener('click', () => window.TikTokUI?.setTkViewMode('list'));
   $('#tkPmViewGridBtn')?.addEventListener('click', () => window.TikTokUI?.setTkViewMode('grid'));
+  // ★ 按店铺看：点击店铺行下钻该店商品明细（切店铺 + 回商品明细页签）。
+  $('#tkPmShopBody')?.addEventListener('click', (event) => {
+    const row = event.target && typeof event.target.closest === 'function'
+      ? event.target.closest('.tk-shop-row[data-tk-shop]') : null;
+    if (!row) return;
+    const shopId = row.dataset.tkShop;
+    if (!shopId) return;
+    state.tiktokShopId = shopId;
+    const picker = document.querySelector('#tiktokProductsSelect');
+    if (picker) picker.value = shopId;
+    window.TikTokUI?.setTkPmTab('items');
+    loadTikTokProductCatalog().catch(() => {});
+  });
+  // ★ 风险诊断：重新诊断（当前商品快照已加载，直接重渲染）。
+  $('#tkPmRiskRefreshBtn')?.addEventListener('click', () => window.TikTokUI?.renderTkRisk());
   // TikTok「经营总览」的二级页签（经营总览 / 直播与视频 / 商品与订单）：
   // 与 Shopee 订单页同一套 .view-tabs 交互，只切面板显隐，各块数据由自己的刷新按钮重读。
   $('#tiktokTabs')?.addEventListener('click', (event) => {

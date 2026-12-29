@@ -23,13 +23,13 @@ const { TikTokQueryRepository } = require(path.join(root, 'src', 'tiktok-query-r
 // ---------------------------------------------------------------------------
 // 1. 前端接线
 // ---------------------------------------------------------------------------
-assert.match(html, /data-view="tiktok-products"[^>]*>商品信息<\/button>/, '侧栏缺少商品信息页签');
-assert.match(html, /id="view-tiktok-products" class="view-section hidden"/, '缺少 #view-tiktok-products');
+assert.match(html, /data-view="tiktok-products"[^>]*>产品管理<\/button>/, '侧栏缺少产品管理页签');
+assert.match(html, /id="view-tiktok-products" class="view-section hidden/, '缺少 #view-tiktok-products');
 for (const id of [
-  'tiktokProductsPanel', 'tiktokProductsSelect', 'tiktokProductsRefreshBtn',
+  'tiktokProductsSelect', 'tiktokProductsRefreshBtn',
   'tiktokProductsExportBtn', 'tiktokProductsNotice', 'tiktokProductsSummary',
-  'tiktokProductsSearch', 'tiktokProductsStatus', 'tiktokProductsCount',
-  'tiktokProductsHead', 'tiktokProductsBody',
+  'tiktokProductsSearch', 'tiktokProductsStatusFilter', 'tiktokProductsCategoryFilter',
+  'tiktokProductsCount', 'tkPmHead', 'tkPmBody',
 ]) {
   assert.ok(html.includes(`id="${id}"`), `index.html 缺少 #${id}`);
 }
@@ -111,6 +111,7 @@ const sampleRows = [
       innerHTML: '', textContent: '', value: '',
       classList: {
         add(name) { set.add(name); }, remove(name) { set.delete(name); }, contains(name) { return set.has(name); },
+        toggle(name, force) { if (force === undefined) { set.has(name) ? set.delete(name) : set.add(name); } else if (force) { set.add(name); } else { set.delete(name); } },
       },
       addEventListener() {}, appendChild() {}, removeChild() {}, click() {},
     };
@@ -122,6 +123,7 @@ const sampleRows = [
     body: makeElement(),
     createElement: makeElement,
     querySelector(selector) { return selector.startsWith('#') ? byId(selector.slice(1)) : null; },
+    querySelectorAll() { return []; },
   };
   global.window = {};
   // eslint-disable-next-line no-new-func
@@ -130,21 +132,19 @@ const sampleRows = [
   const ui = global.window.TikTokUI;
   assert.ok(ui && ui.renderProductCatalog, 'renderProductCatalog 必须导出');
   ui.renderProductCatalog(result);
-  const head = byId('tiktokProductsHead').innerHTML;
-  const body = byId('tiktokProductsBody').innerHTML;
-  assert.strictEqual((head.match(/<th/g) || []).length, 9, '表头应有 9 列');
+  const head = byId('tkPmHead').innerHTML;
+  const body = byId('tkPmBody').innerHTML;
+  assert.strictEqual((head.match(/<th/g) || []).length, 7, '表头应有 7 列（含复选框）');
   assert.match(body, /Redragon M933 Wireless Mouse/, '应渲染商品名称');
   assert.match(body, /在售/, '状态应显示中文「在售」');
   assert.match(body, /189,000 – 199,000 IDR/, '售价应显示区间与币种');
-  assert.match(body, /RD-M933-BK/, '应渲染 SKU 明细');
   assert.match(byId('tiktokProductsNotice').innerHTML, /商品接口/, '页面应说明数据来源与口径');
 
-  // 筛选：只看草稿
-  byId('tiktokProductsStatus').value = 'DRAFT';
-  ui.applyProductCatalogFilter();
-  assert.doesNotMatch(byId('tiktokProductsBody').innerHTML, /Redragon M933/, '按草稿筛选后不应出现在售商品');
-  assert.match(byId('tiktokProductsBody').innerHTML, /Draft Thing/, '按草稿筛选后应保留草稿商品');
-  assert.match(byId('tiktokProductsCount').textContent, /1 \/ 2/, '计数应反映筛选结果');
+  // 筛选：只看草稿（状态下拉）
+  ui.setTkStatusFilter('DRAFT');
+  assert.doesNotMatch(byId('tkPmBody').innerHTML, /Redragon M933/, '按草稿筛选后不应出现在售商品');
+  assert.match(byId('tkPmBody').innerHTML, /Draft Thing/, '按草稿筛选后应保留草稿商品');
+  assert.match(byId('tiktokProductsCount').textContent, /1 \/ 1/, '计数应反映筛选结果');
 
   console.log('tiktok products page tests passed');
 })().catch((error) => {

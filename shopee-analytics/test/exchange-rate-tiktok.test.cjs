@@ -265,6 +265,7 @@ function loadTikTokUi(mode) {
       if (!nodes.has(selector)) nodes.set(selector, makeNode());
       return nodes.get(selector);
     },
+    querySelectorAll() { return []; },
   };
   const window = {
     localStorage: { getItem: () => mode, setItem() {} },
@@ -377,7 +378,7 @@ test('人民币口径：经营数据 / 广告 / 诊断 / 健康 / 商品页也�
     }],
     summary: { total: 1, active: 1, draft: 0, skuTotal: 2, stockTotal: 10 },
   });
-  const productsBody = nodes.get('#tiktokProductsBody').innerHTML;
+  const productsBody = nodes.get('#tkPmBody').innerHTML;
   assert.match(productsBody, /¥45/, '商品档案售价应换算');
   assert.match(productsBody, /¥90/, '商品档案价格上限应换算');
 });

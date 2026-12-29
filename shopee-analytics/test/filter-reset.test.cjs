@@ -142,7 +142,7 @@ test('TikTok 订单 / 商品：重置按钮与各自默认值（近 30 天、状
   assert.ok(products, '缺少 resetTikTokProductsFilters');
   assert.match(products[0], /resetTikTokShopToDefault\(\)/);
   assert.match(products[0], /#tiktokProductsSearch/);
-  assert.match(products[0], /#tiktokProductsStatus/);
+  assert.match(products[0], /#tiktokProductsStatusFilter/);
   assert.match(products[0], /loadTikTokProductCatalog\(\)/);
 });
 

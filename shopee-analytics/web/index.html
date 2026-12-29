@@ -2055,37 +2055,35 @@
     </section>
 
     <section id="view-tiktok-products" class="view-section hidden pm-workspace">
-      <div class="pm-page-head">
-        <div class="pm-page-title">
-          <h1>我的商品</h1>
-          <p class="pm-subline" id="tkPmHeadMeta">TikTok 商品档案 · 共 <b>0</b> 个商品</p>
+      <div class="content-toolbar pm-toolbar">
+        <div class="content-tabs" role="tablist" aria-label="TikTok 产品管理">
+          <button class="content-tab active" type="button" role="tab" aria-selected="true" data-tk-pm-tab="items">商品明细</button>
+          <button class="content-tab" type="button" role="tab" aria-selected="false" data-tk-pm-tab="shops">按店铺看</button>
+          <button class="content-tab" type="button" role="tab" aria-selected="false" data-tk-pm-tab="discounts">折扣活动</button>
+          <button class="content-tab" type="button" role="tab" aria-selected="false" data-tk-pm-tab="risks">风险诊断</button>
         </div>
-        <div class="pm-head-actions">
+        <div class="panel-actions content-toolbar-actions">
           <label class="tiktok-shop-picker">TikTok 店铺
             <select id="tiktokProductsSelect">
               <option value="">尚未接入店铺</option>
             </select>
           </label>
-          <button id="tiktokProductsRefreshBtn" class="ghost" type="button">刷新</button>
+          <input type="search" id="tiktokProductsSearch" class="apps-search" placeholder="搜商品名 / SKU" aria-label="搜索商品" />
+          <select id="tiktokProductsStatusFilter" class="apps-brand-filter" aria-label="商品状态">
+            <option value="">全部状态</option><option value="ACTIVATE">在售</option><option value="DRAFT">草稿</option><option value="SELLER_DEACTIVATED">卖家停售</option><option value="FROZEN">已冻结</option><option value="DELETED">已删除</option>
+          </select>
+          <select id="tiktokProductsCategoryFilter" class="apps-brand-filter" aria-label="商品类目"><option value="">全部类目</option></select>
           <button id="tiktokProductsExportBtn" class="ghost" type="button">导出 CSV</button>
+          <button id="tiktokProductsRefreshBtn" class="ghost" type="button">刷新</button>
+          <button id="tiktokProductsResetBtn" class="ghost" type="button">重置</button>
         </div>
       </div>
-
-      <div class="pm-filterbar">
-        <input id="tiktokProductsSearch" type="search" class="apps-search pm-search" placeholder="搜索商品名称 / 商品 ID / SKU" autocomplete="off">
-        <div class="pm-status-tabs" role="tablist" aria-label="商品状态">
-          <button class="pm-status-tab active" type="button" role="tab" aria-selected="true" data-tk-status="">全部</button>
-          <button class="pm-status-tab" type="button" role="tab" aria-selected="false" data-tk-status="ACTIVATE">在售</button>
-          <button class="pm-status-tab" type="button" role="tab" aria-selected="false" data-tk-status="DRAFT">草稿</button>
-          <button class="pm-status-tab" type="button" role="tab" aria-selected="false" data-tk-status="DELETED">已删除</button>
-        </div>
-        <span class="pm-spacer"></span>
-        <div class="pm-view-switch" role="group" aria-label="视图切换">
-          <button id="tkPmViewListBtn" class="pm-view-btn active" type="button" data-tk-view="list" title="列表视图" aria-label="列表视图"><svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><path d="M1 2.5A.5.5 0 0 1 1.5 2h13a.5.5 0 0 1 0 1h-13a.5.5 0 0 1-.5-.5Zm0 5.5a.5.5 0 0 1 .5-.5h13a.5.5 0 0 1 0 1h-13a.5.5 0 0 1-.5-.5Zm0 5.5a.5.5 0 0 1 .5-.5h13a.5.5 0 0 1 0 1h-13a.5.5 0 0 1-.5-.5Z" fill="currentColor"/></svg></button>
-          <button id="tkPmViewGridBtn" class="pm-view-btn" type="button" data-tk-view="grid" title="卡片视图" aria-label="卡片视图"><svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><path d="M1.5 1.5A.5.5 0 0 1 2 1h4a.5.5 0 0 1 .5.5v4A.5.5 0 0 1 6 6H2a.5.5 0 0 1-.5-.5v-4Zm8 0A.5.5 0 0 1 10 1h4a.5.5 0 0 1 .5.5v4A.5.5 0 0 1 14 6h-4a.5.5 0 0 1-.5-.5v-4Zm-8 8A.5.5 0 0 1 2 9h4a.5.5 0 0 1 .5.5v4A.5.5 0 0 1 6 14H2a.5.5 0 0 1-.5-.5v-4Zm8 0A.5.5 0 0 1 10 9h4a.5.5 0 0 1 .5.5v4a.5.5 0 0 1-.5.5h-4a.5.5 0 0 1-.5-.5v-4Z" fill="currentColor"/></svg></button>
-        </div>
+      <div class="pm-quickbar" role="group" aria-label="快捷风险筛选" data-tk-pm-panel="items">
+        <span class="pm-quick-label">快捷筛选</span>
+        <button type="button" class="pm-chip" data-tk-quick="out_of_stock">缺货 <b data-count="out_of_stock">0</b></button>
+        <button type="button" class="pm-chip" data-tk-quick="draft">草稿 <b data-count="draft">0</b></button>
+        <button type="button" class="pm-chip pm-chip--danger" data-tk-quick="deleted">已删除 <b data-count="deleted">0</b></button>
       </div>
-
       <div class="fx-mode-bar">
         <span class="fx-mode-label">金额显示</span>
         <div class="fx-mode-switch" id="fxModeSwitchTkProducts" role="group" aria-label="金额显示口径"></div>
@@ -2095,16 +2093,59 @@
       <div id="tiktokProductsNotice" class="content-notice hidden"></div>
       <section id="tiktokProductsSummary" class="pm-kpi-grid hidden"></section>
 
-      <div id="tkPmListView" class="pm-list-view">
-        <div class="table-wrap content-table-wrap pm-table-wrap">
-          <table class="content-table pm-table pm-shopee-table" id="tkPmTable">
-            <thead id="tkPmHead"></thead>
-            <tbody id="tkPmBody"><tr><td class="empty">等待加载数据。</td></tr></tbody>
-          </table>
-        </div>
+      <div class="content-tab-panel" data-tk-pm-panel="items">
+        <section class="panel content-panel pm-panel">
+          <div class="panel-head pm-panel-head">
+            <div><h2>商品明细 <span class="pm-muted" id="tkPmHeadMeta"></span></h2><p class="pm-subline">TikTok 商品档案 · 名称、状态、价格区间、SKU 与库存快照，与日期无关</p></div>
+            <div class="panel-actions">
+              <div class="pm-view-switch" role="group" aria-label="视图切换">
+                <button id="tkPmViewListBtn" class="pm-view-btn active" type="button" data-tk-view="list" title="列表视图" aria-label="列表视图"><svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><path d="M1 2.5A.5.5 0 0 1 1.5 2h13a.5.5 0 0 1 0 1h-13a.5.5 0 0 1-.5-.5Zm0 5.5a.5.5 0 0 1 .5-.5h13a.5.5 0 0 1 0 1h-13a.5.5 0 0 1-.5-.5Zm0 5.5a.5.5 0 0 1 .5-.5h13a.5.5 0 0 1 0 1h-13a.5.5 0 0 1-.5-.5Z" fill="currentColor"/></svg></button>
+                <button id="tkPmViewGridBtn" class="pm-view-btn" type="button" data-tk-view="grid" title="卡片视图" aria-label="卡片视图"><svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><path d="M1.5 1.5A.5.5 0 0 1 2 1h4a.5.5 0 0 1 .5.5v4A.5.5 0 0 1 6 6H2a.5.5 0 0 1-.5-.5v-4Zm8 0A.5.5 0 0 1 10 1h4a.5.5 0 0 1 .5.5v4A.5.5 0 0 1 14 6h-4a.5.5 0 0 1-.5-.5v-4Zm-8 8A.5.5 0 0 1 2 9h4a.5.5 0 0 1 .5.5v4A.5.5 0 0 1 6 14H2a.5.5 0 0 1-.5-.5v-4Zm8 0A.5.5 0 0 1 10 9h4a.5.5 0 0 1 .5.5v4a.5.5 0 0 1-.5.5h-4a.5.5 0 0 1-.5-.5v-4Z" fill="currentColor"/></svg></button>
+              </div>
+            </div>
+          </div>
+          <div class="pm-bulkbar">
+            <label class="pm-check"><input id="tkPmCheckAll" type="checkbox" aria-label="选择本页全部商品" /> 全选本页</label>
+            <select id="tkPmBulkAction" class="apps-brand-filter" aria-label="批量操作"><option value="">批量操作</option><option value="export">导出选中</option><option value="copy">复制商品 ID</option></select>
+            <button id="tkPmBulkRun" class="ghost" type="button">执行</button>
+            <span id="tkPmSelectedCount" class="pm-muted">已选 0 项</span>
+            <span class="pm-spacer"></span><span id="tiktokProductsCount" class="pm-muted"></span>
+          </div>
+          <div id="tkPmListView" class="pm-list-view">
+            <div class="table-wrap content-table-wrap pm-table-wrap">
+              <table class="content-table pm-table pm-shopee-table" id="tkPmTable">
+                <thead id="tkPmHead"></thead>
+                <tbody id="tkPmBody"><tr><td class="empty">等待加载数据。</td></tr></tbody>
+              </table>
+            </div>
+          </div>
+          <div id="tkPmGridView" class="pm-grid-view hidden"></div>
+          <div class="products-pager"><select id="tkPmPageSize" class="apps-brand-filter" aria-label="每页条数"><option value="20">20 条 / 页</option><option value="50">50 条 / 页</option><option value="100">100 条 / 页</option></select><button id="tkPmPrevBtn" class="ghost" type="button">上一页</button><span class="content-meta" id="tkPmPageInfo">—</span><button id="tkPmNextBtn" class="ghost" type="button">下一页</button></div>
+        </section>
       </div>
-      <div id="tkPmGridView" class="pm-grid-view hidden"></div>
-      <span id="tiktokProductsCount" class="pm-muted"></span>
+
+      <div class="content-tab-panel hidden" data-tk-pm-panel="shops">
+        <section class="panel content-panel pm-panel">
+          <div class="panel-head"><div><h2>按店铺看</h2><p class="pm-subline">一行一个 TikTok 店铺 · 点击行下钻该店商品明细 · 金额保留店铺币种</p></div><span id="tkPmShopMeta" class="pm-muted"></span></div>
+          <div class="table-wrap content-table-wrap pm-table-wrap"><table class="content-table pm-table pm-shop-table"><thead id="tkPmShopHead"></thead><tbody id="tkPmShopBody"><tr><td class="empty">等待加载数据。</td></tr></tbody></table></div>
+        </section>
+      </div>
+
+      <div class="content-tab-panel hidden" data-tk-pm-panel="discounts">
+        <section class="panel content-panel pm-panel">
+          <div class="panel-head"><div><h2>折扣活动</h2><p class="pm-subline">ERP 同步 Daily Price · TikTok 平台暂无折扣活动数据</p></div></div>
+          <div class="content-notice" style="margin:16px 20px 20px"><div class="tiktok-notice"><strong>TikTok 平台暂未接入折扣活动数据。</strong><span>折扣活动来自 ERP 同步的 Daily Price，当前仅 Shopee 店铺可用；TikTok 店铺暂无对应的活动与毛利口径。</span></div></div>
+        </section>
+      </div>
+
+      <div class="content-tab-panel hidden" data-tk-pm-panel="risks">
+        <section class="panel content-panel pm-panel">
+          <div class="panel-head"><div><h2>风险诊断</h2><p class="pm-subline">事实来自已入库数据，建议动作需人工复核 · P0 优先处理</p></div><div class="panel-actions"><button id="tkPmRiskRefreshBtn" class="ghost" type="button">重新诊断</button></div></div>
+          <section id="tkPmRiskSummary" class="pm-kpi-grid pm-risk-kpis hidden"></section>
+          <div id="tkPmRiskNotice" class="content-notice hidden"></div>
+          <div class="table-wrap content-table-wrap pm-table-wrap"><table class="content-table pm-table pm-risk-table"><thead id="tkPmRiskHead"></thead><tbody id="tkPmRiskBody"><tr><td class="empty">切到本页后自动诊断。</td></tr></tbody></table></div>
+        </section>
+      </div>
     </section>
 
     <section id="view-tiktok-store" class="view-section hidden">
