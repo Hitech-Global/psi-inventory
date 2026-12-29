@@ -326,3 +326,155 @@ test('商品折扣活动表行列对齐、状态时间分行且搜索独立生�
   assert.ok(filtered.includes('清仓专区') && !filtered.includes('夏季大促'), '商品折扣搜索应独立按活动名筛选');
   assert.equal(nodes.get('tiktokPromoCouponRows').innerHTML.includes('新客券'), true, '商品折扣搜索不应影响优惠券列表');
 });
+
+test('商品目录补全解析商品名、规格名、卖家 SKU、原价与常规库存', () => {
+  const { catalogEntryFromRaw, mergeCatalogEntry } = require('../src/tiktok-openapi-details-service');
+  const fromList = catalogEntryFromRaw({
+    title: 'ZETA 鼠标', skus: [{
+      id: 's1', seller_sku: 'RDM734WBWL',
+      price: { sale_price: '171', currency: 'MYR' },
+      inventory: [{ quantity: 60, warehouse_id: 'w1' }, { quantity: 34, warehouse_id: 'w2' }],
+    }],
+  }, { product_name: 'ZETA 鼠标' });
+  assert.equal(fromList.title, 'ZETA 鼠标');
+  assert.deepEqual(fromList.skus.s1.price, { amount: '171', currency: 'MYR' });
+  assert.equal(fromList.skus.s1.stock, 94);
+  assert.equal(fromList.skus.s1.sellerSku, 'RDM734WBWL');
+  const merged = mergeCatalogEntry(fromList, catalogEntryFromRaw({
+    title: 'ZETA 鼠标', skus: [{
+      id: 's1', seller_sku: 'RDM734WBWL',
+      price: { tax_exclusive_price: '171', currency: 'MYR' },
+      sales_attributes: [{ name: '颜色', value_name: '白色' }, { name: '连接', value_name: '三模' }],
+    }],
+  }));
+  assert.equal(merged.skus.s1.spec, '颜色: 白色 / 连接: 三模');
+  assert.equal(merged.skus.s1.stock, 94, '合并不得丢失列表接口已给的库存');
+  assert.equal(merged.skus.s1.price.amount, '171');
+});
+
+test('fetchActivityDetail 返回 Product API 商品目录补全，并实时回源缺失商品', async () => {
+  const queries = [];
+  const pool = {
+    query: async (sql, params = []) => {
+      queries.push({ sql, params });
+      if (sql.includes('FROM tiktok_products')) {
+        return { rows: [{
+          product_id: 'p1', product_name: '已在目录的商品', price: '100', currency: 'MYR',
+          raw_json: { title: '已在目录的商品', skus: [{ id: 's1', seller_sku: 'SKU-1', price: { sale_price: '100', currency: 'MYR' }, inventory: [{ quantity: 5 }] }] },
+        }] };
+      }
+      if (sql.includes("dataset = 'productDetail'")) {
+        return { rows: [{
+          record_key: 'p1',
+          raw_json: { id: 'p1', title: '已在目录的商品', skus: [{ id: 's1', sales_attributes: [{ name: '颜色', value_name: '白色' }] }] },
+        }] };
+      }
+      return { rows: [] };
+    },
+  };
+  const svc = new TikTokOpenApiDetailsService({ pool, regionGroup: 'ROW' });
+  svc.tokenManager = { getAccessToken: async () => ({ accessToken: 'tok', shopCipher: 'cipher' }) };
+  const calls = [];
+  svc.request = async opts => {
+    calls.push(opts);
+    if (opts.endpointKey === 'productDetail') {
+      assert.equal(opts.params.product_id, 'p2');
+      return { data: { id: 'p2', title: '实时回源商品', skus: [{ id: 's2', seller_sku: 'SKU-2', price: { sale_price: '50', currency: 'MYR' }, inventory: [{ quantity: 7 }], sales_attributes: [{ name: '尺寸', value_name: 'L' }] }] }, request: {} };
+    }
+    return {
+      data: { activity_id: 'a1', products: [
+        { id: 'p1', skus: [{ id: 's1', activity_price: { amount: '80', currency: 'MYR' } }] },
+        { id: 'p2', skus: [{ id: 's2', activity_price: { amount: '40', currency: 'MYR' } }] },
+      ] },
+      request: {},
+    };
+  };
+  const result = await svc.fetchActivityDetail({ shopId: '123', activityId: 'a1' });
+  assert.equal(calls[0].endpointKey, 'promotionActivityDetail');
+  assert.ok(calls.some(c => c.endpointKey === 'productDetail' && c.params.product_id === 'p2'), '本地缺失的商品应实时回源 Get Product Detail');
+  assert.equal(result.catalog.products.p1.title, '已在目录的商品');
+  assert.equal(result.catalog.products.p1.skus.s1.spec, '颜色: 白色');
+  assert.equal(result.catalog.products.p1.skus.s1.stock, 5);
+  assert.equal(result.catalog.products.p2.title, '实时回源商品');
+  assert.equal(result.catalog.products.p2.skus.s2.sellerSku, 'SKU-2');
+  assert.equal(result.catalog.products.p2.skus.s2.spec, '尺寸: L');
+  assert.equal(result.catalog.stats.local, 1);
+  assert.equal(result.catalog.stats.live, 1);
+  assert.equal(result.catalog.stats.missing, 0);
+  assert.ok(queries.some(q => q.sql.includes('INSERT INTO tiktok_openapi_details')), '实时回源的商品详情应落库缓存');
+});
+
+test('商品折扣表补全后显示商品名、规格、SKU、原价、折扣与常规库存（vm）', async () => {
+  const vm = require('node:vm');
+  const source = read('web/tiktok-promotions-ui-v1.js');
+  const nodes = new Map();
+  const makeNode = () => ({
+    innerHTML: '', textContent: '', value: '', disabled: false, onclick: null, listeners: {},
+    classList: { add() {}, remove() {}, toggle() {}, contains() { return false; } },
+    addEventListener(type, fn) { this.listeners[type] = fn; },
+    querySelector() { return null; }, querySelectorAll() { return []; }, setAttribute() {},
+  });
+  const document = {
+    getElementById(id) { if (!nodes.has(id)) nodes.set(id, makeNode()); return nodes.get(id); },
+    querySelectorAll() { return []; }, addEventListener() {},
+  };
+  const detailBody = {
+    data: {
+      activity_id: 'a1',
+      products: [{
+        id: '1738663591962969137', activity_price: { currency: 'MYR' }, quantity_limit: -1, quantity_per_user: -1,
+        skus: [{ id: '1738664310195979313', activity_price: { amount: '77.99', currency: 'MYR' }, quantity_limit: -1, quantity_per_user: -1 }],
+      }],
+    },
+    catalog: {
+      products: {
+        '1738663591962969137': {
+          title: 'ZETA 无线鼠标', stock: 94,
+          skus: { '1738664310195979313': { sellerSku: 'RDM734WBWL', price: { amount: '171', currency: 'MYR' }, stock: 94, spec: '颜色: 白色' } },
+        },
+      },
+      stats: { requested: 1, local: 1, live: 0, missing: 0 },
+    },
+  };
+  const fetch = async url => {
+    const text = String(url);
+    if (text.endsWith('/tiktok/shops')) {
+      return { ok: true, json: async () => ({ shops: [{ shopId: 's1', displayName: 'Shop A', countryCode: 'MY' }] }) };
+    }
+    if (text.endsWith('/detail')) {
+      return { ok: true, json: async () => detailBody };
+    }
+    if (text.endsWith('/tiktok/shops/s1/promotions')) {
+      return { ok: true, json: async () => ({
+        activities: [{
+          id: 'a1', title: '折扣 11/28', status: 'ONGOING', statusLabel: '进行中',
+          activityTypeLabel: '固定价折扣', productLevelLabel: '规格级 (SKU)',
+          beginTime: '2026-11-28 11:02:00', endTime: '2027-05-27 14:02:00',
+          discountSummary: '搜索接口未返回（点「补全详情」获取）',
+        }],
+        coupons: [], summary: { syncedAt: '2026-12-29T00:00:00Z' }, meta: [],
+      }) };
+    }
+    return { ok: false, status: 404, statusText: 'Not Found', json: async () => ({}) };
+  };
+  const window = {};
+  const sandbox = { window, document, fetch, console, URLSearchParams, Event: class {}, Blob: class {}, URL: { createObjectURL: () => '', revokeObjectURL() {} } };
+  vm.createContext(sandbox);
+  vm.runInContext(source, sandbox, { filename: 'tiktok-promotions-ui-v1.js' });
+  const api = window.TikTokPromotionsUI;
+  await api.render({ shopId: 's1' });
+  const host = document.getElementById('tiktokPromoDiscountRows');
+  assert.equal(typeof host.onclick, 'function');
+  host.onclick({ target: { closest: sel => (sel === '[data-promo-fetch]' ? { dataset: { promoFetch: 's1:a1' } } : null) } });
+  await new Promise(resolve => setTimeout(resolve, 0));
+  const html = nodes.get('tiktokPromoDiscountRows').innerHTML;
+  assert.match(html, /ZETA 无线鼠标/, '应显示 Product API 补全的商品名称');
+  assert.match(html, /颜色: 白色/, '应显示 Product API 补全的规格名称');
+  assert.match(html, /RDM734WBWL/, '应显示 Product API 补全的卖家 SKU');
+  assert.match(html, /171 MYR/, '应显示商品原价');
+  assert.match(html, /77\.99 MYR/, '应显示活动价');
+  assert.match(html, /-54%/, '应按原价与促销价推导折扣');
+  assert.match(html, />94</, '应显示常规库存');
+  assert.match(html, /固定价折扣 · 规格级 \(SKU\)/, '活动名下方应显示活动类型与商品层级');
+  assert.ok(api.state.detailCache.get('s1:a1').catalog, '详情缓存应保留 catalog');
+});

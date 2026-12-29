@@ -787,6 +787,42 @@
   EXACT.set("授权说明", "Authorization Guide");
   EXACT.set("店铺活动分组", "Store Activity Sections");
 
+  // ★ TikTok 店铺活动页：商品折扣表头与活动详情字段（Promotion API + Product API 补全口径）
+  EXACT.set("商品名称", "Product name");
+  EXACT.set("规格名称", "Variation name");
+  EXACT.set("商品 SKU", "Seller SKU");
+  EXACT.set("原价", "Original price");
+  EXACT.set("促销价", "Promo price");
+  EXACT.set("折扣", "Discount");
+  EXACT.set("限购", "Purchase limit");
+  EXACT.set("起止时间", "Start - end time");
+  EXACT.set("活动类型", "Campaign type");
+  EXACT.set("商品层级", "Product level");
+  EXACT.set("持续时间", "Duration");
+  EXACT.set("持续时间类型", "Duration type");
+  EXACT.set("折扣摘要", "Discount summary");
+  EXACT.set("参与限制", "Purchase rule");
+  EXACT.set("目标人群", "Target audience");
+  EXACT.set("库存模式", "Inventory mode");
+  EXACT.set("活动指令", "Activity commands");
+  EXACT.set("商品 / 规格明细", "Products / variations");
+  EXACT.set("活动详情", "Campaign details");
+  EXACT.set("商品目录补全（Product API：商品名 / 规格 / SKU / 原价 / 库存）", "Product catalog enrichment (Product API: name / variation / SKU / original price / stock)");
+  EXACT.set("官方详情响应（Get Activity）", "Official detail response (Get Activity)");
+  EXACT.set("已落库字段（列表接口）", "Stored fields (list API)");
+  EXACT.set("查看原始 JSON", "View raw JSON");
+  EXACT.set("向官方补全", "Fetch from TikTok");
+  EXACT.set("重新拉取官方详情", "Refetch official detail");
+  EXACT.set("补全中…", "Fetching…");
+  EXACT.set("拉取中…", "Loading…");
+  EXACT.set("官方未返回商品明细", "No product details returned");
+  EXACT.set("官方未返回该活动的商品明细。", "TikTok returned no product details for this campaign.");
+  EXACT.set("列表接口不含商品与规格价格，点「向官方补全」从 TikTok 拉取。", "The list API has no product or variation prices. Click \"Fetch from TikTok\" to pull them.");
+  EXACT.set("正在向官方拉取商品 / 规格明细…", "Loading products and variations from TikTok…");
+  EXACT.set("查看全部明细", "View all details");
+  EXACT.set("已补全", "Enriched");
+  EXACT.set("不限", "Unlimited");
+
   // ★ ERP 页签分组导航（六语言对齐）
 
   // ★ ERP 页签分组导航（六语言对齐）

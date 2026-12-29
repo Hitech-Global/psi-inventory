@@ -309,7 +309,13 @@ const COUPON_STATUS_LABELS = {
 const PRODUCT_SCOPE_LABELS = { FULL_SHOP: '全店通用', SPECIFIC_PRODUCTS: '指定商品' };
 const COUPON_SEGMENT_LABELS = { ALL: '全部买家', NEW: '新客', REPEAT_CUSTOMERS: '复购客户' };
 const PARTICIPATION_LABELS = { BUYER_NO_LIMIT: '不限购', BUYER_LIMIT_ONLY_ONE: '每人限 1 单' };
+const DURATION_TYPE_LABELS = { NORMAL: '常规', CUSTOM: '自定义' };
+const TARGET_USER_LABELS = { ALL_USER: '全部用户', NEW_USER: '新用户', EXISTING_USER: '老用户' };
+const INVENTORY_MODE_LABELS = { NON_RESERVED: '不占用库存', RESERVED: '预留库存' };
 const DISCOUNT_TYPE_LABELS = { PERCENTAGE_OFF: '折扣', PERCENT_OFF: '折扣', AMOUNT_OFF: '直减', FIXED_PRICE: '固定价' };
+// 活动详情里搜索接口未返回的商品/SKU 字段，用 Product API（商品目录 + 商品详情）补齐，
+// 单次最多实时回源这么多个商品，避免大活动一次请求打爆官方接口限流。
+const MAX_LIVE_PRODUCT_DETAILS = 24;
 
 // 平台时间戳统一按 ROW 时区（UTC+8，与 TikTok 商家后台显示的当地时间一致）输出。
 // 之前直接用 toISOString() 输出 UTC，比商家后台早 8 小时，和活动标题里的时间对不上。
@@ -453,14 +459,82 @@ function normalizePromotionActivity(raw) {
     discountSummary: activityDiscountSummary(r),
     beginTime: tsString(r.begin_time),
     endTime: tsString(r.end_time),
+    durationType: r.duration_type || '',
+    durationTypeLabel: labelOf(DURATION_TYPE_LABELS, r.duration_type),
     durationText: durationText(r.begin_time, r.end_time),
     participationLimit: participation,
+    targetUserType: (r.target_user_info && r.target_user_info.user_type) || '',
+    targetUserLabel: labelOf(TARGET_USER_LABELS, r.target_user_info && r.target_user_info.user_type),
+    inventoryMode: r.inventory_mode || '',
+    inventoryModeLabel: labelOf(INVENTORY_MODE_LABELS, r.inventory_mode),
     activityCommands: Array.isArray(r.activity_commands) ? r.activity_commands.join('、') : '',
     createTime: tsString(r.create_time),
     updateTime: tsString(r.update_time),
     raw: r,
   };
 }
+/** 把 Product API 的商品 JSON（tiktok_products.raw_json 或 Get Product Detail 响应）解析成目录补全条目。 */
+function catalogEntryFromRaw(raw, fallback = {}) {
+  const r = raw || {};
+  const entry = {
+    title: r.title || fallback.product_name || '',
+    price: fallback.price === undefined || fallback.price === null || fallback.price === '' ? '' : String(fallback.price),
+    currency: fallback.currency || '',
+    skus: {},
+    stock: null,
+  };
+  let totalStock = 0;
+  let hasStock = false;
+  for (const sku of (Array.isArray(r.skus) ? r.skus : [])) {
+    const skuId = String((sku && sku.id) || '').trim();
+    if (!skuId) continue;
+    const price = (sku && sku.price) || {};
+    const amount = price.sale_price ?? price.tax_exclusive_price ?? price.original_price ?? '';
+    const inventory = Array.isArray(sku.inventory) ? sku.inventory : [];
+    const qty = inventory.reduce((sum, inv) => sum + (Number(inv && inv.quantity) || 0), 0);
+    if (inventory.length) { totalStock += qty; hasStock = true; }
+    const spec = (Array.isArray(sku.sales_attributes) ? sku.sales_attributes : [])
+      .map(attr => [attr && attr.name, attr && attr.value_name].filter(Boolean).join(': '))
+      .filter(Boolean)
+      .join(' / ');
+    entry.skus[skuId] = {
+      sellerSku: (sku && sku.seller_sku) || '',
+      price: amount === '' || amount === null || amount === undefined
+        ? null
+        : { amount: String(amount), currency: price.currency || fallback.currency || '' },
+      stock: inventory.length ? qty : null,
+      spec,
+    };
+  }
+  entry.stock = hasStock ? totalStock : null;
+  return entry;
+}
+
+/** 商品目录（列表）与商品详情合并：详情里的规格名、卖家 SKU、价格逐项覆盖空值，不丢已有字段。 */
+function mergeCatalogEntry(base, patch) {
+  if (!base) return patch;
+  if (!patch) return base;
+  const merged = {
+    title: base.title || patch.title || '',
+    price: base.price || patch.price || '',
+    currency: base.currency || patch.currency || '',
+    stock: base.stock === null || base.stock === undefined ? patch.stock : base.stock,
+    skus: {},
+  };
+  const skuIds = new Set([...Object.keys(base.skus || {}), ...Object.keys(patch.skus || {})]);
+  for (const skuId of skuIds) {
+    const a = (base.skus && base.skus[skuId]) || {};
+    const b = (patch.skus && patch.skus[skuId]) || {};
+    merged.skus[skuId] = {
+      sellerSku: a.sellerSku || b.sellerSku || '',
+      price: a.price || b.price || null,
+      stock: a.stock === null || a.stock === undefined ? (b.stock ?? null) : a.stock,
+      spec: a.spec || b.spec || '',
+    };
+  }
+  return merged;
+}
+
 function normalizePromotionCoupon(raw) {
   const r = raw || {};
   return {
@@ -766,6 +840,8 @@ class TikTokOpenApiDetailsService {
 
   /**
    * 按 activity_id 拉取官方活动详情，补全搜索接口未返回的商品/SKU 与折扣明细。
+   * 同时返回「商品目录补全」catalog：Promotion API 不返回商品名 / SKU 编码 / 规格名 / 原价 / 常规库存，
+   * 这些字段由 Product API（tiktok_products 商品目录、Get Product Detail）按 product_id 关联补齐。
    */
   async fetchActivityDetail({ shopId, activityId }) {
     const id = String(shopId || '').trim();
@@ -781,7 +857,79 @@ class TikTokOpenApiDetailsService {
       params: { activity_id: activity },
       credentials,
     });
-    return { shopId: id, activityId: activity, data, request };
+    const catalog = await this.loadProductCatalog({ shopId: id, products: data && data.products, credentials });
+    return { shopId: id, activityId: activity, data, catalog, request };
+  }
+
+  /**
+   * 用 Product API 数据补全活动里的商品/SKU：商品名、卖家 SKU 编码、规格名、原价、常规库存。
+   * 先读本地商品目录（tiktok_products）与已缓存的商品详情（tiktok_openapi_details.productDetail），
+   * 仍缺的少量商品再实时回源 Get Product Detail 并落库缓存，避免每次点击都重复请求官方。
+   */
+  async loadProductCatalog({ shopId, products, credentials }) {
+    const catalog = { products: {}, stats: { requested: 0, local: 0, live: 0, missing: 0 } };
+    const list = Array.isArray(products) ? products : [];
+    const ids = [...new Set(list
+      .map(p => String((p && (p.id || p.product_id)) || '').trim())
+      .filter(Boolean))];
+    catalog.stats.requested = ids.length;
+    if (!ids.length || !this.pool) return catalog;
+    const shop = String(shopId || '').trim();
+    const entries = new Map();
+    try {
+      const [productRes, detailRes] = await Promise.all([
+        this.pool.query(
+          `SELECT product_id, product_name, price, currency, raw_json
+             FROM tiktok_products
+            WHERE region_group = $1 AND shop_id = $2 AND product_id = ANY($3::text[])`,
+          [this.regionGroup, shop, ids]),
+        this.pool.query(
+          `SELECT record_key, raw_json
+             FROM tiktok_openapi_details
+            WHERE region_group = $1 AND shop_id = $2 AND dataset = 'productDetail' AND record_key = ANY($3::text[])`,
+          [this.regionGroup, shop, ids]),
+      ]);
+      for (const row of (productRes && productRes.rows) || []) {
+        const pid = String(row.product_id || '').trim();
+        if (!pid) continue;
+        entries.set(pid, mergeCatalogEntry(entries.get(pid), catalogEntryFromRaw(row.raw_json, row)));
+      }
+      for (const row of (detailRes && detailRes.rows) || []) {
+        const pid = String(row.record_key || '').trim();
+        if (!pid) continue;
+        entries.set(pid, mergeCatalogEntry(entries.get(pid), catalogEntryFromRaw(row.raw_json)));
+      }
+    } catch { /* 本地商品目录读取失败不阻塞活动详情 */ }
+    catalog.stats.local = entries.size;
+
+    const missing = ids.filter(pid => !entries.has(pid)).slice(0, MAX_LIVE_PRODUCT_DETAILS);
+    const fetched = [];
+    for (let i = 0; i < missing.length; i += 4) {
+      const batch = missing.slice(i, i + 4);
+      const settled = await Promise.allSettled(batch.map(async productId => {
+        const res = await this.request({
+          endpointKey: 'productDetail',
+          params: { product_id: productId },
+          credentials,
+        });
+        return { productId, raw: res && res.data };
+      }));
+      for (const item of settled) {
+        if (item.status !== 'fulfilled' || !item.value.raw) continue;
+        const { productId, raw } = item.value;
+        entries.set(productId, mergeCatalogEntry(entries.get(productId), catalogEntryFromRaw(raw)));
+        fetched.push({ recordKey: productId, eventDate: null, raw });
+      }
+    }
+    if (fetched.length && typeof this.upsertRecords === 'function') {
+      try {
+        await this.upsertRecords({ shopId: shop, dataset: 'productDetail', records: fetched });
+      } catch { /* 缓存落库失败不影响本次返回 */ }
+    }
+    catalog.stats.live = fetched.length;
+    catalog.stats.missing = Math.max(0, ids.length - entries.size);
+    for (const [pid, entry] of entries) catalog.products[pid] = entry;
+    return catalog;
   }
 
   /**
@@ -1091,5 +1239,8 @@ module.exports = {
   cellValue,
   normalizePromotionActivity,
   normalizePromotionCoupon,
+  catalogEntryFromRaw,
+  mergeCatalogEntry,
+  MAX_LIVE_PRODUCT_DETAILS,
   ENDPOINTS,
 };
