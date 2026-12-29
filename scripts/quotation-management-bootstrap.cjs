@@ -5,7 +5,7 @@ const SERVER_MARKER='// QUOTATION-MANAGEMENT-V1';
 const BODY_GUARD_MARKER='// QUOTATION-IMPORT-BODY-GUARD-V1';
 const ASSET_VERSION='20261212a';
 const LOCALE_MARKER='<script src="quotation-locale.js?v='+ASSET_VERSION+'"></script>';
-const INDEX_MARKER='<script src="quotation-management.js?v='+ASSET_VERSION+'"></script>';
+const INDEX_MARKER='<script src="quotation-management.js?v=20261229q2"></script>';
 const IMPORT_NORMALIZER_MARKER='<script src="quotation-import-normalizer.js?v='+ASSET_VERSION+'"></script>';
 const IMPORT_PROGRESS_MARKER='<script src="quotation-import-progress.js?v='+ASSET_VERSION+'"></script>';
 const PROCUREMENT_BRIEF_MARKER='<script src="quotation-procurement-brief.js?v='+ASSET_VERSION+'"></script>';
@@ -71,3 +71,4 @@ function apply(){
 }
 if(require.main===module){if(process.env.NODE_ENV==='production'||process.env.RENDER)apply();else console.log('[QUOTATION] non-production install; skipped');}
 module.exports={SERVER_MARKER,BODY_GUARD_MARKER,ASSET_VERSION,LOCALE_MARKER,INDEX_MARKER,IMPORT_NORMALIZER_MARKER,IMPORT_PROGRESS_MARKER,PROCUREMENT_BRIEF_MARKER,patchServerSource,patchIndexSource,patchQuotationServerSource,patchQuotationImportFastSource,patchQuotationImportNormalizerSource,patchQuotationManagementSource,apply};
+

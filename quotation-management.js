@@ -66,7 +66,223 @@ function nav(){
   e.onclick=show;const priceSystemItem=n.querySelector('[data-page="price-system"]');if(priceSystemItem)n.insertBefore(e,priceSystemItem);else n.appendChild(e);
 }
 
-function show(){
+let ledgerKeys;
+function openLedger(root,data){
+ const t=(zh,en,id)=>({en,id}[window.getLang?.()]||zh), L=qmLabel;
+ const all=L('全部'), buy=t('采购','Purchases','Pembelian'), quote=t('供应商报价','Quotes','Penawaran'), country=t('全部国家','All markets','Semua negara');
+ const region=x=>({'印度尼西亚':'ID','印尼':'ID','Indonesia':'ID','马来西亚':'MY','Malaysia':'MY','泰国':'TH','Thailand':'TH'}[x]||x||'?');
+ const label=x=>({ID:t('印尼','Indonesia','Indonesia'),TH:t('泰国','Thailand','Thailand'),MY:t('马来西亚','Malaysia','Malaysia')}[x]||x);
+ const price=(e,n=e?.p)=>e&&n!=null&&n!==''&&Number.isFinite(+n)?E(({RMB:'¥',CNY:'¥',USD:'$',IDR:'Rp ',MYR:'RM ',THB:'฿'}[e.cur]||e.cur+' ')+Number(n).toLocaleString('en-US',{minimumFractionDigits:e.cur==='IDR'?0:2,maximumFractionDigits:4})):'—';
+ const uniq=a=>[...new Set(a.filter(Boolean))],norm=x=>String(x||'').toUpperCase().replace(/[\s_-]/g,'');
+ const groups=new Map(), records=[...data.lines,...data.quotes];
+ for(const e of records){
+   e.d=String(e.d||'').slice(0,10);e.cur=String(e.cur||'').trim().toUpperCase();e.c=e.doc?region(e.region):'';
+   if(!e.brand||!e.sku)continue;
+   const key=e.brand.trim().toLowerCase()+'|'+e.sku.trim().toUpperCase();
+   if(!groups.has(key))groups.set(key,{key,sku:e.sku,brand:e.brand,cat:e.category||L('未分类'),events:[]});
+   groups.get(key).events.push(e);
+ }
+ const catalog=[...groups.values()];
+ for(const g of catalog){
+   g.events.sort((a,b)=>b.d.localeCompare(a.d));
+   g.search=norm([g.sku,g.cat,g.brand,...g.events.flatMap(e=>[e.part,e.model,e.num,e.pi])].join('|'));
+   const last=new Map();
+   for(const e of [...g.events].reverse()){
+     const k=JSON.stringify([e.c,e.cur,e.doc?'CI':e.vendor||'']);
+     if(!(e.p>0&&e.cur&&e.d)||e.c==='?')continue;
+     const prev=last.get(k);
+     if(prev?.d===e.d){
+       if(+prev.p!==+e.p||prev.conflict){e.conflict=prev.conflict=true;e.delta=prev.delta=null}
+       else e.delta=prev.delta;
+     }else if(prev&&!prev.conflict)e.delta=(e.p/prev.p-1)*100;
+     last.set(k,e);
+   }
+ }
+ const saveKey='psi.quotation.filters.v2';
+ let pref={};try{pref=JSON.parse(localStorage.getItem(saveKey)||'{}')}catch{}
+ const brands=uniq(catalog.map(g=>g.brand)).sort();
+ let selected='',rows=[],active='',sort='',direction=1;
+ const opts=(arr,v,fn=x=>x)=>arr.map(x=>'<option value="'+E(x)+'" '+(x===v?'selected':'')+'>'+E(fn(x))+'</option>').join('');
+ const btn=(id,s)=>'<button id="'+id+'">'+E(s)+'</button>';
+ const table=(titles,body)=>'<div class="ql-scroll"><table><thead><tr>'+titles.map(x=>'<th>'+E(x)+'</th>').join('')+'</tr></thead><tbody>'+body+'</tbody></table></div>';
+ const cells=a=>a.map(x=>'<td>'+x+'</td>').join('');
+ const empty='<p>'+L('暂无可比数据')+'</p>';
+ root.innerHTML=`<style>
+ #ql{font:13px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color:#202328;--line:#e8eaed;--blue:#0769ce;font-variant-numeric:tabular-nums}
+ #ql *{box-sizing:border-box}#ql .bar{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
+ #ql :is(button,input,select){font:inherit;color:inherit;border:1px solid #dadfe5;background:white;border-radius:8px;padding:6px 10px;min-width:0;max-width:100%}
+ #ql button,#ql select,#ql tr[data-key],#ql th[data-sort]{cursor:pointer}
+ #ql button:hover,#ql tr[data-key]:hover{background:#f0f5fa}
+ #ql button.on,#ql #qm-import{background:var(--blue);color:white;border-color:transparent}
+ #ql .panel{background:white;border:1px solid var(--line);border-radius:14px;min-width:0;overflow:hidden}
+ #ql .pair{display:grid;grid-template-columns:minmax(0,3fr) minmax(390px,2fr);gap:12px;margin-top:12px}
+ #ql .pair.wide{grid-template-columns:1fr}#ql .wide .master{display:none}
+ #ql .pad{padding:14px}#ql h2,#ql h3{margin:0;font-weight:620}#ql h2{font-size:19px}#ql h3{font-size:14px;margin:17px 0 7px}
+ #ql .side{max-height:calc(100vh - 190px);overflow:auto}
+ #ql .ql-scroll{overflow:auto}#ql .master .ql-scroll{max-height:calc(100vh - 260px)}
+ #ql table{width:100%;border-collapse:separate;border-spacing:0;font-size:12px}
+ #ql :is(td,th){white-space:nowrap;text-align:right;padding:10px 9px;border:0;border-bottom:1px solid var(--line)}
+ #ql :is(td,th):first-child{text-align:left;padding-left:14px}
+ #ql th{background:#f6f7f9;color:#626873;position:sticky;top:0;z-index:1;font-weight:500}
+ #ql tr.chosen td{background:#e6f1ff;color:#084784}
+ #ql small,#ql p{color:#657080;font-size:12px}#ql small{display:block}
+ #ql .metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(127px,1fr));gap:12px;padding:16px 0}
+ #ql .metrics b{font-size:17px;white-space:nowrap}#ql .link{border:0;color:var(--blue);padding:2px;background:transparent}
+ #ql details{margin:10px 0}#ql summary{color:var(--blue);cursor:pointer}
+ #ql dialog{width:min(880px,94vw);border:none;border-radius:16px;box-shadow:0 12px 50px #0002}#ql dialog::backdrop{background:#17233355}
+ #ql input[type=search]{flex:1;min-width:185px}#ql #tabs button{border:0;font-size:12px}
+ @media(max-width:1080px){#ql .pair{display:block}#ql .side{margin-top:10px}#ql .master .ql-scroll{max-height:36vh}}
+ </style><div id="ql">
+ <div class="panel pad"><div class="bar"><h2>${L('报价管理')}</h2>
+ <input type="search" id="qfind" placeholder="${t('搜索 SKU、型号、CI / PI · ⌘ K','Search SKU, model, CI / PI · ⌘ K','Cari SKU, model, CI / PI · ⌘ K')}">
+ ${btn('qm-template',L('下载模板'))+btn('exportQ',L('导出品牌报告'))+btn('qm-import',L('导入报价'))}</div>
+ <div class="bar" style="margin-top:10px">
+ <select id="qm-brand"><option value="">${t('全部品牌','All brands','Semua merek')}</option>${opts(brands,pref.brand??'Redragon')}</select>
+ <select id="market"><option value="">${country}</option>${opts(uniq(data.lines.map(e=>e.c)),pref.market,label)}</select>
+ <select id="category"></select><select id="source">${opts(['','ci','quote'],'',x=>x==='ci'?buy:x?quote:t('全部来源','All sources','Semua sumber'))}</select>
+ <input type="date" id="start" aria-label="${L('开始日期')}">–<input type="date" id="end" aria-label="${L('结束日期')}">
+ ${btn('resetQ',t('重置','Reset','Atur ulang'))}</div></div>
+ <div class="pair"><div class="panel master"><div class="bar pad" id="tabs"></div><div id="grid"></div></div>
+ <div class="panel pad side"></div></div><dialog></dialog></div>`;
+ const find=$('#qfind'),brand=$('#qm-brand'),market=$('#market'),cat=$('#category'),source=$('#source'),start=$('#start'),end=$('#end'),side=$('#ql .side'),pair=$('#ql .pair'),grid=$('#grid');
+ function categories(v){cat.innerHTML='<option value="">'+L('一级类目')+' · '+all+'</option>'+opts(uniq(catalog.filter(g=>!brand.value||g.brand===brand.value).map(g=>g.cat)).sort(),v)}
+ categories(pref.cat);
+ // Keep the pre-existing Redragon last-price refresh independent from history.
+ let refreshed=false;
+ function refreshProjection(){
+   if(!refreshed&&(!brand.value||brand.value.toLowerCase()==='redragon')){
+     refreshed=true;
+     call('/api/quotation-management/summary?brand=Redragon').catch(()=>{refreshed=false});
+   }
+ }
+ const titles=[ 'SKU',quote,t('最近采购','Last purchase','Terakhir dibeli'),t('变动','Change','Perubahan'),t('日期','Date','Tanggal')];
+ const metrics=a=>'<div class="metrics">'+a.map(([s,v])=>'<div><small>'+E(s)+'</small><b>'+v+'</b></div>').join('')+'</div>';
+ const status=e=>!e?.p||+e.p<=0?'none':e.delta==null?'na':e.delta>0?'up':e.delta<0?'down':'flat';
+ function render(){
+   const kw=norm(find.value), list=[];
+   S.brand=brand.value;refreshProjection();
+   try{localStorage.setItem(saveKey,JSON.stringify({brand:brand.value,market:market.value,cat:cat.value}))}catch{}
+   for(const g of catalog){
+     if((kw?!g.search.includes(kw):((brand.value&&g.brand!==brand.value)||(cat.value&&cat.value!==g.cat))))continue;
+     const events=g.events.filter(e=>(!start.value||e.d>=start.value)&&(!end.value||e.d<=end.value)&&(!e.doc||!market.value||market.value===e.c));
+     const ci=events.find(e=>e.doc),q=events.find(e=>!e.doc),last=source.value==='ci'?ci:source.value==='quote'?q:events[0];
+     if(!last||(market.value&&!ci))continue;
+     list.push({...g,ci,q,last,events,delta:last.delta,d:last.d,kind:status(last)});
+   }
+   const tabs=[['',all],['up',L('涨价')],['down',L('降价')],['flat',t('持平','Flat','Tetap')],['na',t('不可比','No prior','Tanpa acuan')],['none',L('未报价')]];
+   $('#tabs').innerHTML=tabs.map(([k,s])=>'<button data-tab="'+k+'" class="'+(active===k?'on':'')+'">'+s+' '+list.filter(r=>!k||r.kind===k).length+'</button>').join('')+(kw?'<small>'+t('跨品牌、品类搜索','Across brands and categories','Lintas merek dan kategori')+'</small>':'');
+   rows=list.filter(r=>!active||r.kind===active);
+   const value=r=>sort==='ci'||sort==='q'?Number(r[sort]?.p??-1):r[sort]??'';
+   rows.sort((a,b)=>sort?direction*(['delta','ci','q'].includes(sort)?Number(value(a))-Number(value(b)):String(value(a)).localeCompare(String(value(b)),undefined,{numeric:true})):active==='up'||active==='down'?Math.abs(b.delta)-Math.abs(a.delta):a.sku.localeCompare(b.sku));
+   grid.innerHTML=table(titles,rows.map(r=>'<tr data-key="'+E(r.key)+'">'+cells([
+     '<b>'+E(r.sku)+'</b><small>'+E(r.brand+' · '+r.cat)+'</small>',r.q?.p>0?price(r.q):'—',price(r.ci)+(r.ci?'<small>'+E(label(r.ci.c))+'</small>':''),change(r.delta)+'<small>'+(r.last.doc?'CI':quote)+'</small>',E(r.d)])+'</tr>').join(''))+(rows.length?'':empty);
+   grid.querySelectorAll('th').forEach((h,i)=>{const k=['sku','q','ci','delta','d'][i];h.dataset.sort=k;if(sort===k)h.textContent+=direction===1?' ↑':' ↓'});
+   if(!rows.some(r=>r.key===selected))selected='';
+   choose(selected);
+ }
+ const note=t('采购按同国家、同币种比较，报价按同供应商、同币种比较。供应商报价不分国家。','Purchases compare within market and currency. Quotes compare within supplier and currency, across markets.','Pembelian per negara dan mata uang. Penawaran per pemasok dan mata uang, lintas negara.');
+ let mode='',current,shown=[];
+ function choose(k){
+   selected=k;current=rows.find(r=>r.key===k);
+   for(const tr of grid.querySelectorAll('tr[data-key]'))tr.classList.toggle('chosen',tr.dataset.key===k);
+   side.scrollTop=0;
+   if(!current){
+     pair.classList.remove('wide');
+     const comp=rows.filter(r=>r.delta!=null);
+     const averages=[buy,quote].map((name,i)=>{const a=comp.filter(r=>!!r.last.doc===!i);return [name+' · Δ',change(a.length?a.reduce((s,r)=>s+r.delta,0)/a.length:null)]});
+     side.innerHTML='<h2>'+L('品牌报告')+'</h2>'+metrics([['SKU',rows.length],[t('可比较','Comparable','Sebanding'),comp.length],...averages])+'<p>'+note+'</p><h3>'+L('价格波动较大的 SKU')+'</h3>'+
+       (comp.filter(r=>r.delta).sort((a,b)=>Math.abs(b.delta)-Math.abs(a.delta)).slice(0,8).map(r=>'<div class="bar" style="padding:7px 0;border-bottom:1px solid var(--line)"><button class="link" data-go="'+E(r.key)+'">'+E(r.sku)+'</button><small style="flex:1">'+E(r.last.doc?label(r.last.c):quote)+'</small>'+change(r.delta)+'</div>').join('')||empty);
+     return;
+   }
+   mode=source.value;detail();
+ }
+ function spark(events){
+   const sets=new Map();
+   events.forEach((e,i)=>{
+     if(!(e.p>0&&e.cur))return;
+     const key=JSON.stringify([e.c,e.cur,e.vendor]);
+     if(!sets.has(key))sets.set(key,[]);
+     sets.get(key).push({...e,i});
+   });
+   return [...sets.values()].filter(a=>a.length>1).map(a=>{
+     a.reverse();const values=a.map(e=>+e.p),min=Math.min(...values),max=Math.max(...values);
+     const xy=a.map((e,i)=>[8+344*i/(a.length-1),max===min?32:56-48*(e.p-min)/(max-min)]);
+     return '<small>'+E(a[0].c?label(a[0].c):quote)+' · '+price(a[0],min)+' – '+price(a[0],max)+'</small><svg viewBox="0 0 360 66" style="display:block;width:100%;max-height:110px"><polyline fill="none" stroke="#1476da" stroke-width="2" points="'+xy.join(' ')+'"/>'+a.map((e,i)=>'<circle style="cursor:pointer" data-point="'+e.i+'" cx="'+xy[i][0]+'" cy="'+xy[i][1]+'" r="4" fill="#1476da"><title>'+E(e.d)+' · '+price(e)+'</title></circle>').join('')+'</svg>';
+   }).join('');
+ }
+ function detail(){
+   const {sku,brand:b,events,ci,q}=current, bills=events.filter(e=>e.doc), prices=bills.filter(e=>e.p>0&&e.cur===ci.cur);
+   const low=prices.length?Math.min(...prices.map(e=>+e.p)):null;
+   const diff=q?.p>0&&ci?.p>0&&q.cur&&q.cur===ci.cur&&!ci.conflict&&!q.conflict?ci.p-q.p:null;
+   shown=events.filter(e=>!mode||(mode==='ci'?e.doc:!e.doc));
+   const wide=pair.classList.contains('wide'),counts=uniq(bills.map(e=>e.hist+':'+e.doc)).length;
+   side.innerHTML='<div class="bar"><h2 style="flex:1;overflow-wrap:anywhere">'+E(sku)+'</h2>'+btn('expandQ',wide?'↙':'⤢')+btn('backQ','×')+'</div><small>'+E(b+' · '+current.cat)+'</small>'+
+   metrics([[quote,q?.p>0?price(q):'—'],[titles[2]+(ci?' · '+label(ci.c):''),price(ci)],[t('最低采购价','Lowest CI','Harga terendah'),price(ci,low)],['CI · pcs',counts+' / '+bills.reduce((s,e)=>s+Number(e.qty),0).toLocaleString()]])+
+   (diff!=null?'<div class="bar">'+t('报价较最近采购','Quote vs last CI','Penawaran vs CI terakhir')+' '+change(-diff/ci.p*100)+'<input id="plan" style="width:100px" type="number" min="0" placeholder="pcs"><b id="saving"></b></div>':'')+
+   (ci?.conflict||q?.conflict?'<p>'+t('同日价格冲突，请核对单据','Conflicting prices on the same day','Periksa perbedaan harga di tanggal yang sama')+'</p>':'')+
+   '<div class="bar">'+uniq(bills.map(e=>e.c)).map(c=>{const e=bills.find(x=>x.c===c);return '<small>'+E(label(c))+' '+price(e)+' · '+E(e.d)+'</small>'}).join('')+'</div>'+
+   (window.hasPermission('replenishment_view')&&window.hasPermission('inventory_view')?'<details id="stockQ"><summary>'+t('库存、月销与周转','Inventory, sales & coverage','Stok, penjualan dan perputaran')+'</summary><div></div></details>':'')+
+   '<h3>'+t('采购与报价记录','Purchase & quote history','Riwayat pembelian dan penawaran')+'</h3><div class="bar">'+[['',all],['ci',buy],['quote',quote]].map(([k,v])=>'<button data-mode="'+k+'" class="'+(k===mode?'on':'')+'">'+v+'</button>').join('')+'</div><p>'+note+'</p>'+spark(shown)+
+   (shown.length?table([titles[4],t('来源','Source','Sumber'),'pcs','FOB',titles[3],...(wide?[t('折后','Net','Neto'),'PI',t('到货','Arrival','Tiba')]:[]),'CI / '+L('备注')],shown.map((e,i)=>'<tr id="event'+i+'">'+cells([E(e.d)+(e.doc&&!wide?'<small><button class="link" data-doc="'+i+'">CI ↗</button></small>':''),E(e.doc?label(e.c):quote),E(e.qty??'—'),e.p>0?price(e):L('未报价'),change(e.delta),...(wide?[price(e,e.net),E(e.pi),E(e.arrival)]:[]),e.doc?'<button class="link" data-doc="'+i+'">'+E(e.num)+'</button>':E(e.note||e.part)])+'</tr>').join('')):empty);
+   $('#expandQ').title=t('切换宽度','Toggle width','Ubah lebar');$('#backQ').title=L('返回品牌报告');
+   if($('#plan'))$('#plan').oninput=e=>$('#saving').innerHTML=e.target.value>0?(diff>=0?t('节省 ','Save ','Hemat '):t('多付 ','Extra ','Tambahan '))+price(ci,Math.abs(diff)*e.target.value):'';
+   const stock=$('#stockQ');
+   if(stock)stock.ontoggle=async()=>{
+     if(!stock.open||stock.dataset.loaded)return;
+     stock.dataset.loaded='1';const box=$('div',stock);box.textContent=L('加载中');
+     try{
+       const items=await call('/api/replenishment-suggestions?'+new URLSearchParams({keyword:sku,brand:b}));
+       const lines=items.filter(x=>x.sku_code===sku&&(!market.value||region(x.country)===market.value));
+       box.innerHTML=lines.length?table([t('仓库','Warehouse','Gudang'),t('可用','Available','Tersedia'),t('在途','Transit','Transit'),t('月均销量','Monthly avg','Rerata bulanan'),t('周转(月)','Months','Bulan')],lines.map(x=>'<tr>'+cells([label(region(x.country))+' · '+x.target_warehouse,x.inv_available_qty??x.available_qty,x.inv_in_transit_qty??x.in_transit_qty,x.avg_sales_period,x.current_turnover_months].map(v=>E(v??'—')))+'</tr>').join('')):empty;
+     }catch{box.textContent=L('加载失败');delete stock.dataset.loaded}
+   };
+ }
+ async function invoice(e){
+   const dialog=$('#ql dialog');dialog.innerHTML='<div class="bar"><h2 style="flex:1">'+E(e.num)+' · '+E(e.d)+' · '+E(e.cur)+'</h2>'+btn('closeQ','×')+'</div><section></section>';
+   $('#closeQ').onclick=()=>dialog.close();dialog.showModal();
+   const box=$('section',dialog);box.textContent=L('加载中');
+   try{
+     const doc=await call('/api/'+(e.hist==1?'historical-':'')+'commercial-invoices/'+encodeURIComponent(e.doc));
+     box.innerHTML='<p>'+E(doc.supplier_name)+' · '+E(label(e.c))+'</p>'+table(['SKU','pcs','FOB',t('折后','Net','Neto'),t('金额','Amount','Total')],doc.items.map(x=>'<tr class="'+(x.sku_code===e.sku?'chosen':'')+'">'+cells([E(x.sku_code),E(x.shipped_qty),price(e,x.unit_price),price(e,x.net_unit_price),price(e,x.ci_amount)])+'</tr>').join(''));
+   }catch{box.textContent=L('加载失败')}
+ }
+ $('#qm-import').onclick=importModal;$('#qm-template').onclick=template;
+ $('#exportQ').onclick=()=>{
+   const sheet=XLSX.utils.aoa_to_sheet([[...titles,'Brand','Market','CI','Quote currency','CI currency','Source'],...rows.map(r=>[r.sku,r.q?.p>0?+r.q.p:null,r.ci?+r.ci.p:null,r.delta==null?null:+r.delta.toFixed(4)+'%',r.d,r.brand,r.ci?.c,r.ci?.num,r.q?.cur,r.ci?.cur,r.last.doc?'CI':quote])]);
+   const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,sheet,'FOB');XLSX.writeFile(wb,'FOB.xlsx');
+ };
+ function resetSelection(){active='';selected='';render()}
+ find.oninput=resetSelection;
+ for(const el of [brand,market,cat,source,start,end])el.onchange=()=>{if(el===brand){find.value='';categories('')}if(el===cat)find.value='';resetSelection()};
+ $('#resetQ').onclick=()=>{for(const el of [brand,market,source,start,end,find])el.value='';categories('');sort='';resetSelection()};
+ $('#ql').onclick=ev=>{
+   const el=ev.target.closest('button,[data-key],[data-sort],[data-point]');if(!el)return;
+   const d=el.dataset;
+   if(d.key||d.go)choose(d.key||d.go);
+   if(d.tab!=null){active=active===d.tab?'':d.tab;sort='';selected='';render()}
+   if(d.sort){direction=sort===d.sort?-direction:1;sort=d.sort;render()}
+   if(d.mode!=null){mode=d.mode;detail()}
+   if(d.doc!=null)invoice(shown[d.doc]);
+   if(d.point!=null){const tr=$('#event'+d.point);tr.scrollIntoView({block:'nearest'});tr.animate([{background:'#b6dbff'},{background:'transparent'}],900)}
+   if(el.id==='expandQ'){pair.classList.toggle('wide');detail()}
+   if(el.id==='backQ')choose('');
+ };
+ if(ledgerKeys)document.removeEventListener('keydown',ledgerKeys);
+ ledgerKeys=ev=>{
+   if(!root.isConnected){document.removeEventListener('keydown',ledgerKeys);return}
+   if($('.qm-modal')||$('dialog[open]'))return;
+   if((ev.ctrlKey||ev.metaKey)&&['k','f'].includes(ev.key.toLowerCase())){ev.preventDefault();find.focus();find.select();return}
+   if(ev.key==='Escape'){if(pair.classList.contains('wide')){pair.classList.remove('wide');detail()}else if(selected)choose('');else{find.value='';resetSelection()}ev.preventDefault();return}
+   if(ev.target!==find&&ev.target.matches('input,select,textarea,button'))return;
+   if(rows.length&&(['ArrowDown','ArrowUp'].includes(ev.key)||ev.key==='Enter'&&ev.target===find)){
+     ev.preventDefault();const i=Math.min(rows.length-1,Math.max(0,rows.indexOf(current)+(ev.key==='ArrowUp'?-1:1)));choose(rows[i].key);$('.chosen',grid)?.scrollIntoView({block:'nearest'});
+   }
+ };
+ document.addEventListener('keydown',ledgerKeys);render();
+}
+
+window.refreshQuotationManagement=()=>{if($('#qm'))show()};
+async function show(){
   if(!canView())return;
   css();
   document.querySelectorAll('.sidebar-item.active').forEach(x=>x.classList.remove('active'));
@@ -74,6 +290,17 @@ function show(){
   const c=$('#content-inner');if(!c)return;
   c.innerHTML='<div id="qm"></div>';
   S.detail=null;S.detailKey='';
+  const root=$('#qm');
+  root.textContent=qmLabel('加载中');
+  try{
+    const data=await call('/api/quotation-management/ledger');
+    if(!root.isConnected)return;
+    if(data&&!data.legacy&&Array.isArray(data.lines)){openLedger(root,data);return}
+  }catch(err){
+    if(!root.isConnected)return;
+    root.innerHTML='<button class="qm-btn">'+E(qmLabel('加载失败'))+' ↻</button>';
+    root.firstChild.onclick=show;console.error(err);return;
+  }
   renderBase();
   loadBrandOptions();
   const cached=summaryCache.get(summaryKey());
@@ -294,3 +521,4 @@ function boot(){
 }
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',boot);else boot();
 })();
+
