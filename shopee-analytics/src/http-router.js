@@ -83,6 +83,7 @@ const { TIKTOK_COOKIE, stateCookie: tiktokStateCookie, clearStateCookie: clearTi
 const { describeTikTokConfig, shopConfigMissing } = require('./tiktok-config-readiness');
 const { ADVERTISER_STORE_MAP_KEY, parseAdvertiserStoreMap } = require('./tiktok-scheduled-sync');
 const { resolveDateRange, regionTimeZone } = require('./tiktok-query-repository');
+const { TikTokContentService } = require('./tiktok-content-service');
 const { loadOrderRegions } = require('./order-region-service');
 const { buildOverviewDashboard } = require('./overview-dashboard-service');
 const { loadOrderStats } = require('./order-stats-service');
@@ -617,6 +618,16 @@ function createShopeeAnalyticsRouter({
 }) {
   const router = express.Router();
   const skillJobManager = new SkillJobManager();
+  // ★ TikTok 内容营销（短视频 / 直播 / 联盟营销）：复用已注入的各 TikTok 服务，
+  //   只读聚合，与 Shopee /shop-content 一样按页签分片响应。
+  const tiktokContentService = new TikTokContentService({
+    pool: pool || (queryRepository && queryRepository.pool) || null,
+    performanceRepository: tiktokPerformanceRepository,
+    creatorRepository: tiktokCreatorRepository,
+    marketingExtrasService: tiktokMarketingExtrasService,
+    accountOAuthService: tiktokAccountOAuthService,
+    tiktokQueryRepository,
+  });
   // ★ 后台 App List 的原样 ——
   //   名字、类别、partner id 都在这儿算一次。
   //   ★ **按后台的应用**给，不是按系统的角色 ——
@@ -3172,6 +3183,42 @@ function createShopeeAnalyticsRouter({
       const result = await tiktokPerformanceSyncRunner.syncShop({
         regionGroup, shopId, startDate, endDate,
       });
+      res.json(result);
+    } catch (error) { next(error); }
+  });
+
+  /**
+   * TikTok 内容营销（与 Shopee /shop-content 对齐的页签式接口）。
+   *
+   * section=video | live | affiliate:overview | affiliate:partners | affiliate:contents | affiliate:conversions
+   * 与 Shopee 一样按当前页签分片取数，避免一次返回过大；不传 section 时返回全量。
+   * live_api=1 时超管可额外实时拉取 TikTok Accounts API 的自有账号视频（失败写 notices，不中断）。
+   */
+  router.get('/tiktok-content', async (req, res, next) => {
+    try {
+      const regionGroup = String(req.query.region_group || 'ROW').trim().toUpperCase();
+      const { startDate, endDate } = resolveTikTokDateRange(req.query);
+      const shopId = String(req.query.shop_id || '').trim() || null;
+      if (shopId && !canSeeTikTokShop(req, shopId)) {
+        throw scopeError('TIKTOK_SHOP_FORBIDDEN', 'This TikTok shop is not assigned to you', 403);
+      }
+      const isSuperAdmin = Boolean(req.auth && req.auth.enabled && req.auth.role === ROLE_SUPER_ADMIN);
+      const result = await tiktokContentService.build({
+        shopId,
+        regionGroup,
+        startDate,
+        endDate,
+        section: String(req.query.section || ''),
+        liveApi: req.query.live_api === '1' || req.query.live_api === 'true',
+        canSeeShop: id => canSeeTikTokShop(req, id),
+        isSuperAdmin,
+        rateMap: await rateMapForOrders(),
+      });
+      const country = String(req.query.country || '').trim().toUpperCase();
+      if (country) {
+        result.shops = (result.shops || []).filter(shop =>
+          String(shop.countryCode || shop.region || '').toUpperCase() === country);
+      }
       res.json(result);
     } catch (error) { next(error); }
   });

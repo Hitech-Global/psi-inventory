@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="google" content="notranslate">
   <title>电商运营系统</title>
-  <link rel="stylesheet" href="/styles.css?v=20261229-tiktok-order-association-v1">
+  <link rel="stylesheet" href="/styles.css?v=20261229-tiktok-content-v1">
   <link rel="stylesheet" href="/platform-connections-console.css?v=20261225-topbar-bell-v17">
   <link rel="stylesheet" href="/overview-dashboard.css?v=20261228-overview-dashboard-v1">
 </head>
@@ -15,7 +15,7 @@
        于是出过这样的事：服务端早就改好，页面还在用旧的那份，
        读者按按钮看到的是几天前的提示，还以为没改好。
        HTML 通常不被这样缓存，所以这个标记多半是最新的那一份。 -->
-  <meta name="app-script-revision" content="20261229-tiktok-order-association-v1">
+  <meta name="app-script-revision" content="20261229-tiktok-content-v1">
   <div class="shell app-layout">
     <aside class="sidebar" aria-label="主导航">
       <div class="sidebar-brand">
@@ -56,6 +56,7 @@
           <button class="side-item" data-view="tiktok-store" type="button">店铺诊断</button>
           <button class="side-item" data-view="tiktok-ads" type="button">广告诊断</button>
           <button class="side-item" data-view="tiktok-funnel" type="button">流量漏斗</button>
+          <button class="side-item" data-view="tiktok-content" type="button">内容营销</button>
           <button class="side-item" data-view="tiktok-health" type="button">店铺健康</button>
           <button class="side-item" data-view="tiktok-creators" type="button">达人概览</button>
           <button class="side-item" data-view="tiktok-openapi" type="button">API 明细</button>
@@ -2419,6 +2420,229 @@
           </table>
         </div>
       </section>
+    </section>
+
+    <section id="view-tiktok-content" class="view-section hidden">
+      <div class="content-toolbar">
+        <div class="content-tabs" role="tablist" aria-label="TikTok 内容营销">
+          <button class="content-tab active" type="button" role="tab" id="tiktokContentTabVideo" aria-controls="tiktokContentPanelVideo" aria-selected="true" data-tiktok-content-tab="video">短视频</button>
+          <button class="content-tab" type="button" role="tab" id="tiktokContentTabLive" aria-controls="tiktokContentPanelLive" aria-selected="false" tabindex="-1" data-tiktok-content-tab="live">直播</button>
+          <button class="content-tab" type="button" role="tab" id="tiktokContentTabAffiliate" aria-controls="tiktokContentPanelAffiliate" aria-selected="false" tabindex="-1" data-tiktok-content-tab="affiliate">联盟营销</button>
+        </div>
+        <div class="panel-actions content-toolbar-actions">
+          <button id="tiktokContentLiveApiBtn" class="ghost" type="button">实时拉取账号视频</button>
+          <button id="tiktokContentExportBtn" class="ghost" type="button">导出 CSV</button>
+          <button id="tiktokContentRefreshBtn" class="ghost" type="button">刷新</button>
+        </div>
+      </div>
+      <section id="tiktokContentSummary" class="kpi-grid content-summary hidden"></section>
+      <div id="tiktokContentNotice" class="content-notice hidden"></div>
+      <div class="fx-mode-bar content-fx-bar">
+        <span class="fx-mode-label">金额显示</span>
+        <div class="fx-mode-switch" id="tiktokContentFxSwitch" role="group" aria-label="金额显示口径"></div>
+        <span class="fx-mode-hint" id="tiktokContentFxHint"></span>
+      </div>
+      <div class="content-tab-panel" data-tiktok-content-panel="video" id="tiktokContentPanelVideo" role="tabpanel" aria-labelledby="tiktokContentTabVideo">
+        <div class="content-filters" role="search" aria-label="筛选短视频">
+          <select id="tiktokContentShopSelect" class="apps-brand-filter" aria-label="TikTok 店铺">
+            <option value="">全部 TikTok 店铺</option>
+          </select>
+          <input type="search" id="tiktokContentVideoSearch" class="apps-search content-search" placeholder="搜视频标题 / ID / 来源" aria-label="搜索短视频" />
+          <select id="tiktokContentVideoSource" class="apps-brand-filter" aria-label="数据来源">
+            <option value="">全部来源</option>
+          </select>
+        </div>
+        <section class="panel content-panel">
+          <div class="panel-head">
+            <div>
+              <h2>视频表现</h2>
+              <p>来自 TikTok Accounts API（自有账号视频实时明细）与 TikTok Marketing API（Spark Ads 视频表现）；不同来源口径不同，分开列示、不混加。点右上角「实时拉取账号视频」按当前授权实时问平台。</p>
+            </div>
+            <div class="panel-actions"><span class="content-meta" id="tiktokContentVideoMeta"></span></div>
+          </div>
+          <div class="table-wrap content-table-wrap">
+            <table class="content-table content-video-table">
+              <thead id="tiktokContentVideoHead"></thead>
+              <tbody id="tiktokContentVideoBody"><tr><td class="empty">等待加载数据。</td></tr></tbody>
+            </table>
+          </div>
+          <div class="panel-actions content-pager">
+            <span id="tiktokContentVideoPageSize" class="page-size-host"></span>
+            <button id="tiktokContentVideoPrev" class="ghost" type="button">上一页</button>
+            <button id="tiktokContentVideoNext" class="ghost" type="button">下一页</button>
+          </div>
+        </section>
+        <section class="panel content-panel">
+          <div class="panel-head">
+            <div>
+              <h2>视频按天</h2>
+              <p>一家 TikTok 店铺一天一条，来自 Shop Open API 的店铺表现（/analytics/202609/shop/performance）：视频带来的 GMV、归因 GMV、达人与店铺自播拆分、商品曝光与点击。</p>
+            </div>
+            <div class="panel-actions"><span class="content-meta" id="tiktokContentDailyMeta"></span></div>
+          </div>
+          <div class="table-wrap content-table-wrap">
+            <table class="content-table">
+              <thead id="tiktokContentDailyHead"></thead>
+              <tbody id="tiktokContentDailyBody"><tr><td class="empty">等待加载数据。</td></tr></tbody>
+            </table>
+          </div>
+          <div class="panel-actions content-pager">
+            <span id="tiktokContentDailyPageSize" class="page-size-host"></span>
+            <button id="tiktokContentDailyPrev" class="ghost" type="button">上一页</button>
+            <button id="tiktokContentDailyNext" class="ghost" type="button">下一页</button>
+          </div>
+        </section>
+      </div>
+      <div class="content-tab-panel hidden" data-tiktok-content-panel="live" id="tiktokContentPanelLive" role="tabpanel" aria-labelledby="tiktokContentTabLive">
+        <div class="content-filters" role="search" aria-label="筛选直播">
+          <input type="search" id="tiktokContentLiveSearch" class="apps-search content-search" placeholder="搜店铺 / 直播类型" aria-label="搜索直播" />
+          <label class="content-filter-date">日期<input id="tiktokContentLiveDate" type="date" aria-label="按直播日期筛选" /></label>
+        </div>
+        <section class="panel content-panel">
+          <div class="panel-head">
+            <div>
+              <h2>直播场次</h2>
+              <p>TikTok Shop Open API 不提供逐场直播列表；这里按「店铺自播 / 达人直播」展示店铺表现接口给出的按天直播成交拆分，避免把汇总冒充当单场明细。</p>
+            </div>
+            <div class="panel-actions"><span class="content-meta" id="tiktokContentSessionMeta"></span></div>
+          </div>
+          <div class="table-wrap content-table-wrap">
+            <table class="content-table">
+              <thead id="tiktokContentSessionHead"></thead>
+              <tbody id="tiktokContentSessionBody"><tr><td class="empty">等待加载数据。</td></tr></tbody>
+            </table>
+          </div>
+          <div class="panel-actions content-pager">
+            <span id="tiktokContentSessionPageSize" class="page-size-host"></span>
+            <button id="tiktokContentSessionPrev" class="ghost" type="button">上一页</button>
+            <button id="tiktokContentSessionNext" class="ghost" type="button">下一页</button>
+          </div>
+        </section>
+        <section class="panel content-panel">
+          <div class="panel-head">
+            <div>
+              <h2>店铺直播日报</h2>
+              <p>一家 TikTok 店铺一天一条：直播 GMV、归因成交、间接成交，以及达人直播与店铺自播的拆分。金额带原币，可切人民币显示。</p>
+            </div>
+            <div class="panel-actions"><span class="content-meta" id="tiktokContentLiveMeta"></span></div>
+          </div>
+          <div class="table-wrap content-table-wrap">
+            <table class="content-table">
+              <thead id="tiktokContentLiveHead"></thead>
+              <tbody id="tiktokContentLiveBody"><tr><td class="empty">等待加载数据。</td></tr></tbody>
+            </table>
+          </div>
+          <div class="panel-actions content-pager">
+            <span id="tiktokContentLivePageSize" class="page-size-host"></span>
+            <button id="tiktokContentLivePrev" class="ghost" type="button">上一页</button>
+            <button id="tiktokContentLiveNext" class="ghost" type="button">下一页</button>
+          </div>
+        </section>
+      </div>
+      <div class="content-tab-panel hidden" data-tiktok-content-panel="affiliate" id="tiktokContentPanelAffiliate" role="tabpanel" aria-labelledby="tiktokContentTabAffiliate">
+        <div class="content-filters" role="search" aria-label="筛选联盟营销">
+          <input type="search" id="tiktokContentAffiliateSearch" class="apps-search content-search" placeholder="搜店铺 / 达人 / 订单 / 内容" aria-label="搜索联盟营销" />
+          <select id="tiktokContentAffiliateSource" class="apps-brand-filter" aria-label="数据来源">
+            <option value="">全部来源</option>
+          </select>
+        </div>
+        <div class="affiliate-subtabs-wrap">
+          <div class="affiliate-subtabs" role="tablist" aria-label="TikTok 联盟营销板块">
+            <button class="affiliate-subtab active" type="button" role="tab" id="tiktokAffiliateSubtabOverview" aria-controls="tiktokAffiliateSubpanelOverview" aria-selected="true" data-tiktok-affiliate-tab="overview">总览</button>
+            <button class="affiliate-subtab" type="button" role="tab" id="tiktokAffiliateSubtabPartners" aria-controls="tiktokAffiliateSubpanelPartners" aria-selected="false" tabindex="-1" data-tiktok-affiliate-tab="partners">达人</button>
+            <button class="affiliate-subtab" type="button" role="tab" id="tiktokAffiliateSubtabContents" aria-controls="tiktokAffiliateSubpanelContents" aria-selected="false" tabindex="-1" data-tiktok-affiliate-tab="contents">内容</button>
+            <button class="affiliate-subtab" type="button" role="tab" id="tiktokAffiliateSubtabConversions" aria-controls="tiktokAffiliateSubpanelConversions" aria-selected="false" tabindex="-1" data-tiktok-affiliate-tab="conversions">转化订单</button>
+          </div>
+        </div>
+        <div class="content-tab-panel affiliate-subpanel" data-tiktok-affiliate-panel="overview" id="tiktokAffiliateSubpanelOverview" role="tabpanel" aria-labelledby="tiktokAffiliateSubtabOverview">
+          <section class="panel content-panel">
+            <div class="panel-head">
+              <div>
+                <h2>联盟营销日报</h2>
+                <p>TikTok Shop Open API 店铺表现给出的达人归因成交按天汇总：达人直播 GMV、达人视频 GMV、联盟商品卡 GMV 与订单数。逐笔达人佣金需补 Read Seller Affiliate Collaboration scope。</p>
+              </div>
+              <div class="panel-actions"><span class="content-meta" id="tiktokContentAffiliateMeta"></span></div>
+            </div>
+            <div class="table-wrap content-table-wrap">
+              <table class="content-table content-table--wide">
+                <thead id="tiktokContentAffiliateHead"></thead>
+                <tbody id="tiktokContentAffiliateBody"><tr><td class="empty">等待加载数据。</td></tr></tbody>
+              </table>
+            </div>
+            <div class="panel-actions content-pager">
+              <span id="tiktokContentAffiliatePageSize" class="page-size-host"></span>
+              <button id="tiktokContentAffiliatePrev" class="ghost" type="button">上一页</button>
+              <button id="tiktokContentAffiliateNext" class="ghost" type="button">下一页</button>
+            </div>
+          </section>
+        </div>
+        <div class="content-tab-panel affiliate-subpanel hidden" data-tiktok-affiliate-panel="partners" id="tiktokAffiliateSubpanelPartners" role="tabpanel" aria-labelledby="tiktokAffiliateSubtabPartners">
+          <section class="panel content-panel">
+            <div class="panel-head">
+              <div>
+                <h2>达人明细</h2>
+                <p>来自 /affiliate_seller/202608/marketplace_creators：每个达人每天的粉丝数、销量、GMV、视频/直播 GMV 与 GPM（每千次曝光成交额）。需要 Read Seller Affiliate Collaboration scope。</p>
+              </div>
+              <div class="panel-actions"><span class="content-meta" id="tiktokContentPartnerMeta"></span></div>
+            </div>
+            <div class="table-wrap content-table-wrap">
+              <table class="content-table">
+                <thead id="tiktokContentPartnerHead"></thead>
+                <tbody id="tiktokContentPartnerBody"><tr><td class="empty">等待加载数据。</td></tr></tbody>
+              </table>
+            </div>
+            <div class="panel-actions content-pager">
+              <span id="tiktokContentPartnerPageSize" class="page-size-host"></span>
+              <button id="tiktokContentPartnerPrev" class="ghost" type="button">上一页</button>
+              <button id="tiktokContentPartnerNext" class="ghost" type="button">下一页</button>
+            </div>
+          </section>
+        </div>
+        <div class="content-tab-panel affiliate-subpanel hidden" data-tiktok-affiliate-panel="contents" id="tiktokAffiliateSubpanelContents" role="tabpanel" aria-labelledby="tiktokAffiliateSubtabContents">
+          <section class="panel content-panel">
+            <div class="panel-head">
+              <div>
+                <h2>内容明细</h2>
+                <p>汇总 Marketing API 视频表现、Accounts API 自有账号视频与达人内容 GMV 分布；每行标明来源，口径不混加。</p>
+              </div>
+              <div class="panel-actions"><span class="content-meta" id="tiktokContentContentsMeta"></span></div>
+            </div>
+            <div class="table-wrap content-table-wrap">
+              <table class="content-table">
+                <thead id="tiktokContentContentsHead"></thead>
+                <tbody id="tiktokContentContentsBody"><tr><td class="empty">等待加载数据。</td></tr></tbody>
+              </table>
+            </div>
+            <div class="panel-actions content-pager">
+              <span id="tiktokContentContentsPageSize" class="page-size-host"></span>
+              <button id="tiktokContentContentsPrev" class="ghost" type="button">上一页</button>
+              <button id="tiktokContentContentsNext" class="ghost" type="button">下一页</button>
+            </div>
+          </section>
+        </div>
+        <div class="content-tab-panel affiliate-subpanel hidden" data-tiktok-affiliate-panel="conversions" id="tiktokAffiliateSubpanelConversions" role="tabpanel" aria-labelledby="tiktokAffiliateSubtabConversions">
+          <section class="panel content-panel">
+            <div class="panel-head">
+              <div>
+                <h2>达人转化订单</h2>
+                <p>来自 /affiliate_seller/202410/orders/search：达人带货逐笔订单、内容类型与预估佣金；需 Read Seller Affiliate Collaboration scope。</p>
+              </div>
+              <div class="panel-actions"><span class="content-meta" id="tiktokContentConversionMeta"></span></div>
+            </div>
+            <div class="table-wrap content-table-wrap">
+              <table class="content-table">
+                <thead id="tiktokContentConversionHead"></thead>
+                <tbody id="tiktokContentConversionBody"><tr><td class="empty">等待加载数据。</td></tr></tbody>
+              </table>
+            </div>
+            <div class="panel-actions content-pager">
+              <span id="tiktokContentConversionPageSize" class="page-size-host"></span>
+              <button id="tiktokContentConversionPrev" class="ghost" type="button">上一页</button>
+              <button id="tiktokContentConversionNext" class="ghost" type="button">下一页</button>
+            </div>
+          </section>
+        </div>
+      </div>
     </section>
 
     <section id="view-tiktok-promotions" class="view-section hidden">

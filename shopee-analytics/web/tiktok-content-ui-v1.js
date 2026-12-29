@@ -1,0 +1,707 @@
+'use strict';
+
+/**
+ * TikTok 内容营销页：短视频 / 直播 / 联盟营销 三个页签。
+ *
+ * 布局与交互对齐 Shopee 内容营销页（web/shop-content-ui-v1.js）：
+ *   顶部页签 + 导出/刷新 → KPI 卡片 → 金额口径条 → 筛选条 → panel + content-table + 分页。
+ * 数据由 app.js 分片请求 /api/shopee-analytics/tiktok-content?section=... 后交给 render()。
+ *
+ * ★ 每张表标明数据来源（Accounts API / Marketing API / Shop Open API），口径不同不混加。
+ * ★ 平台没报的数显示「—」而不是 0。
+ * ★ 金额带币种，折人民币由后端按系统汇率算好（*Cny），前端只用 FxUi.money 展示。
+ */
+
+(function () {
+  const TABS = ['video', 'live', 'affiliate'];
+  const TAB_LABELS = { video: '短视频', live: '直播', affiliate: '联盟营销' };
+  const AFFILIATE_SUBTABS = ['overview', 'partners', 'contents', 'conversions'];
+  const PAGE_SIZE_DEFAULT = 20;
+  const PREFIX = 'tiktokContent';
+  let current = null;
+  let bound = false;
+  let fxBound = false;
+
+  const pager = {
+    videos: { page: 1, size: PAGE_SIZE_DEFAULT },
+    daily: { page: 1, size: PAGE_SIZE_DEFAULT },
+    sessions: { page: 1, size: PAGE_SIZE_DEFAULT },
+    live: { page: 1, size: PAGE_SIZE_DEFAULT },
+    affiliate: { page: 1, size: PAGE_SIZE_DEFAULT },
+    partners: { page: 1, size: PAGE_SIZE_DEFAULT },
+    contents: { page: 1, size: PAGE_SIZE_DEFAULT },
+    conversions: { page: 1, size: PAGE_SIZE_DEFAULT },
+  };
+  const sortState = {
+    videos: null, daily: null, sessions: null, live: null,
+    affiliate: null, partners: null, contents: null, conversions: null,
+  };
+  const filters = {
+    videoQuery: '', videoSource: '',
+    liveQuery: '', liveDate: '',
+    affiliateQuery: '', affiliateSource: '',
+  };
+
+  function readSaved(key, allowed, fallback) {
+    try {
+      if (typeof window === 'undefined' || !window.localStorage) return fallback;
+      const saved = window.localStorage.getItem(key);
+      return allowed.includes(saved) ? saved : fallback;
+    } catch (error) { return fallback; }
+  }
+  function remember(key, value) {
+    try { if (window.localStorage) window.localStorage.setItem(key, value); } catch (error) { /* 忽略 */ }
+  }
+  let activeTab = readSaved('tiktok-content-tab', TABS, 'video');
+  let activeAffiliateSubtab = readSaved('tiktok-affiliate-subtab', AFFILIATE_SUBTABS, 'overview');
+
+  function esc(value) {
+    return String(value == null ? '' : value)
+      .replaceAll('&', '&amp;').replaceAll('<', '&lt;')
+      .replaceAll('>', '&gt;').replaceAll('"', '&quot;')
+      .replaceAll("'", '&#039;');
+  }
+  function isMissing(value) {
+    return value === null || value === undefined || value === '';
+  }
+  function num(value, digits = 2) {
+    if (isMissing(value)) return '—';
+    const n = Number(value);
+    if (!Number.isFinite(n)) return '—';
+    return n.toLocaleString('zh-CN', { maximumFractionDigits: digits });
+  }
+  function pct(value) {
+    if (isMissing(value)) return '—';
+    const n = Number(value);
+    if (!Number.isFinite(n)) return '—';
+    return `${(n * 100).toFixed(2)}%`;
+  }
+  /** 金额：走全局 FxUi.money（原币 / 人民币 / 双显示）；FxUi 未加载时退化为原币数字。 */
+  function moneyHtml(row, field) {
+    if (!row) return '—';
+    const amount = row[field];
+    const currency = row.currency || '';
+    const cny = row[`${field}Cny`];
+    if (window.FxUi && typeof window.FxUi.money === 'function') {
+      return window.FxUi.money(amount, currency, cny);
+    }
+    return isMissing(amount) ? '—' : `${num(amount)} <small>${esc(currency)}</small>`;
+  }
+  function sumField(rows, field) {
+    let total = null;
+    for (const row of rows || []) {
+      const value = row && row[field];
+      if (!isMissing(value) && Number.isFinite(Number(value))) total = (total || 0) + Number(value);
+    }
+    return total;
+  }
+  function uniqueCount(rows, field) {
+    const set = new Set();
+    for (const row of rows || []) if (row && row[field]) set.add(String(row[field]));
+    return set.size;
+  }
+  function sourceOptions(rows) {
+    const set = new Set();
+    for (const row of rows || []) if (row && row.source) set.add(String(row.source));
+    return [...set].sort((a, b) => a.localeCompare(b, 'zh-CN'));
+  }
+
+  // ── 表格配置（列定义驱动：页面渲染 / 排序 / 筛选 / 导出共用） ──────────
+
+  const TABLE_DEFS = {
+    videos: {
+      bodyId: 'tiktokContentVideoBody', headId: 'tiktokContentVideoHead', metaId: 'tiktokContentVideoMeta',
+      pagerId: 'tiktokContentVideo', rowsOf: data => data.videos || [],
+      matches: row => {
+        const q = filters.videoQuery.trim().toLowerCase();
+        if (filters.videoSource && String(row.source || '') !== filters.videoSource) return false;
+        if (!q) return true;
+        return [row.title, row.videoId, row.source, row.advertiserId, row.accountName].some(v => String(v || '').toLowerCase().includes(q));
+      },
+      columns: [
+        {
+          key: 'title', label: '视频', group: 'watch',
+          render: row => {
+            const title = row.title || row.videoId || '—';
+            const sub = [row.videoId ? `ID ${row.videoId}` : '', row.source || ''].filter(Boolean).join(' · ');
+            return `<div class="content-title-cell"><strong>${esc(title)}</strong><span class="content-sub">${esc(sub)}</span></div>`;
+          },
+          sortValue: row => row.title || row.videoId || '',
+        },
+        {
+          key: 'eventDate', label: '日期', num: true,
+          render: row => esc(row.eventDate || '—'),
+        },
+        {
+          key: 'account', label: '账号 / 广告账户', num: true,
+          render: row => esc(row.accountName || row.advertiserId || '—'),
+          sortValue: row => row.accountName || row.advertiserId || '',
+        },
+        { key: 'views', label: '播放 / 观看', num: true, group: 'watch', render: row => num(row.views) },
+        { key: 'watched2s', label: '2s 播放', num: true, group: 'watch', render: row => num(row.watched2s) },
+        { key: 'watched6s', label: '6s 播放', num: true, group: 'watch', render: row => num(row.watched6s) },
+        { key: 'likes', label: '点赞', num: true, group: 'engage', render: row => num(row.likes) },
+        { key: 'comments', label: '评论', num: true, group: 'engage', render: row => num(row.comments) },
+        { key: 'shares', label: '分享', num: true, group: 'engage', render: row => num(row.shares) },
+      ],
+    },
+    daily: {
+      bodyId: 'tiktokContentDailyBody', headId: 'tiktokContentDailyHead', metaId: 'tiktokContentDailyMeta',
+      pagerId: 'tiktokContentDaily', rowsOf: data => data.videoDaily || [],
+      matches: row => {
+        const q = filters.videoQuery.trim().toLowerCase();
+        if (!q) return true;
+        return [row.shopName, row.shopId].some(v => String(v || '').toLowerCase().includes(q));
+      },
+      columns: [
+        { key: 'eventDate', label: '日期', render: row => esc(row.eventDate || '—') },
+        { key: 'shopName', label: '店铺', render: row => esc(row.shopName || row.shopId || '—'), sortValue: row => row.shopName || row.shopId || '' },
+        { key: 'videoGmv', label: '视频 GMV', num: true, group: 'money', render: row => moneyHtml(row, 'videoGmv') },
+        { key: 'videoAttributedGmv', label: '归因 GMV', num: true, group: 'money', render: row => moneyHtml(row, 'videoAttributedGmv') },
+        { key: 'creatorVideoGmv', label: '达人视频 GMV', num: true, group: 'money', render: row => moneyHtml(row, 'creatorVideoGmv') },
+        { key: 'sellerVideoGmv', label: '店铺视频 GMV', num: true, group: 'money', render: row => moneyHtml(row, 'sellerVideoGmv') },
+        { key: 'productImpressions', label: '商品曝光', num: true, group: 'watch', render: row => num(row.productImpressions) },
+        { key: 'productClicks', label: '商品点击', num: true, group: 'watch', render: row => num(row.productClicks) },
+        { key: 'ordersCount', label: '订单数', num: true, group: 'convert', render: row => num(row.ordersCount) },
+      ],
+    },
+    sessions: {
+      bodyId: 'tiktokContentSessionBody', headId: 'tiktokContentSessionHead', metaId: 'tiktokContentSessionMeta',
+      pagerId: 'tiktokContentSession', rowsOf: data => data.sessions || [],
+      matches: row => {
+        const q = filters.liveQuery.trim().toLowerCase();
+        if (filters.liveDate && String(row.eventDate || '') !== filters.liveDate) return false;
+        if (!q) return true;
+        return [row.shopName, row.shopId, row.sessionType].some(v => String(v || '').toLowerCase().includes(q));
+      },
+      columns: [
+        { key: 'eventDate', label: '日期', render: row => esc(row.eventDate || '—') },
+        { key: 'shopName', label: '店铺', render: row => esc(row.shopName || row.shopId || '—'), sortValue: row => row.shopName || row.shopId || '' },
+        { key: 'sessionType', label: '直播类型', render: row => esc(row.sessionType || '—') },
+        { key: 'liveGmv', label: '直播 GMV', num: true, group: 'money', render: row => moneyHtml(row, 'liveGmv') },
+        { key: 'liveAttributedGmv', label: '归因 GMV', num: true, group: 'money', render: row => moneyHtml(row, 'liveAttributedGmv') },
+        { key: 'liveIndirectGmv', label: '间接 GMV', num: true, group: 'money', render: row => moneyHtml(row, 'liveIndirectGmv') },
+      ],
+    },
+    live: {
+      bodyId: 'tiktokContentLiveBody', headId: 'tiktokContentLiveHead', metaId: 'tiktokContentLiveMeta',
+      pagerId: 'tiktokContentLive', rowsOf: data => data.shopLivestreamDaily || [],
+      matches: row => {
+        const q = filters.liveQuery.trim().toLowerCase();
+        if (filters.liveDate && String(row.eventDate || '') !== filters.liveDate) return false;
+        if (!q) return true;
+        return [row.shopName, row.shopId].some(v => String(v || '').toLowerCase().includes(q));
+      },
+      columns: [
+        { key: 'eventDate', label: '日期', render: row => esc(row.eventDate || '—') },
+        { key: 'shopName', label: '店铺', render: row => esc(row.shopName || row.shopId || '—'), sortValue: row => row.shopName || row.shopId || '' },
+        { key: 'liveGmv', label: '直播 GMV', num: true, group: 'money', render: row => moneyHtml(row, 'liveGmv') },
+        { key: 'liveAttributedGmv', label: '归因 GMV', num: true, group: 'money', render: row => moneyHtml(row, 'liveAttributedGmv') },
+        { key: 'sellerLiveGmv', label: '店铺自播 GMV', num: true, group: 'money', render: row => moneyHtml(row, 'sellerLiveGmv') },
+        { key: 'creatorLiveGmv', label: '达人直播 GMV', num: true, group: 'money', render: row => moneyHtml(row, 'creatorLiveGmv') },
+        { key: 'productClicks', label: '商品点击', num: true, group: 'watch', render: row => num(row.productClicks) },
+        { key: 'ordersCount', label: '订单数', num: true, group: 'convert', render: row => num(row.ordersCount) },
+      ],
+    },
+    affiliate: {
+      bodyId: 'tiktokContentAffiliateBody', headId: 'tiktokContentAffiliateHead', metaId: 'tiktokContentAffiliateMeta',
+      pagerId: 'tiktokContentAffiliate', rowsOf: data => data.affiliateDaily || [],
+      matches: row => {
+        const q = filters.affiliateQuery.trim().toLowerCase();
+        if (!q) return true;
+        return [row.shopName, row.shopId].some(v => String(v || '').toLowerCase().includes(q));
+      },
+      columns: [
+        { key: 'eventDate', label: '日期', render: row => esc(row.eventDate || '—') },
+        { key: 'shopName', label: '店铺', render: row => esc(row.shopName || row.shopId || '—'), sortValue: row => row.shopName || row.shopId || '' },
+        { key: 'creatorGmv', label: '达人 GMV', num: true, group: 'money', render: row => moneyHtml(row, 'creatorGmv') },
+        { key: 'creatorLiveGmv', label: '达人直播 GMV', num: true, group: 'money', render: row => moneyHtml(row, 'creatorLiveGmv') },
+        { key: 'creatorVideoGmv', label: '达人视频 GMV', num: true, group: 'money', render: row => moneyHtml(row, 'creatorVideoGmv') },
+        { key: 'affiliateProductCardGmv', label: '联盟商品卡 GMV', num: true, group: 'money', render: row => moneyHtml(row, 'affiliateProductCardGmv') },
+        { key: 'ordersCount', label: '订单数', num: true, group: 'convert', render: row => num(row.ordersCount) },
+      ],
+    },
+    partners: {
+      bodyId: 'tiktokContentPartnerBody', headId: 'tiktokContentPartnerHead', metaId: 'tiktokContentPartnerMeta',
+      pagerId: 'tiktokContentPartner', rowsOf: data => data.affiliatePartners || [],
+      matches: row => {
+        const q = filters.affiliateQuery.trim().toLowerCase();
+        if (!q) return true;
+        return [row.nickname, row.username, row.creatorUserId, row.shopId].some(v => String(v || '').toLowerCase().includes(q));
+      },
+      columns: [
+        { key: 'eventDate', label: '日期', render: row => esc(row.eventDate || '—') },
+        {
+          key: 'nickname', label: '达人',
+          render: row => {
+            const name = row.nickname || row.username || row.creatorUserId || '—';
+            const sub = [row.username ? `@${row.username}` : '', row.creatorUserId ? `ID ${row.creatorUserId}` : ''].filter(Boolean).join(' · ');
+            return `<div class="content-title-cell"><strong>${esc(name)}</strong><span class="content-sub">${esc(sub || '—')}</span></div>`;
+          },
+          sortValue: row => row.nickname || row.username || row.creatorUserId || '',
+        },
+        { key: 'shopId', label: '店铺', num: true, render: row => esc(row.shopId || '—') },
+        { key: 'followerCount', label: '粉丝数', num: true, group: 'watch', render: row => num(row.followerCount, 0) },
+        { key: 'unitsSold', label: '销量', num: true, group: 'convert', render: row => num(row.unitsSold) },
+        { key: 'gmv', label: 'GMV', num: true, group: 'money', render: row => moneyHtml(row, 'gmv') },
+        { key: 'videoGmv', label: '视频 GMV', num: true, group: 'money', render: row => moneyHtml(row, 'videoGmv') },
+        { key: 'liveGmv', label: '直播 GMV', num: true, group: 'money', render: row => moneyHtml(row, 'liveGmv') },
+        { key: 'gpm', label: 'GPM', num: true, group: 'money', render: row => moneyHtml(row, 'gpm') },
+      ],
+    },
+    contents: {
+      bodyId: 'tiktokContentContentsBody', headId: 'tiktokContentContentsHead', metaId: 'tiktokContentContentsMeta',
+      pagerId: 'tiktokContentContents', rowsOf: data => data.affiliateContents || [],
+      matches: row => {
+        const q = filters.affiliateQuery.trim().toLowerCase();
+        if (filters.affiliateSource && String(row.source || '') !== filters.affiliateSource) return false;
+        if (!q) return true;
+        return [row.title, row.videoId, row.contentTitle, row.contentType, row.source].some(v => String(v || '').toLowerCase().includes(q));
+      },
+      columns: [
+        { key: 'source', label: '来源', group: 'watch', render: row => `<span class="content-src">${esc(row.source || '—')}</span>` },
+        { key: 'eventDate', label: '日期', num: true, render: row => esc(row.eventDate || '—') },
+        {
+          key: 'title', label: '内容',
+          render: row => {
+            const title = row.title || row.contentTitle || row.videoId || row.contentId || '—';
+            const sub = [row.videoId ? `ID ${row.videoId}` : '', row.contentType || ''].filter(Boolean).join(' · ');
+            return `<div class="content-title-cell"><strong>${esc(title)}</strong><span class="content-sub">${esc(sub || '—')}</span></div>`;
+          },
+          sortValue: row => row.title || row.contentTitle || row.videoId || row.contentId || '',
+        },
+        { key: 'views', label: '播放 / 观看', num: true, group: 'watch', render: row => num(row.views) },
+        { key: 'likes', label: '点赞', num: true, group: 'engage', render: row => num(row.likes) },
+        { key: 'comments', label: '评论', num: true, group: 'engage', render: row => num(row.comments) },
+        { key: 'shares', label: '分享', num: true, group: 'engage', render: row => num(row.shares) },
+        { key: 'gmv', label: 'GMV', num: true, group: 'money', render: row => moneyHtml(row, 'gmv') },
+      ],
+    },
+    conversions: {
+      bodyId: 'tiktokContentConversionBody', headId: 'tiktokContentConversionHead', metaId: 'tiktokContentConversionMeta',
+      pagerId: 'tiktokContentConversion', rowsOf: data => data.affiliateConversions || [],
+      matches: row => {
+        const q = filters.affiliateQuery.trim().toLowerCase();
+        if (filters.affiliateSource && String(row.source || '') !== filters.affiliateSource) return false;
+        if (!q) return true;
+        return [row.orderId, row.productId, row.creatorUsername, row.creatorUserId, row.contentType, row.source]
+          .some(v => String(v || '').toLowerCase().includes(q));
+      },
+      columns: [
+        { key: 'eventDate', label: '日期', render: row => esc(row.eventDate || '—') },
+        { key: 'orderId', label: '订单号', render: row => `<span class="conversion-order-sn">${esc(row.orderId || '—')}</span>`, sortValue: row => row.orderId || '' },
+        { key: 'productId', label: '商品 ID', num: true, render: row => esc(row.productId || '—') },
+        { key: 'contentType', label: '内容类型', num: true, render: row => esc(row.contentType || '—') },
+        {
+          key: 'creator', label: '达人',
+          render: row => {
+            const name = row.creatorUsername || row.creatorUserId || '—';
+            const sub = row.creatorUserId ? `ID ${row.creatorUserId}` : '';
+            return `<div class="content-title-cell"><strong>${esc(name)}</strong><span class="content-sub">${esc(sub || '—')}</span></div>`;
+          },
+          sortValue: row => row.creatorUsername || row.creatorUserId || '',
+        },
+        { key: 'gmv', label: 'GMV', num: true, group: 'money', render: row => moneyHtml(row, 'gmv') },
+        { key: 'commission', label: '预估佣金', num: true, group: 'money', render: row => moneyHtml(row, 'commission') },
+        { key: 'orderStatus', label: '状态', num: true, render: row => esc(row.orderStatus || row.settlementStatus || '—') },
+      ],
+    },
+  };
+
+  // ── 渲染工具 ─────────────────────────────────────────────────────
+
+  function queryInView(selector) {
+    const root = typeof document !== 'undefined' ? document.querySelector('#view-tiktok-content') : null;
+    return root ? root.querySelector(selector) : (typeof document !== 'undefined' ? document.querySelector(selector) : null);
+  }
+
+  function compareValues(a, b, dir) {
+    const missingA = isMissing(a) || (typeof a === 'number' && !Number.isFinite(a));
+    const missingB = isMissing(b) || (typeof b === 'number' && !Number.isFinite(b));
+    if (missingA && missingB) return 0;
+    if (missingA) return 1;
+    if (missingB) return -1;
+    const numericA = typeof a === 'number' || (typeof a === 'string' && a.trim() !== '' && Number.isFinite(Number(a)));
+    const numericB = typeof b === 'number' || (typeof b === 'string' && b.trim() !== '' && Number.isFinite(Number(b)));
+    let result;
+    if (numericA && numericB) result = Number(a) - Number(b);
+    else result = String(a).localeCompare(String(b), 'zh-CN');
+    return dir === 'asc' ? result : -result;
+  }
+
+  function tableRows(name) {
+    const def = TABLE_DEFS[name];
+    const data = current || {};
+    const all = def.rowsOf(data).filter(def.matches);
+    const state = sortState[name];
+    let rows = all;
+    if (state && state.key) {
+      const column = def.columns.find(col => col.key === state.key);
+      if (column) {
+        const valueOf = row => (typeof column.sortValue === 'function' ? column.sortValue(row) : row[column.key]);
+        rows = all.slice().sort((a, b) => compareValues(valueOf(a), valueOf(b), state.dir));
+      }
+    }
+    const pageState = pager[name];
+    const pages = Math.max(1, Math.ceil(rows.length / pageState.size));
+    if (pageState.page > pages) pageState.page = pages;
+    const start = (pageState.page - 1) * pageState.size;
+    return {
+      allRows: def.rowsOf(data),
+      rows,
+      pageRows: rows.slice(start, start + pageState.size),
+      page: pageState.page,
+      pages,
+    };
+  }
+
+  function renderHead(name) {
+    const def = TABLE_DEFS[name];
+    const head = queryInView(`#${def.headId}`);
+    if (!head) return;
+    const state = sortState[name];
+    head.innerHTML = `<tr>${def.columns.map(col => {
+      const classes = [col.num ? 'num' : '', col.group ? `group-${col.group}` : ''].filter(Boolean).join(' ');
+      const active = Boolean(state && state.key === col.key);
+      const arrow = active ? (state.dir === 'asc' ? '▲' : '▼') : '↕';
+      return `<th scope="col"${classes ? ` class="${classes}"` : ''}><button type="button" class="content-sort" data-tk-content-sort="${esc(name)}" data-sort-key="${esc(col.key)}">${esc(col.label)}<span class="content-sort-arrow" aria-hidden="true">${arrow}</span></button></th>`;
+    }).join('')}</tr>`;
+  }
+
+  function paintTable(name) {
+    const def = TABLE_DEFS[name];
+    const body = queryInView(`#${def.bodyId}`);
+    if (!body) return;
+    renderHead(name);
+    const result = tableRows(name);
+    if (!result.rows.length) {
+      const emptyText = result.allRows.length
+        ? '当前筛选条件下没有数据。'
+        : '暂无数据：当前日期区间 / 店铺范围没有 TikTok 内容营销数据，可调整顶部筛选或点「刷新」。';
+      body.innerHTML = `<tr><td class="empty" colspan="${def.columns.length}">${esc(emptyText)}</td></tr>`;
+    } else {
+      body.innerHTML = result.pageRows.map(row => `<tr>${def.columns.map(col => {
+        const classes = [col.num ? 'num' : '', col.group ? `group-${col.group}` : ''].filter(Boolean).join(' ');
+        const content = typeof col.render === 'function' ? col.render(row) : esc(row[col.key] == null ? '—' : row[col.key]);
+        return `<td${classes ? ` class="${classes}"` : ''}>${content}</td>`;
+      }).join('')}</tr>`).join('');
+    }
+    const meta = queryInView(`#${def.metaId}`);
+    if (meta) {
+      const latest = result.rows.reduce((max, row) => (row.eventDate && (!max || String(row.eventDate) > max) ? String(row.eventDate) : max), '');
+      meta.textContent = result.rows.length
+        ? `共 ${num(result.rows.length, 0)} 条${latest ? ` · 数据截至 ${latest}` : ''} · 第 ${result.page} / ${result.pages} 页`
+        : '';
+    }
+    const prev = queryInView(`#${def.pagerId}Prev`);
+    const next = queryInView(`#${def.pagerId}Next`);
+    if (prev) prev.disabled = result.page <= 1;
+    if (next) next.disabled = result.page >= result.pages;
+    const sizeHost = queryInView(`#${def.pagerId}PageSize`);
+    if (sizeHost && window.PageSize && typeof window.PageSize.mount === 'function') {
+      window.PageSize.mount(`#${def.pagerId}PageSize`, pager[name].size, nextSize => {
+        pager[name].size = nextSize;
+        pager[name].page = 1;
+        paintTable(name);
+      });
+    }
+  }
+
+  // ── KPI 卡片 ─────────────────────────────────────────────────────
+
+  function summaryCards(data) {
+    const summary = (data && data.summary) || {};
+    const fxHint = '折人民币按系统当前汇率';
+    const shops = (data && data.shops) || [];
+    if (activeTab === 'live') {
+      const live = data.shopLivestreamDaily || [];
+      return [
+        { label: '店铺', value: num(shops.length, 0), hint: '当前可见 TikTok 店铺' },
+        { label: '直播 GMV（折人民币）', value: moneyHtml(summary, 'liveGmv'), hint: fxHint },
+        { label: '直播归因 GMV', value: moneyHtml(summary, 'liveAttributedGmv'), hint: '平台归因' },
+        { label: '店铺自播 GMV', value: moneyHtml(summary, 'sellerLiveGmv'), hint: '店铺自播' },
+        { label: '达人直播 GMV', value: moneyHtml(summary, 'creatorLiveGmv'), hint: '达人直播' },
+        { label: '有数据天数', value: num(new Set(live.map(row => row.eventDate).filter(Boolean)).size, 0), hint: '按天去重' },
+        { label: '订单数', value: num(summary.ordersCount), hint: '全店订单（含非直播）' },
+        { label: '商品点击', value: num(summary.productClicks), hint: '店铺表现接口' },
+      ];
+    }
+    if (activeTab === 'affiliate') {
+      const daily = data.affiliateDaily || [];
+      const partners = data.affiliatePartners || [];
+      const conversions = data.affiliateConversions || [];
+      return [
+        { label: '达人 GMV（折人民币）', value: moneyHtml(summary, 'creatorGmv'), hint: '达人直播 + 视频成交' },
+        { label: '达人归因 GMV', value: moneyHtml(summary, 'creatorAttributedGmv'), hint: '平台归因' },
+        { label: '达人直播 GMV', value: moneyHtml(summary, 'creatorLiveGmv'), hint: '来自店铺表现' },
+        { label: '达人视频 GMV', value: moneyHtml(summary, 'creatorVideoGmv'), hint: '来自店铺表现' },
+        { label: '联盟商品卡 GMV', value: moneyHtml(summary, 'affiliateProductCardGmv'), hint: '联盟商品卡成交' },
+        { label: '达人明细', value: num(partners.length, 0), hint: '达人 × 天' },
+        { label: '达人订单', value: num(conversions.length, 0), hint: '逐笔转化订单' },
+        { label: '日报行数', value: num(daily.length, 0), hint: '店铺 × 天' },
+      ];
+    }
+    const videos = data.videos || [];
+    const daily = data.videoDaily || [];
+    const interactions = (sumField(videos, 'likes') || 0) + (sumField(videos, 'comments') || 0) + (sumField(videos, 'shares') || 0);
+    return [
+      { label: '店铺', value: num(shops.length, 0), hint: '当前可见 TikTok 店铺' },
+      { label: '视频数', value: num(uniqueCount(videos, 'videoId'), 0), hint: '按视频 ID 去重' },
+      { label: '播放 / 观看', value: num(sumField(videos, 'views')), hint: '视频合计' },
+      { label: '互动', value: num(videos.length ? interactions : null), hint: '点赞 + 评论 + 分享' },
+      { label: '视频 GMV（折人民币）', value: moneyHtml(summary, 'videoGmv'), hint: fxHint },
+      { label: '视频归因 GMV', value: moneyHtml(summary, 'videoAttributedGmv'), hint: '平台归因' },
+      { label: '达人视频 GMV', value: moneyHtml(summary, 'creatorVideoGmv'), hint: '达人视频成交' },
+      { label: '视频天数', value: num(new Set(daily.map(row => row.eventDate).filter(Boolean)).size, 0), hint: '按天去重' },
+    ];
+  }
+
+  function renderSummary(data) {
+    const host = queryInView('#tiktokContentSummary');
+    if (!host) return;
+    host.innerHTML = summaryCards(data).map(card => `
+      <div class="kpi-card content-kpi">
+        <span class="kpi-label">${esc(card.label)}</span>
+        <strong class="kpi-value">${card.value}</strong>
+        <span class="kpi-hint">${esc(card.hint)}</span>
+      </div>`).join('');
+    host.classList.remove('hidden');
+  }
+
+  function renderNotice(data) {
+    const host = queryInView('#tiktokContentNotice');
+    if (!host) return;
+    const lines = Array.isArray(data.notices) ? data.notices.slice() : [];
+    const missingFx = (data.fx && data.fx.missingCurrencies) || [];
+    if (missingFx.length) {
+      lines.push(`系统设置里还没有 ${missingFx.join('、')} 的汇率：这些币种的折人民币显示为「未配置汇率」，原币金额照常显示。`);
+    }
+    if (data.startDate || data.endDate) {
+      lines.push(`当前日期范围：${data.startDate || '最早'} ~ ${data.endDate || '最新'}；按店铺表现与同步落库的官方 API 数据统计。`);
+    }
+    if (!lines.length) {
+      host.classList.add('hidden');
+      host.innerHTML = '';
+      return;
+    }
+    host.classList.remove('hidden');
+    host.innerHTML = lines.map(line => `<div>${esc(line)}</div>`).join('');
+  }
+
+  // ── 页签 / 子页签 / 筛选 / 排序 / 分页绑定 ─────────────────────────
+
+  function applyTab() {
+    const root = document.querySelector('#view-tiktok-content');
+    if (!root) return;
+    root.querySelectorAll('[data-tiktok-content-tab]').forEach(button => {
+      const active = button.dataset.tiktokContentTab === activeTab;
+      button.classList.toggle('active', active);
+      button.setAttribute('aria-selected', active ? 'true' : 'false');
+      button.setAttribute('tabindex', active ? '0' : '-1');
+    });
+    root.querySelectorAll('[data-tiktok-content-panel]').forEach(panel => {
+      panel.classList.toggle('hidden', panel.dataset.tiktokContentPanel !== activeTab);
+    });
+  }
+
+  function applyAffiliateSubtab() {
+    const root = document.querySelector('#view-tiktok-content');
+    if (!root) return;
+    root.querySelectorAll('[data-tiktok-affiliate-tab]').forEach(button => {
+      const active = button.dataset.tiktokAffiliateTab === activeAffiliateSubtab;
+      button.classList.toggle('active', active);
+      button.setAttribute('aria-selected', active ? 'true' : 'false');
+      button.setAttribute('tabindex', active ? '0' : '-1');
+    });
+    root.querySelectorAll('[data-tiktok-affiliate-panel]').forEach(panel => {
+      panel.classList.toggle('hidden', panel.dataset.tiktokAffiliatePanel !== activeAffiliateSubtab);
+    });
+  }
+
+  function currentSection() {
+    return activeTab === 'affiliate' ? `affiliate:${activeAffiliateSubtab}` : activeTab;
+  }
+
+  function dispatchSectionChange() {
+    window.dispatchEvent(new CustomEvent('tiktokcontent:sectionchange', { detail: { section: currentSection() } }));
+  }
+
+  function switchTab(tab) {
+    if (!TABS.includes(tab)) return activeTab;
+    activeTab = tab;
+    remember('tiktok-content-tab', tab);
+    applyTab();
+    if (current) {
+      renderSummary(current);
+      renderNotice(current);
+    }
+    dispatchSectionChange();
+    return activeTab;
+  }
+
+  function switchAffiliateSubtab(subtab) {
+    if (!AFFILIATE_SUBTABS.includes(subtab)) return activeAffiliateSubtab;
+    activeAffiliateSubtab = subtab;
+    remember('tiktok-affiliate-subtab', subtab);
+    applyAffiliateSubtab();
+    if (current) renderSummary(current);
+    dispatchSectionChange();
+    return activeAffiliateSubtab;
+  }
+
+  function populateSelect(selector, options, selected) {
+    const select = queryInView(selector);
+    if (!select) return;
+    const signature = options.join('|');
+    if (select.dataset.signature === signature) return;
+    select.dataset.signature = signature;
+    select.innerHTML = ['<option value="">全部来源</option>']
+      .concat(options.map(opt => `<option value="${esc(opt)}">${esc(opt)}</option>`)).join('');
+    select.value = options.includes(selected) ? selected : '';
+  }
+
+  function bindAll() {
+    if (bound) return;
+    const root = document.querySelector('#view-tiktok-content');
+    if (!root) return;
+    bound = true;
+    root.addEventListener('click', event => {
+      const target = event.target;
+      if (!target || typeof target.closest !== 'function') return;
+      const tabButton = target.closest('[data-tiktok-content-tab]');
+      if (tabButton) { switchTab(tabButton.dataset.tiktokContentTab); return; }
+      const subButton = target.closest('[data-tiktok-affiliate-tab]');
+      if (subButton) { switchAffiliateSubtab(subButton.dataset.tiktokAffiliateTab); return; }
+      const sortButton = target.closest('[data-tk-content-sort]');
+      if (sortButton) {
+        const name = sortButton.dataset.tkContentSort;
+        const key = sortButton.dataset.sortKey;
+        const state = sortState[name];
+        if (!state || state.key !== key) sortState[name] = { key, dir: 'desc' };
+        else if (state.dir === 'desc') sortState[name] = { key, dir: 'asc' };
+        else sortState[name] = null;
+        pager[name].page = 1;
+        paintTable(name);
+      }
+    });
+    root.addEventListener('input', event => {
+      const target = event.target;
+      if (!target || !target.id) return;
+      if (target.id === 'tiktokContentVideoSearch') { filters.videoQuery = target.value || ''; pager.videos.page = 1; pager.daily.page = 1; paintTable('videos'); paintTable('daily'); }
+      else if (target.id === 'tiktokContentLiveSearch') { filters.liveQuery = target.value || ''; pager.sessions.page = 1; pager.live.page = 1; paintTable('sessions'); paintTable('live'); }
+      else if (target.id === 'tiktokContentAffiliateSearch') { filters.affiliateQuery = target.value || ''; ['affiliate', 'partners', 'contents', 'conversions'].forEach(name => { pager[name].page = 1; paintTable(name); }); }
+      else if (target.id === 'tiktokContentLiveDate') { filters.liveDate = target.value || ''; pager.sessions.page = 1; pager.live.page = 1; paintTable('sessions'); paintTable('live'); }
+    });
+    root.addEventListener('change', event => {
+      const target = event.target;
+      if (!target || !target.id) return;
+      if (target.id === 'tiktokContentVideoSource') { filters.videoSource = target.value || ''; pager.videos.page = 1; paintTable('videos'); }
+      else if (target.id === 'tiktokContentAffiliateSource') { filters.affiliateSource = target.value || ''; ['contents', 'conversions'].forEach(name => { pager[name].page = 1; paintTable(name); }); }
+    });
+    const pagers = [
+      ['videos', 'tiktokContentVideo'], ['daily', 'tiktokContentDaily'],
+      ['sessions', 'tiktokContentSession'], ['live', 'tiktokContentLive'],
+      ['affiliate', 'tiktokContentAffiliate'], ['partners', 'tiktokContentPartner'],
+      ['contents', 'tiktokContentContents'], ['conversions', 'tiktokContentConversion'],
+    ];
+    for (const [name, prefix] of pagers) {
+      queryInView(`#${prefix}Prev`)?.addEventListener('click', () => {
+        pager[name].page = Math.max(1, pager[name].page - 1);
+        paintTable(name);
+      });
+      queryInView(`#${prefix}Next`)?.addEventListener('click', () => {
+        pager[name].page += 1;
+        paintTable(name);
+      });
+    }
+  }
+
+  function bindFx() {
+    if (fxBound) return;
+    const fx = window.FxUi;
+    if (!fx || typeof fx.mountSwitcher !== 'function') return;
+    fxBound = true;
+    fx.mountSwitcher('#tiktokContentFxSwitch', '#tiktokContentFxHint');
+    window.addEventListener('fx:modechange', () => {
+      if (!current) return;
+      renderSummary(current);
+      ['videos', 'daily', 'sessions', 'live', 'affiliate', 'partners', 'contents', 'conversions']
+        .forEach(name => paintTable(name));
+    });
+  }
+
+  // ── 入口渲染 / CSV 导出 ──────────────────────────────────────────
+
+  function render(data) {
+    current = data || {};
+    bindAll();
+    bindFx();
+    const root = document.querySelector('#view-tiktok-content');
+    if (!root) return;
+    applyTab();
+    applyAffiliateSubtab();
+    populateSelect('#tiktokContentVideoSource', sourceOptions(current.videos || []), filters.videoSource);
+    populateSelect('#tiktokContentAffiliateSource', sourceOptions(current.affiliateContents || []), filters.affiliateSource);
+    renderSummary(current);
+    renderNotice(current);
+    paintTable('videos');
+    paintTable('daily');
+    paintTable('sessions');
+    paintTable('live');
+    paintTable('affiliate');
+    paintTable('partners');
+    paintTable('contents');
+    paintTable('conversions');
+  }
+
+  function csvCell(value) {
+    const textValue = String(value == null ? '' : value).replace(/\r?\n/g, ' ').replace(/"/g, '""');
+    return `"${textValue}"`;
+  }
+
+  /** 导出当前页签（含子页签）可见表格：第一列标明表格名，带表头。 */
+  function exportCsv() {
+    if (!current) return;
+    const names = activeTab === 'video' ? ['videos', 'daily']
+      : activeTab === 'live' ? ['sessions', 'live']
+        : activeAffiliateSubtab === 'overview' ? ['affiliate']
+          : activeAffiliateSubtab === 'partners' ? ['partners']
+            : activeAffiliateSubtab === 'contents' ? ['contents'] : ['conversions'];
+    const lines = [];
+    for (const name of names) {
+      const def = TABLE_DEFS[name];
+      const { rows } = tableRows(name);
+      if (!rows.length) continue;
+      if (lines.length) lines.push('');
+      lines.push([csvCell('表格'), ...def.columns.map(col => csvCell(col.label))].join(','));
+      for (const row of rows) {
+        const cells = def.columns.map(col => {
+          const raw = row[col.key] !== undefined ? row[col.key] : (typeof col.sortValue === 'function' ? col.sortValue(row) : '');
+          return csvCell(raw);
+        });
+        lines.push([csvCell(TAB_LABELS[activeTab] || name), ...cells].join(','));
+      }
+    }
+    if (!lines.length) return;
+    const blob = new Blob([`\ufeff${lines.join('\n')}`], { type: 'text/csv;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `tiktok-content-${currentSection().replace(':', '-')}.csv`;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
+  window.TikTokContentUI = {
+    render,
+    exportCsv,
+    switchTab,
+    switchAffiliateSubtab,
+    currentTab: () => activeTab,
+    currentAffiliateSubtab: () => activeAffiliateSubtab,
+    currentSection,
+    hasData: () => Boolean(current),
+  };
+})();

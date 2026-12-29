@@ -3009,42 +3009,42 @@ tbody tr[data-campaign]:hover,.item-table-wrap tbody tr[data-item]:hover,
      · 视频与直播的名称列放两行：标题 + 状态 / 发布时间 / 编号 / 开播下播；
      · 面板右上角标出「共 N 条 · 数据截至哪天」。
    只改排版与呈现，不改任何口径。 */
-#view-content .content-summary{grid-template-columns:repeat(5,minmax(140px,1fr));gap:8px;margin-bottom:10px}
-#view-content .content-kpi{
+:is(#view-content, #view-tiktok-content) .content-summary{grid-template-columns:repeat(5,minmax(140px,1fr));gap:8px;margin-bottom:10px}
+:is(#view-content, #view-tiktok-content) .content-kpi{
   display:flex;flex-direction:column;gap:2px;padding:9px 12px;
   border:1px solid var(--ap-hairline);border-radius:var(--ap-radius-card);background:#fff;
 }
-#view-content .content-kpi .kpi-label{font-size:11px;font-weight:500;color:var(--ink-3)}
-#view-content .content-kpi .kpi-value{
+:is(#view-content, #view-tiktok-content) .content-kpi .kpi-label{font-size:11px;font-weight:500;color:var(--ink-3)}
+:is(#view-content, #view-tiktok-content) .content-kpi .kpi-value{
   font-size:20px;font-weight:650;letter-spacing:-.03em;line-height:1.2;
   color:var(--ink);font-variant-numeric:tabular-nums;
 }
-#view-content .content-kpi .kpi-hint{font-size:10.5px;line-height:1.35;color:var(--ink-3)}
+:is(#view-content, #view-tiktok-content) .content-kpi .kpi-hint{font-size:10.5px;line-height:1.35;color:var(--ink-3)}
 #contentNotice{margin:0 0 8px;padding:7px 11px;border:1px solid var(--line-soft);border-radius:10px;background:#fafbfc;color:var(--ink-2);font-size:11.5px;line-height:1.55}
 #contentNotice p{margin:0}
 #contentNotice p + p{margin-top:3px}
-#view-content .content-fx-bar{margin:0 0 10px;padding:6px 11px;background:#fff}
-#view-content .content-panel{margin-bottom:10px}
-#view-content .content-panel .panel-head{padding:10px 14px}
-#view-content .content-meta{font-size:11px;color:var(--ink-3);white-space:nowrap;font-variant-numeric:tabular-nums;margin-right:4px}
-#view-content .content-table-wrap{max-height:440px;overflow:auto}
-#view-content .content-table{width:100%;min-width:1120px}
-#view-content .content-table thead th{white-space:nowrap}
-#view-content .content-table thead th.group-watch,
-#view-content .content-table thead th.group-engage,
-#view-content .content-table thead th.group-convert,
-#view-content .content-table thead th.group-money{border-left:1px solid var(--line)}
-#view-content .content-table th.num,
-#view-content .content-table td.num{text-align:right!important;font-variant-numeric:tabular-nums}
-#view-content .content-table td .fx-original{display:block;margin-left:0}
-#view-content .content-title-cell{max-width:340px;white-space:normal!important;line-height:1.35}
-#view-content .content-title-cell strong{
+:is(#view-content, #view-tiktok-content) .content-fx-bar{margin:0 0 10px;padding:6px 11px;background:#fff}
+:is(#view-content, #view-tiktok-content) .content-panel{margin-bottom:10px}
+:is(#view-content, #view-tiktok-content) .content-panel .panel-head{padding:10px 14px}
+:is(#view-content, #view-tiktok-content) .content-meta{font-size:11px;color:var(--ink-3);white-space:nowrap;font-variant-numeric:tabular-nums;margin-right:4px}
+:is(#view-content, #view-tiktok-content) .content-table-wrap{max-height:440px;overflow:auto}
+:is(#view-content, #view-tiktok-content) .content-table{width:100%;min-width:1120px}
+:is(#view-content, #view-tiktok-content) .content-table thead th{white-space:nowrap}
+:is(#view-content, #view-tiktok-content) .content-table thead th.group-watch,
+:is(#view-content, #view-tiktok-content) .content-table thead th.group-engage,
+:is(#view-content, #view-tiktok-content) .content-table thead th.group-convert,
+:is(#view-content, #view-tiktok-content) .content-table thead th.group-money{border-left:1px solid var(--line)}
+:is(#view-content, #view-tiktok-content) .content-table th.num,
+:is(#view-content, #view-tiktok-content) .content-table td.num{text-align:right!important;font-variant-numeric:tabular-nums}
+:is(#view-content, #view-tiktok-content) .content-table td .fx-original{display:block;margin-left:0}
+:is(#view-content, #view-tiktok-content) .content-title-cell{max-width:340px;white-space:normal!important;line-height:1.35}
+:is(#view-content, #view-tiktok-content) .content-title-cell strong{
   display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;
   font-size:12.5px;font-weight:600;color:#2b2b2f;
 }
-#view-content .content-sub{display:block;margin-top:2px;font-size:10.5px;color:var(--ink-3);word-break:break-word}
-@media(max-width:1100px){#view-content .content-summary{grid-template-columns:repeat(3,minmax(140px,1fr))}}
-@media(max-width:680px){#view-content .content-summary{grid-template-columns:repeat(2,minmax(130px,1fr))}}
+:is(#view-content, #view-tiktok-content) .content-sub{display:block;margin-top:2px;font-size:10.5px;color:var(--ink-3);word-break:break-word}
+@media(max-width:1100px){:is(#view-content, #view-tiktok-content) .content-summary{grid-template-columns:repeat(3,minmax(140px,1fr))}}
+@media(max-width:680px){:is(#view-content, #view-tiktok-content) .content-summary{grid-template-columns:repeat(2,minmax(130px,1fr))}}
 
 /* ══════════════════════════════════════════════════════════════════
    平台接入弹窗 · 可读性重排（P0/P1/P2）
@@ -3234,8 +3234,8 @@ details.apps-advanced>.apps-note-line{margin:8px 2px 0}
 .affiliate-subtab:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
 .affiliate-subpanel{display:flex;flex-direction:column;min-width:0}
 .content-toolbar-actions{gap:6px;margin-left:auto}
-#view-content .content-table--wide{min-width:1760px}
-#view-content .content-src{
+:is(#view-content, #view-tiktok-content) .content-table--wide{min-width:1760px}
+:is(#view-content, #view-tiktok-content) .content-src{
   display:inline-block;padding:1px 6px;border-radius:999px;background:#f2f2f4;
   color:var(--ink-2);font-size:10.5px;font-weight:550;white-space:nowrap;
 }
@@ -3352,22 +3352,22 @@ details.apps-advanced>.apps-note-line{margin:8px 2px 0}
 /* ── 视频与直播 · 视频封面缩略图与联盟明细 ──────────────────────────────
    视频表现表的第一列是封面（56×56 圆角缩略图），标题做成指向原视频的外链；
    联盟营销页签下多了「达人明细」「内容明细」两张表，内容表用「渠道」小标签。 */
-#view-content .content-thumb-cell{width:64px;padding:6px 8px 6px 12px}
-#view-content .content-thumb{
+:is(#view-content, #view-tiktok-content) .content-thumb-cell{width:64px;padding:6px 8px 6px 12px}
+:is(#view-content, #view-tiktok-content) .content-thumb{
   display:block;width:56px;height:56px;border-radius:8px;object-fit:cover;
   background:#f2f2f4;border:1px solid var(--line-soft);
 }
 /* 封面拿不到时的占位：小字居中提示「暂无封面」，说明是平台未提供而非同步遗漏 */
-#view-content .content-thumb--empty{
+:is(#view-content, #view-tiktok-content) .content-thumb--empty{
   display:flex;align-items:center;justify-content:center;
   background:#f6f6f8;color:#98a2b3;font-size:9px;line-height:1.25;
   text-align:center;padding:0 3px;box-sizing:border-box;
 }
-#view-content a.content-video-link{color:inherit;text-decoration:none;border-bottom:1px dashed rgba(0,0,0,.22)}
-#view-content a.content-video-link:hover{color:var(--accent);border-bottom-color:var(--accent)}
-#view-content .content-pager{display:flex;align-items:center;justify-content:flex-end;gap:8px;padding:8px 14px 10px;border-top:1px solid var(--line-soft)}
-#view-content .content-pager .ghost{height:28px;padding:0 12px;font-size:12px}
-#view-content .content-pager .ghost:disabled{cursor:default}
+:is(#view-content, #view-tiktok-content) a.content-video-link{color:inherit;text-decoration:none;border-bottom:1px dashed rgba(0,0,0,.22)}
+:is(#view-content, #view-tiktok-content) a.content-video-link:hover{color:var(--accent);border-bottom-color:var(--accent)}
+:is(#view-content, #view-tiktok-content) .content-pager{display:flex;align-items:center;justify-content:flex-end;gap:8px;padding:8px 14px 10px;border-top:1px solid var(--line-soft)}
+:is(#view-content, #view-tiktok-content) .content-pager .ghost{height:28px;padding:0 12px;font-size:12px}
+:is(#view-content, #view-tiktok-content) .content-pager .ghost:disabled{cursor:default}
 
 /* ══════════════════════════════════════════════════════════════════
    产品管理页
@@ -3719,42 +3719,42 @@ details.apps-advanced>.apps-note-line{margin:8px 2px 0}
 }
 
 /* ── 视频与直播 · 第二轮优化：筛选条 / 可排序表头 / 粘性表头与首列 / 刷新态 ── */
-#view-content .content-filters{
+:is(#view-content, #view-tiktok-content) .content-filters{
   display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:0 0 10px;
   padding:8px 12px;border:1px solid var(--ap-hairline);border-radius:var(--ap-radius-card);background:#fff;
 }
-#view-content .content-filters .content-search{min-width:220px;flex:0 1 280px}
-#view-content .content-filter-date{display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--ink-2)}
-#view-content .content-table thead th{
+:is(#view-content, #view-tiktok-content) .content-filters .content-search{min-width:220px;flex:0 1 280px}
+:is(#view-content, #view-tiktok-content) .content-filter-date{display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--ink-2)}
+:is(#view-content, #view-tiktok-content) .content-table thead th{
   position:sticky;top:0;z-index:2;background:#fafafa;
 }
-#view-content .content-table tbody td:first-child,
-#view-content .content-table thead th:first-child{
+:is(#view-content, #view-tiktok-content) .content-table tbody td:first-child,
+:is(#view-content, #view-tiktok-content) .content-table thead th:first-child{
   position:sticky;left:0;background:#fff;z-index:1;
 }
-#view-content .content-table thead th:first-child{z-index:3;background:#fafafa}
-#view-content .content-table thead th.group-watch{background:#f3f7ff}
-#view-content .content-table thead th.group-engage{background:#f5f3ff}
-#view-content .content-table thead th.group-convert{background:#f2fbf6}
-#view-content .content-table thead th.group-money{background:#fff8ef}
-#view-content .content-table thead th.group-watch,
-#view-content .content-table thead th.group-engage,
-#view-content .content-table thead th.group-convert,
-#view-content .content-table thead th.group-money{border-left:1px solid var(--line)}
-#view-content .content-sort{
+:is(#view-content, #view-tiktok-content) .content-table thead th:first-child{z-index:3;background:#fafafa}
+:is(#view-content, #view-tiktok-content) .content-table thead th.group-watch{background:#f3f7ff}
+:is(#view-content, #view-tiktok-content) .content-table thead th.group-engage{background:#f5f3ff}
+:is(#view-content, #view-tiktok-content) .content-table thead th.group-convert{background:#f2fbf6}
+:is(#view-content, #view-tiktok-content) .content-table thead th.group-money{background:#fff8ef}
+:is(#view-content, #view-tiktok-content) .content-table thead th.group-watch,
+:is(#view-content, #view-tiktok-content) .content-table thead th.group-engage,
+:is(#view-content, #view-tiktok-content) .content-table thead th.group-convert,
+:is(#view-content, #view-tiktok-content) .content-table thead th.group-money{border-left:1px solid var(--line)}
+:is(#view-content, #view-tiktok-content) .content-sort{
   display:inline-flex;align-items:center;gap:3px;padding:0;border:0;background:transparent;
   color:inherit;font:inherit;font-weight:600;cursor:pointer;white-space:nowrap;
 }
-#view-content .content-sort:hover{color:var(--accent)}
-#view-content .content-sort-arrow{font-size:9px;color:var(--ink-3);line-height:1}
-#view-content .content-table th[aria-sort] .content-sort-arrow{color:var(--accent)}
-#view-content .content-thumb-link{position:relative;display:block;border-radius:8px;line-height:0}
-#view-content .content-thumb-link:hover .content-thumb{border-color:var(--accent)}
+:is(#view-content, #view-tiktok-content) .content-sort:hover{color:var(--accent)}
+:is(#view-content, #view-tiktok-content) .content-sort-arrow{font-size:9px;color:var(--ink-3);line-height:1}
+:is(#view-content, #view-tiktok-content) .content-table th[aria-sort] .content-sort-arrow{color:var(--accent)}
+:is(#view-content, #view-tiktok-content) .content-thumb-link{position:relative;display:block;border-radius:8px;line-height:0}
+:is(#view-content, #view-tiktok-content) .content-thumb-link:hover .content-thumb{border-color:var(--accent)}
 /* 图片盖在「暂无封面」占位之上；加载失败时图片透明，露出下面的小字说明 */
-#view-content .content-thumb-link .content-thumb--empty{position:absolute;inset:0;z-index:0}
-#view-content .content-thumb-link img.content-thumb{position:relative;z-index:1}
-#view-content .content-thumb--failed{visibility:hidden}
-#view-content .content-table-wrap{scrollbar-gutter:stable}
+:is(#view-content, #view-tiktok-content) .content-thumb-link .content-thumb--empty{position:absolute;inset:0;z-index:0}
+:is(#view-content, #view-tiktok-content) .content-thumb-link img.content-thumb{position:relative;z-index:1}
+:is(#view-content, #view-tiktok-content) .content-thumb--failed{visibility:hidden}
+:is(#view-content, #view-tiktok-content) .content-table-wrap{scrollbar-gutter:stable}
 #contentRefreshBtn.is-loading{position:relative;cursor:progress;opacity:.75}
 #contentRefreshBtn.is-loading::after{
   content:'';display:inline-block;width:10px;height:10px;margin-left:6px;vertical-align:-1px;
@@ -3771,7 +3771,7 @@ details.apps-advanced>.apps-note-line{margin:8px 2px 0}
 }
 .shop-content-error-banner .ghost{flex:none}
 
-#view-content .content-pager .page-size-host{display:inline-flex;align-items:center}
+:is(#view-content, #view-tiktok-content) .content-pager .page-size-host{display:inline-flex;align-items:center}
 
 /* ── 订单页汇总卡（ordersSummary）─────────────────────────────────
    ★ 根因：此容器原挂了 kpi-grid + health-summary 两个类，
@@ -3904,8 +3904,8 @@ details.apps-advanced>.apps-note-line{margin:8px 2px 0}
   font:inherit;cursor:pointer;text-decoration:underline;text-decoration-color:rgba(23,92,211,.35);
 }
 .affiliate-inline-link:hover{text-decoration-color:currentColor}
-#view-content .affiliate-content-cell{display:flex;align-items:center;gap:10px;min-width:0}
-#view-content .affiliate-content-main{display:flex;flex-direction:column;min-width:0;line-height:1.35}
+:is(#view-content, #view-tiktok-content) .affiliate-content-cell{display:flex;align-items:center;gap:10px;min-width:0}
+:is(#view-content, #view-tiktok-content) .affiliate-content-main{display:flex;flex-direction:column;min-width:0;line-height:1.35}
 .affiliate-cover{
   position:relative;display:inline-flex;align-items:center;justify-content:center;
   width:54px;height:72px;flex:0 0 54px;border-radius:9px;overflow:hidden;
@@ -3934,30 +3934,30 @@ details.apps-advanced>.apps-note-line{margin:8px 2px 0}
 }
 
 /* 视频按天 · 小时趋势迷你柱状图 */
-#view-content .content-trend{display:inline-flex;align-items:flex-end;color:var(--accent);vertical-align:middle}
-#view-content .content-trend svg{display:block;overflow:visible}
+:is(#view-content, #view-tiktok-content) .content-trend{display:inline-flex;align-items:flex-end;color:var(--accent);vertical-align:middle}
+:is(#view-content, #view-tiktok-content) .content-trend svg{display:block;overflow:visible}
 /* 联盟转化订单明细：订单号等宽、商品明细折叠列表 */
-#view-content .conversion-order-sn{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:10.5px;word-break:break-all}
-#view-content .content-conversion-table{min-width:2100px}
-#view-content .conversion-items summary{cursor:pointer;color:var(--accent);white-space:nowrap;font-size:11px}
-#view-content .conversion-items ul{margin:6px 0 0;padding:0 0 0 14px;min-width:320px;max-width:520px;display:flex;flex-direction:column;gap:6px}
-#view-content .conversion-items li{list-style:disc;line-height:1.4}
-#view-content .conversion-items li strong{display:block;font-weight:600;font-size:10.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:480px}
-#view-content #affiliateConversionsPanel .panel-head{flex-wrap:wrap;gap:10px}
-#view-content #affiliateConversionsPanel .panel-actions{flex-wrap:wrap;gap:8px;align-items:center}
+:is(#view-content, #view-tiktok-content) .conversion-order-sn{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:10.5px;word-break:break-all}
+:is(#view-content, #view-tiktok-content) .content-conversion-table{min-width:2100px}
+:is(#view-content, #view-tiktok-content) .conversion-items summary{cursor:pointer;color:var(--accent);white-space:nowrap;font-size:11px}
+:is(#view-content, #view-tiktok-content) .conversion-items ul{margin:6px 0 0;padding:0 0 0 14px;min-width:320px;max-width:520px;display:flex;flex-direction:column;gap:6px}
+:is(#view-content, #view-tiktok-content) .conversion-items li{list-style:disc;line-height:1.4}
+:is(#view-content, #view-tiktok-content) .conversion-items li strong{display:block;font-weight:600;font-size:10.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:480px}
+:is(#view-content, #view-tiktok-content) #affiliateConversionsPanel .panel-head{flex-wrap:wrap;gap:10px}
+:is(#view-content, #view-tiktok-content) #affiliateConversionsPanel .panel-actions{flex-wrap:wrap;gap:8px;align-items:center}
 /* 联盟扩展数据：结算账单「查看明细」按钮与对账明细宽表 */
-#view-content .content-validation-table{min-width:2600px}
-#view-content .conversion-item-name{display:inline-flex;flex-direction:column;gap:2px;min-width:150px;max-width:280px;white-space:normal;line-height:1.35}
-#view-content .conversion-item-name strong{font-weight:600;overflow-wrap:anywhere}
-#view-content .affiliate-report-link{padding:2px 8px;font-size:11px;white-space:nowrap}
-#view-content #affiliateValidationBillsPanel .content-table td{vertical-align:top}
+:is(#view-content, #view-tiktok-content) .content-validation-table{min-width:2600px}
+:is(#view-content, #view-tiktok-content) .conversion-item-name{display:inline-flex;flex-direction:column;gap:2px;min-width:150px;max-width:280px;white-space:normal;line-height:1.35}
+:is(#view-content, #view-tiktok-content) .conversion-item-name strong{font-weight:600;overflow-wrap:anywhere}
+:is(#view-content, #view-tiktok-content) .affiliate-report-link{padding:2px 8px;font-size:11px;white-space:nowrap}
+:is(#view-content, #view-tiktok-content) #affiliateValidationBillsPanel .content-table td{vertical-align:top}
 
 /* 内容看板紧凑表格：限制长标题列宽，次要信息单行省略，悬停可查看完整标题。 */
-#view-content .content-table{font-size:11.5px}
-#view-content .content-table th,
-#view-content .content-table td{padding:7px 9px;line-height:1.35}
-#view-content .content-video-table{table-layout:fixed;min-width:1620px}
-#view-content .content-affiliate-content-table{table-layout:fixed;min-width:1240px}
+:is(#view-content, #view-tiktok-content) .content-table{font-size:11.5px}
+:is(#view-content, #view-tiktok-content) .content-table th,
+:is(#view-content, #view-tiktok-content) .content-table td{padding:7px 9px;line-height:1.35}
+:is(#view-content, #view-tiktok-content) .content-video-table{table-layout:fixed;min-width:1620px}
+:is(#view-content, #view-tiktok-content) .content-affiliate-content-table{table-layout:fixed;min-width:1240px}
 #contentVideoHead th:nth-child(1){width:90px}
 #contentVideoHead th:nth-child(2){width:60px}
 #contentVideoHead th:nth-child(3){width:270px}
@@ -4007,13 +4007,13 @@ details.apps-advanced>.apps-note-line{margin:8px 2px 0}
 #contentAffiliateContentBody .affiliate-cover{width:48px;height:64px;flex-basis:48px}
 /* 固定列宽表格：全局 tbody td{white-space:nowrap} 会让长店铺名直接溢出压住下一列（数据日期），
    必须靠单元格省略把文字收在列内；标题列另行保留两行标题与单行副标题。 */
-#view-content .content-video-table tbody td,
-#view-content .content-video-table thead th,
-#view-content .content-affiliate-content-table tbody td,
-#view-content .content-affiliate-content-table thead th{
+:is(#view-content, #view-tiktok-content) .content-video-table tbody td,
+:is(#view-content, #view-tiktok-content) .content-video-table thead th,
+:is(#view-content, #view-tiktok-content) .content-affiliate-content-table tbody td,
+:is(#view-content, #view-tiktok-content) .content-affiliate-content-table thead th{
   overflow:hidden;text-overflow:ellipsis;white-space:nowrap
 }
-#view-content .content-video-table td .fx-original{
+:is(#view-content, #view-tiktok-content) .content-video-table td .fx-original{
   overflow:hidden;text-overflow:ellipsis;white-space:nowrap
 }
 #contentVideoBody td:nth-child(3),
@@ -4675,7 +4675,7 @@ span.product-thumb.is-empty::after{content:'';position:absolute;inset:0;backgrou
 .opt-decision-panel .product-thumb{width:32px;height:32px;flex-basis:32px;border-radius:7px}
 .opt-product-name{display:block;font-weight:600;font-size:12px;color:#1d2939}
 .opt-product-id{display:block;font-size:10px;color:#86868b;font-variant-numeric:tabular-nums}
-#view-content .product-cell .conversion-item-name{min-width:0;max-width:320px}
+:is(#view-content, #view-tiktok-content) .product-cell .conversion-item-name{min-width:0;max-width:320px}
 .conversion-items-table td.conversion-items-name .product-thumb{width:32px;height:32px;flex-basis:32px;border-radius:7px}
 .conversion-items-table td.conversion-items-name .conversion-items-name-main{min-width:0}
 .tiktok-table td.tiktok-product-title .product-thumb-link{float:left;margin:1px 8px 0 0}
@@ -5245,8 +5245,8 @@ section[id^="view-tiktok"] .fx-mode-bar{margin-bottom:10px;padding:6px 10px}
 table{font-size:11.5px;font-variant-numeric:tabular-nums}
 thead th{padding:6px 9px;font-weight:600;font-size:10.5px;border-bottom-color:var(--ap-hairline)}
 tbody td{padding:5px 9px;border-bottom-color:var(--ap-hairline-soft)}
-#view-content .content-table{font-size:11px}
-#view-content .content-table th,#view-content .content-table td{padding:5px 8px;line-height:1.3}
+:is(#view-content, #view-tiktok-content) .content-table{font-size:11px}
+:is(#view-content, #view-tiktok-content) .content-table th,:is(#view-content, #view-tiktok-content) .content-table td{padding:5px 8px;line-height:1.3}
 /* 产品管理页有意放大字阶与行高，保持其专属尺度 */
 #view-products .content-tab{height:34px;font-size:13.5px;padding:0 16px}
 #view-products .content-table,#view-products .content-table thead th{font-size:13.5px}

@@ -59,13 +59,13 @@ const state = {
 //   那份下拉框默认装的是 Shopee 店铺（按国家/品牌分组），
 //   两套 ID 体系互不相通，拿它去查 TikTok 数据只会选到不相干的店铺。
 const TIKTOK_VIEWS = Object.freeze([
-  'tiktok', 'tiktok-orders', 'tiktok-products', 'tiktok-store', 'tiktok-ads', 'tiktok-health', 'tiktok-creators', 'tiktok-promotions', 'tiktok-funnel', 'tiktok-openapi',
+  'tiktok', 'tiktok-orders', 'tiktok-products', 'tiktok-store', 'tiktok-ads', 'tiktok-health', 'tiktok-creators', 'tiktok-promotions', 'tiktok-funnel', 'tiktok-content', 'tiktok-openapi',
 ]);
 
 // ★ TikTok 各页签各自的店铺下拉框。
 const TIKTOK_SHOP_PICKERS = Object.freeze([
   'tiktokShopSelect', 'tiktokOrdersSelect', 'tiktokProductsSelect', 'tiktokStoreSelect', 'tiktokAdsDiagnosisSelect',
-  'tiktokHealthSelect', 'tiktokCreatorsSelect', 'tiktokFunnelSelect', 'tiktokOpenApiSelect',
+  'tiktokHealthSelect', 'tiktokCreatorsSelect', 'tiktokFunnelSelect', 'tiktokContentShopSelect', 'tiktokOpenApiSelect',
 ]);
 
 function isTikTokView(view) {
@@ -117,6 +117,7 @@ const VIEW_MODULES = Object.freeze({
   'tiktok-health': ['/tiktok-ui-v1.js?v=20261229-tiktok-order-association-v1'],
   'tiktok-creators': ['/tiktok-ui-v1.js?v=20261229-tiktok-order-association-v1'],
   'tiktok-funnel': ['/tiktok-ui-v1.js?v=20261229-tiktok-order-association-v1'],
+  'tiktok-content': ['/tiktok-content-ui-v1.js'],
   'tiktok-promotions': ['/tiktok-promotions-ui-v1.js'],
   'tiktok-openapi': ['/tiktok-openapi-ui-v1.js'],
 });
@@ -4497,6 +4498,150 @@ async function loadTikTokPromotions() {
   await window.TikTokPromotionsUI.render({ shopId: state.tiktokShopId });
 }
 
+// ── TikTok 内容营销（短视频 / 直播 / 联盟营销）──────────────────────────
+// 与 Shopee 内容营销一致：按当前页签分片请求，先渲染当前页签，其余在后台补齐。
+const TIKTOK_CONTENT_SECTIONS = Object.freeze([
+  'video', 'live', 'affiliate:overview', 'affiliate:partners', 'affiliate:contents', 'affiliate:conversions',
+]);
+let tiktokContentCache = null;
+let tiktokContentLoadedSections = new Set();
+let tiktokContentErrors = {};
+let tiktokContentSeq = 0;
+
+function currentTikTokContentSection() {
+  return (window.TikTokContentUI && window.TikTokContentUI.currentSection)
+    ? window.TikTokContentUI.currentSection() : 'video';
+}
+
+function mergeTikTokContent(previous, incoming) {
+  const base = previous && typeof previous === 'object' ? { ...previous } : {};
+  const data = incoming && typeof incoming === 'object' ? incoming : {};
+  for (const [key, value] of Object.entries(data)) {
+    if (Array.isArray(value)) {
+      // 空数组不覆盖已加载的同名表（分片响应里没带该字段时会省略，不会传空数组）
+      if (value.length || !Array.isArray(base[key])) base[key] = value;
+    } else if (value && typeof value === 'object' && base[key] && typeof base[key] === 'object' && !Array.isArray(base[key])) {
+      base[key] = { ...base[key], ...value };
+    } else if (value !== undefined) {
+      base[key] = value;
+    }
+  }
+  if (Array.isArray(data.notices)) base.notices = data.notices;
+  return base;
+}
+
+function renderTikTokContentError() {
+  const view = document.querySelector('#view-tiktok-content');
+  if (!view || typeof document.createElement !== 'function') return;
+  let banner = view.querySelector('#tiktokContentErrorBanner');
+  const failed = Object.keys(tiktokContentErrors);
+  if (!failed.length) {
+    if (banner) banner.remove();
+    return;
+  }
+  if (!banner) {
+    banner = document.createElement('div');
+    banner.id = 'tiktokContentErrorBanner';
+    banner.className = 'shop-content-error-banner';
+    banner.setAttribute('role', 'alert');
+    banner.setAttribute('data-i18n-skip', '');
+    view.insertBefore(banner, view.firstChild);
+  }
+  banner.textContent = `读取失败（${failed.join('、')}）：${tiktokContentErrors[failed[0]]}。已显示的内容不受影响。`;
+  const retry = document.createElement('button');
+  retry.type = 'button';
+  retry.className = 'ghost';
+  retry.textContent = '重试读取';
+  retry.addEventListener('click', () => loadTikTokContent({ sections: [...failed] }));
+  banner.appendChild(retry);
+}
+
+async function loadTikTokContent(options = {}) {
+  const seq = ++tiktokContentSeq;
+  if (options.reset) {
+    tiktokContentCache = null;
+    tiktokContentLoadedSections = new Set();
+    tiktokContentErrors = {};
+  }
+  const activeSection = options.section || currentTikTokContentSection();
+  const targets = Array.isArray(options.sections) && options.sections.length
+    ? [...options.sections]
+    : [activeSection, ...TIKTOK_CONTENT_SECTIONS.filter(section => section !== activeSection)];
+  const filters = currentFilters();
+  const shopSelect = document.querySelector('#tiktokContentShopSelect');
+  const shopId = shopSelect ? String(shopSelect.value || '') : '';
+  const urlFor = section => {
+    const params = new URLSearchParams();
+    if (filters.startDate) params.set('start_date', filters.startDate);
+    if (filters.endDate) params.set('end_date', filters.endDate);
+    if (shopId) params.set('shop_id', shopId);
+    if (section) params.set('section', section);
+    if (options.liveApi) params.set('live_api', '1');
+    return `/api/shopee-analytics/tiktok-content?${params.toString()}`;
+  };
+  const requestOptions = { attempts: 3, retryDelaysMs: [300, 1000] };
+  const paint = () => {
+    if (seq !== tiktokContentSeq) return;
+    if (window.TikTokContentUI) window.TikTokContentUI.render(tiktokContentCache || {});
+    renderTikTokContentError();
+  };
+  const fetchSection = async section => {
+    const data = await json(urlFor(section), requestOptions);
+    if (seq !== tiktokContentSeq) return false;
+    tiktokContentCache = mergeTikTokContent(tiktokContentCache, data);
+    tiktokContentLoadedSections.add(section);
+    delete tiktokContentErrors[section];
+    paint();
+    return true;
+  };
+  const refreshBtn = $('#tiktokContentRefreshBtn');
+  if (refreshBtn) {
+    refreshBtn.disabled = true;
+    refreshBtn.classList.add('is-loading');
+  }
+  try {
+    const first = targets.shift();
+    if (first) {
+      try {
+        await fetchSection(first);
+      } catch (error) {
+        if (seq === tiktokContentSeq) {
+          tiktokContentErrors[first] = error && error.message ? error.message : String(error);
+          paint();
+        }
+      }
+    }
+  } finally {
+    if (refreshBtn) {
+      refreshBtn.disabled = false;
+      refreshBtn.classList.remove('is-loading');
+    }
+  }
+  // 其余页签在后台逐片补齐；失败只记错误，不影响已显示的页签。
+  Promise.resolve().then(async () => {
+    for (const section of targets) {
+      if (seq !== tiktokContentSeq) return;
+      if (tiktokContentLoadedSections.has(section)) continue;
+      try {
+        await fetchSection(section);
+      } catch (error) {
+        if (seq === tiktokContentSeq) {
+          tiktokContentErrors[section] = error && error.message ? error.message : String(error);
+          renderTikTokContentError();
+        }
+      }
+    }
+  });
+}
+
+// 切换页签 / 子页签时按需补拉该分片；已经加载过的不再重复请求。
+window.addEventListener('tiktokcontent:sectionchange', event => {
+  if (state.view !== 'tiktok-content') return;
+  const section = event && event.detail && event.detail.section;
+  if (!section || tiktokContentLoadedSections.has(section)) return;
+  loadTikTokContent({ sections: [section] });
+});
+
 async function loadTikTokFunnel() {
   const notice = document.querySelector('#tiktokFunnelNotice');
   if (!state.tiktokShopId) {
@@ -5879,6 +6024,9 @@ async function loadCurrentView({ manageButton = true } = {}) {
       await loadTikTokShopList();
       await loadTikTokFunnel();
     }
+    else if (state.view === 'tiktok-content') {
+      await loadTikTokContent({ reset: true });
+    }
     else if (state.view === 'tiktok-openapi') {
       await loadTikTokShopList();
       await loadTikTokOpenApi();
@@ -6235,7 +6383,7 @@ function restoreLocaleUiState() {
   if (saved.endDate) $('#endDate').value = saved.endDate;
   window.dispatchEvent(new CustomEvent('shopee-date-range-sync'));
 
-  const view = ['overview', 'store', 'ads', 'funnel', 'orders', 'erp', 'health', 'content', 'products', 'status', 'tiktok', 'tiktok-orders', 'tiktok-products', 'tiktok-store', 'tiktok-ads', 'tiktok-health', 'tiktok-creators', 'tiktok-funnel', 'tiktok-openapi'].includes(saved.view) ? saved.view : 'overview';
+  const view = ['overview', 'store', 'ads', 'funnel', 'orders', 'erp', 'health', 'content', 'products', 'status', 'tiktok', 'tiktok-orders', 'tiktok-products', 'tiktok-store', 'tiktok-ads', 'tiktok-health', 'tiktok-creators', 'tiktok-funnel', 'tiktok-content', 'tiktok-openapi'].includes(saved.view) ? saved.view : 'overview';
   const adsType = ['manual', 'auto', 'groups'].includes(saved.adsType) ? saved.adsType : 'manual';
   const adStatus = ['all', 'ongoing', 'paused', 'ended', 'deleted'].includes(saved.adStatus) ? saved.adStatus : 'all';
   state.view = view;
@@ -6672,6 +6820,12 @@ $('#funnelProductsGroupToggle')?.addEventListener('click', () => {
   $('#tiktokFunnelExportBtn')?.addEventListener('click', () => window.TikTokUI?.exportFunnelCsv());
   $('#tiktokPromotionsRefreshBtn')?.addEventListener('click', () => loadTikTokPromotions());
   $('#tiktokPromotionsExportBtn')?.addEventListener('click', () => window.TikTokPromotionsUI?.exportCsv());
+  $('#tiktokContentRefreshBtn')?.addEventListener('click', () => loadTikTokContent({ reset: true }));
+  $('#tiktokContentExportBtn')?.addEventListener('click', () => window.TikTokContentUI?.exportCsv());
+  $('#tiktokContentLiveApiBtn')?.addEventListener('click', () => {
+    // 实时拉取 TikTok Accounts API 自有账号视频（仅超管；失败原因由接口 notices 如实返回）。
+    loadTikTokContent({ reset: true, section: 'video', liveApi: true });
+  });
   $('#tiktokOpenApiRefreshBtn')?.addEventListener('click', () => loadTikTokOpenApi());
   $('#tiktokOpenApiSyncBtn')?.addEventListener('click', () => window.TikTokOpenApiUI?.syncAll());
   $('#tiktokOpenApiCheckBtn')?.addEventListener('click', () => window.TikTokOpenApiUI?.syncAll({ force: true }));
@@ -6916,6 +7070,7 @@ $('#funnelProductsGroupToggle')?.addEventListener('click', () => {
     }],
     ['tiktokProductsSelect', loadTikTokProductCatalog],
     ['tiktokFunnelSelect', loadTikTokFunnel],
+    ['tiktokContentShopSelect', () => loadTikTokContent({ reset: true })],
     ['tiktokOpenApiSelect', loadTikTokOpenApi],
   ]) {
     $('#' + id)?.addEventListener('change', (event) => {

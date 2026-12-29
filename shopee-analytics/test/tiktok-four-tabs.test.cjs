@@ -44,18 +44,19 @@ const schema = fs.readFileSync(path.join(__dirname, '..', 'schema.sql'), 'utf8')
 // ---------------------------------------------------------------------------
 
 function testSidebarHasFourNewTabs() {
-  for (const view of ['tiktok', 'tiktok-store', 'tiktok-ads', 'tiktok-health', 'tiktok-creators', 'tiktok-orders', 'tiktok-products', 'tiktok-funnel']) {
+  for (const view of ['tiktok', 'tiktok-store', 'tiktok-ads', 'tiktok-health', 'tiktok-creators', 'tiktok-orders', 'tiktok-products', 'tiktok-funnel', 'tiktok-content']) {
     assert.match(html, new RegExp(`data-view="${view}"`), `侧栏缺少 ${view} 按钮`);
     assert.match(html, new RegExp(`id="view-${view}"`), `缺少 #view-${view} 容器`);
   }
-  // 侧栏里 TikTok 组应该是 10 项（2026-12-14 新增「订单」，2026-12-15 新增「流量漏斗」「商品信息」，
-  // 2026-12-26 新增「API 明细」，2026-12-29 新增「店铺活动」）。
+  // 侧栏里 TikTok 组应该是 11 项（2026-12-14 新增「订单」，2026-12-15 新增「流量漏斗」「商品信息」，
+  // 2026-12-26 新增「API 明细」，2026-12-29 新增「店铺活动」「内容营销」）。
   const group = html.match(/<div class="side-group-title">TikTok<\/div>([\s\S]*?)<\/div>/);
   assert.ok(group, '找不到 TikTok 侧栏分组');
   const tabs = (group[1].match(/data-view="tiktok[^"]*"/g) || []);
-  assert.strictEqual(tabs.length, 10, `TikTok 分组应有 10 个页签，实际 ${tabs.length}`);
+  assert.strictEqual(tabs.length, 11, `TikTok 分组应有 11 个页签，实际 ${tabs.length}`);
   assert.match(html, /data-view="tiktok-promotions"[^>]*>店铺活动<\/button>/, '侧栏缺少店铺活动页签');
   assert.match(html, /data-view="tiktok-openapi"[^>]*>API 明细<\/button>/, '侧栏缺少 API 明细页签');
+  assert.match(html, /data-view="tiktok-content"[^>]*>内容营销<\/button>/, '侧栏缺少内容营销页签');
   // ★ 新增的「订单」「流量漏斗」「商品信息」页签必须在侧栏里，且文案要对 ——
   //   只改数量的话，某个按钮被换成别的 data-view 也能凑够数。
   assert.match(html, /data-view="tiktok-orders"/, '侧栏缺少 tiktok-orders 按钮');
@@ -69,7 +70,7 @@ function testSidebarHasFourNewTabs() {
 function testViewWhitelistCoversNewTabs() {
   const match = app.match(/const view = \[([^\]]*)\]\.includes\(saved\.view\)/);
   assert.ok(match, '找不到视图白名单');
-  for (const view of ['tiktok-store', 'tiktok-ads', 'tiktok-health', 'tiktok-creators', 'tiktok-orders', 'tiktok-products', 'tiktok-funnel']) {
+  for (const view of ['tiktok-store', 'tiktok-ads', 'tiktok-health', 'tiktok-creators', 'tiktok-orders', 'tiktok-products', 'tiktok-funnel', 'tiktok-content']) {
     assert.ok(
       match[1].includes(`'${view}'`),
       `视图白名单缺少 ${view} —— 刷新页面后那个页签会跳回经营总览`,
