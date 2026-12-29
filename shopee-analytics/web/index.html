@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="google" content="notranslate">
   <title>电商运营系统</title>
-  <link rel="stylesheet" href="/styles.css?v=20261229-shopee-nav-order-v1&status-hig=1&status-single=1&status-merged=1&status-history=1&status-center=1&status-detail-fix=1">
+  <link rel="stylesheet" href="/styles.css?v=20261229-shopee-nav-order-v1&status-hig=1&status-single=1&status-merged=1&status-history=1&status-center=1&status-detail-fix=1&status-shop-detail=1">
   <link rel="stylesheet" href="/platform-connections-console.css?v=20261225-topbar-bell-v17">
   <link rel="stylesheet" href="/overview-dashboard.css?v=20261228-overview-dashboard-v1">
 </head>
@@ -2654,7 +2654,7 @@
   <script src="/country-names-v1.js" defer></script>
   <script src="/shop-tag-v1.js" defer></script>
   <script src="/page-size-ui-v1.js" defer></script>
-  <script src="/app.js?v=20261229-shopee-nav-order-v1&status-hig=1&status-single=1&status-merged=1&status-history=1" defer></script>
+  <script src="/app.js?v=20261229-shopee-nav-order-v1&status-hig=1&status-single=1&status-merged=1&status-history=1&status-shop-detail=1" defer></script>
   <script src="/overview-dashboard-v1.js?v=20261228-overview-dashboard-v1" defer></script>
   <script src="/tiktok-overview-dashboard-v1.js?v=20261229-tiktok-overview-v1" defer></script>
   <script src="/shop-select-ui-v2.js" defer></script>
@@ -3072,6 +3072,22 @@
           </table>
         </div>
       </div>
+    </section>
+  </div>
+
+  <!-- 点击店铺行弹出的单店明细：国家/品牌/授权/数据状态 + 8 域同步明细 + 快捷操作 -->
+  <div id="statusShopDetailModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="statusShopDetailTitle">
+    <section class="ad-group-modal status-shop-detail-modal">
+      <div class="panel-head">
+        <div>
+          <h2 id="statusShopDetailTitle">店铺明细</h2>
+          <p id="statusShopDetailSub"></p>
+        </div>
+        <button id="closeStatusShopDetailBtn" class="ghost" type="button">关闭</button>
+      </div>
+      <div id="statusShopDetailMeta" class="status-shop-detail-meta"></div>
+      <div id="statusShopDetailBody" class="status-shop-detail-body"></div>
+      <div id="statusShopDetailActions" class="status-shop-detail-actions"></div>
     </section>
   </div>
 

@@ -7209,3 +7209,102 @@ body[data-view="status"] #statusHistoryModal .status-history-block h2,
 body[data-view="status"] #statusHistoryModal .status-history-block .panel-head{
   justify-content:center;text-align:center;
 }
+
+/* ── 红框区（摘要 + 快捷操作）布局优化：层次分明、全部居中、无挤叠 ── */
+body[data-view="status"] #view-status #statusPortfolioSummary{
+  justify-content:center;gap:18px;padding:9px 12px;
+}
+body[data-view="status"] #view-status .status-quickbar{
+  justify-content:center;gap:8px;padding:10px 12px 11px;
+}
+body[data-view="status"] #view-status .status-quickbar-title{
+  flex:0 0 auto;
+}
+body[data-view="status"] #view-status .status-quickbar .panel-head-actions{
+  flex:0 0 auto;justify-content:center;
+}
+body[data-view="status"] #view-status .status-domain-summary{
+  flex-direction:column;justify-content:center;gap:7px;
+  padding-top:9px;margin-top:0;
+}
+body[data-view="status"] #view-status .domain-summary-grade{
+  white-space:normal;text-align:center;color:#6e6e73;
+}
+body[data-view="status"] #view-status .domain-summary-items{
+  justify-content:center;gap:7px 12px;
+}
+
+/* ── 单店明细弹窗（点击店铺行打开） ─────────────────────────────── */
+#statusShopDetailModal .status-shop-detail-modal{
+  position:relative;width:min(860px,100%);max-height:calc(100vh - 48px);overflow:auto;
+  border:0;border-radius:8px;background:#fff;
+  box-shadow:0 18px 60px rgba(0,0,0,.18);
+  font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","PingFang SC",sans-serif;
+}
+#statusShopDetailModal .panel-head{
+  margin:0;padding:18px 18px 10px;border-bottom:1px solid #f2f2f5;background:transparent;
+  flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:4px;
+}
+#statusShopDetailModal h2{
+  font-size:15px;font-weight:600;color:#1d1d1f;letter-spacing:-.01em;margin:0;
+}
+#statusShopDetailModal p{
+  font-size:11.5px;line-height:1.5;color:#8e8e93;margin:0;
+}
+#statusShopDetailModal #closeStatusShopDetailBtn{
+  position:absolute;top:12px;right:14px;background:transparent;color:#007aff;
+  border:0;box-shadow:none;border-radius:8px;padding:3px 8px;font-size:12px;cursor:pointer;
+}
+#statusShopDetailModal #closeStatusShopDetailBtn:hover{background:rgba(0,122,255,.08)}
+#statusShopDetailModal .status-shop-detail-meta{
+  display:flex;align-items:center;justify-content:center;gap:8px;flex-wrap:wrap;
+  padding:12px 18px 4px;
+}
+#statusShopDetailModal .status-shop-detail-chip{
+  display:inline-flex;align-items:center;gap:5px;padding:4px 10px;
+  border-radius:8px;background:#fafafa;color:#3a3a3c;font-size:11.5px;white-space:nowrap;
+}
+#statusShopDetailModal .status-shop-detail-body{padding:8px 18px 0}
+#statusShopDetailModal .status-domain-detail{
+  background:#fafafa;border-radius:8px;padding:12px 14px 14px;text-align:center;
+}
+#statusShopDetailModal .status-domain-detail-grid{
+  display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 16px;align-items:start;
+}
+#statusShopDetailModal .status-domain-detail-item{
+  text-align:center;white-space:normal;overflow-wrap:anywhere;font-size:11.5px;line-height:1.45;
+}
+#statusShopDetailModal .status-domain-detail-title{
+  display:flex;justify-content:center;
+}
+#statusShopDetailModal .status-domain-detail-title .status-dot-text{
+  font-size:11.5px;font-weight:500;color:#1d1d1f;
+}
+#statusShopDetailModal .status-domain-detail-time{
+  color:#6e6e73;font-variant-numeric:tabular-nums;margin-top:2px;
+}
+#statusShopDetailModal .status-domain-detail-time strong{
+  font-weight:400;color:#1d1d1f;
+}
+#statusShopDetailModal .status-domain-detail-time .opt-fresh-sub{
+  display:block;color:#8e8e93;font-size:10.5px;margin-top:2px;
+}
+#statusShopDetailModal .status-domain-detail-reason{
+  display:block;text-align:center;white-space:normal;overflow-wrap:anywhere;
+  line-height:1.55;margin-top:4px;
+}
+#statusShopDetailModal .status-domain-detail-reason .opt-import-btn,
+#statusShopDetailModal .status-domain-detail-reason .opt-fresh-link{
+  display:inline-flex;align-items:center;vertical-align:middle;margin:3px 4px 0;white-space:nowrap;
+}
+#statusShopDetailModal .status-shop-detail-actions{
+  display:flex;align-items:center;justify-content:center;gap:8px;flex-wrap:wrap;
+  padding:12px 18px 16px;
+}
+#statusShopDetailModal .status-shop-detail-actions .ghost{
+  height:30px;padding:0 13px;border:0;border-radius:8px;background:#f2f2f7;
+  color:#007aff;font-size:12px;font-weight:500;cursor:pointer;
+}
+#statusShopDetailModal .status-shop-detail-actions .ghost:hover{
+  background:rgba(0,122,255,.1);
+}

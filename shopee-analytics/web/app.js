@@ -5125,7 +5125,7 @@ function statusDomainDotsHtml(items) {
   }).join('');
 }
 
-function statusDomainDetailHtml(name, items) {
+function statusDomainDetailHtml(name, items, withShopName = true) {
   const cards = (items || []).map(item => {
     const meta = statusDomainMeta(item.state);
     const dateLine = item.lastDate ? `<small class="opt-fresh-sub">截至 ${escapeHtml(item.lastDate)}</small>` : '';
@@ -5147,12 +5147,14 @@ function statusDomainDetailHtml(name, items) {
     </div>`;
   }).join('');
   return `<div class="status-domain-detail">
-    <div class="status-domain-detail-head">${escapeHtml(name)} · 各数据域同步明细（≤36h 新鲜 · 36–96h 陈旧 · >96h 过期）</div>
+    <div class="status-domain-detail-head">${withShopName ? `${escapeHtml(name)} · ` : ''}各数据域同步明细（≤36h 新鲜 · 36–96h 陈旧 · >96h 过期）</div>
     <div class="status-domain-detail-grid">${cards}</div>
   </div>`;
 }
 
 function renderStatusPortfolio(data) {
+  // 单店明细弹窗按 shopId 直接取这一份快照，不必再请求一次接口。
+  if (typeof window !== 'undefined') window.__statusPortfolioData = data;
   const statuses = data.statuses || [];
   const warningTotal = statuses.reduce(
     (sum, status) => sum + Number(status.warningCount || 0),
@@ -5254,11 +5256,9 @@ function renderStatusPortfolio(data) {
 
   $$('[data-status-shop]').forEach(row => {
     row.addEventListener('click', event => {
-      // 「去授权」「数据导入」「导入历史」「域明细展开」都不是下钻，别顺带改了筛选。
+      // 「去授权」「数据导入」「导入历史」「域明细展开」都不是打开单店明细。
       if (event.target.closest('[data-authorize-shop],[data-import-shop],[data-history-shop],[data-domain-toggle],[data-import-btn],.opt-fresh-link')) return;
-      $('#shopSelect').value = row.dataset.statusShop;
-      updateSingleShopPrompts();
-      loadSystemStatus();
+      openStatusShopDetail(row.dataset.statusShop);
     });
   });
   // 「去授权」：打开平台接入的窗口，并指着那一家 —— 读者不必自己在一张
@@ -5307,6 +5307,79 @@ function openStatusImportHistory(shopId, shopName) {
   if (typeof trafficLoader === 'function') trafficLoader(shopId);
   const livestreamLoader = window.ShopeeLivestreamImport && window.ShopeeLivestreamImport.loadHistory;
   if (typeof livestreamLoader === 'function') livestreamLoader(shopId);
+}
+
+/**
+ * 点击店铺行弹出的单店明细：基本信息、数据状态、8 域同步明细与快捷操作。
+ * 用 renderStatusPortfolio 留下的快照直接渲染，不额外请求接口。
+ */
+function openStatusShopDetail(shopId) {
+  const modal = document.getElementById('statusShopDetailModal');
+  if (!modal) return;
+  const data = (typeof window !== 'undefined' && window.__statusPortfolioData) || {};
+  const row = (data.statuses || []).find(item => String(item.shop && item.shop.shopId) === String(shopId));
+  if (!row) return;
+  const shop = row.shop || {};
+  const name = shop.operatorLabel || shop.displayName || String(shopId);
+  const manual = shop.dataSourceCapability === 'MANUAL_IMPORT';
+  const authorized = shop.oauthAuthorized !== false;
+  const nowMs = Date.now();
+  const dated = (row.sources || [])
+    .map(source => ({ source: source.source, at: source.lastSyncedAt }))
+    .filter(item => item.at && !Number.isNaN(new Date(item.at).getTime()))
+    .map(item => ({ source: item.source, hours: Math.max(0, (nowMs - new Date(item.at).getTime()) / 3600000) }));
+  const maxHours = dated.length ? Math.max(...dated.map(item => item.hours)) : null;
+  const state = maxHours === null ? 'never' : (maxHours <= 36 ? 'fresh' : (maxHours <= 96 ? 'stale' : 'old'));
+  const tone = state === 'fresh' ? 'good' : (state === 'never' ? 'bad' : 'warn');
+  const stateLabel = { fresh: '新鲜', stale: '陈旧', old: '过期', never: '从未同步' }[state];
+  const stateDetail = dated.length
+    ? dated.map(item => `${item.source} ${Math.round(item.hours)} 小时前`).join(' · ')
+    : '暂无同步记录';
+  const lastAny = row.lastAnySyncAt && !Number.isNaN(new Date(row.lastAnySyncAt).getTime())
+    ? `${Math.max(0, Math.round((nowMs - new Date(row.lastAnySyncAt).getTime()) / 3600000))} 小时前 · ${formatDateTime(row.lastAnySyncAt)}`
+    : '—';
+  const domainItems = (data.domainFreshness && data.domainFreshness.byShop
+    && data.domainFreshness.byShop[shopId]) || [];
+
+  const title = document.getElementById('statusShopDetailTitle');
+  const sub = document.getElementById('statusShopDetailSub');
+  const meta = document.getElementById('statusShopDetailMeta');
+  const body = document.getElementById('statusShopDetailBody');
+  const actions = document.getElementById('statusShopDetailActions');
+  if (title) title.textContent = name;
+  if (sub) {
+    sub.textContent = `#${shopId} · ${countryLabel(shop.countryCode, shop.countryName)} · ${shop.brandName || shop.brandCode || '—'} · ${manual ? '只能手工导入' : 'API + 手工导入'} · ${authorized ? '已授权' : '未授权'}`;
+  }
+  if (meta) {
+    meta.innerHTML = [
+      `<span class="status-shop-detail-chip"><span class="status-dot-text tone-${tone}" title="${escapeHtml(stateDetail)}"><i class="status-dot" aria-hidden="true"></i>数据状态：${stateLabel}</span></span>`,
+      `<span class="status-shop-detail-chip">最近同步：${escapeHtml(lastAny)}</span>`,
+      `<span class="status-shop-detail-chip">提醒数量：${num(row.warningCount || 0)}</span>`,
+      `<span class="status-shop-detail-chip">来源等级：${escapeHtml((data.domainFreshness && data.domainFreshness.summary && data.domainFreshness.summary.grade) || 'A')}</span>`,
+    ].join('');
+  }
+  if (body) body.innerHTML = statusDomainDetailHtml(name, domainItems, false);
+  if (actions) {
+    actions.innerHTML = [
+      '<button type="button" class="ghost" data-detail-action="import">数据导入</button>',
+      '<button type="button" class="ghost" data-detail-action="history">导入历史</button>',
+      authorized ? '' : '<button type="button" class="ghost" data-detail-action="authorize">去授权</button>',
+    ].join('');
+    actions.querySelectorAll('[data-detail-action]').forEach(button => {
+      button.addEventListener('click', () => {
+        const kind = button.dataset.detailAction;
+        if (kind === 'import') {
+          window.ShopeeAdGroupImport?.openForShop?.(Number(shopId), name);
+        } else if (kind === 'history') {
+          modal.classList.add('hidden');
+          openStatusImportHistory(shopId, name);
+        } else if (kind === 'authorize') {
+          window.ShopeePlatformConnections?.open?.(Number(shopId));
+        }
+      });
+    });
+  }
+  modal.classList.remove('hidden');
 }
 
 async function loadStatusPortfolio() {
@@ -6811,6 +6884,18 @@ $('#closeAdGroupImportBtn').addEventListener('click', () => $('#adGroupImportMod
   const modal = document.getElementById('statusHistoryModal');
   if (!modal) return;
   const close = document.getElementById('closeStatusHistoryBtn');
+  if (close) close.addEventListener('click', () => modal.classList.add('hidden'));
+  modal.addEventListener('click', event => {
+    if (event.target === modal) modal.classList.add('hidden');
+  });
+  document.addEventListener('keydown', event => {
+    if (event.key === 'Escape' && !modal.classList.contains('hidden')) modal.classList.add('hidden');
+  });
+})();
+(() => {
+  const modal = document.getElementById('statusShopDetailModal');
+  if (!modal) return;
+  const close = document.getElementById('closeStatusShopDetailBtn');
   if (close) close.addEventListener('click', () => modal.classList.add('hidden'));
   modal.addEventListener('click', event => {
     if (event.target === modal) modal.classList.add('hidden');
