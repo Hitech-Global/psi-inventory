@@ -7119,3 +7119,82 @@ body[data-view="status"] #view-status .status-actions .status-history{margin-lef
 }
 #statusHistoryModal .ghost:hover{background:rgba(0,122,255,.08)}
 #statusHistoryModal .apps-note-detail{color:#8e8e93;font-size:10.5px}
+
+/* ── 数据状态页：全部信息居中排列 ─────────────────────────────────
+   仅作用于 body[data-view="status"]，覆盖文件前部的全局左对齐规则，
+   让筛选栏、摘要行、快捷操作条、域摘要、主表与展开明细、导入历史弹窗
+   全部保持一致的 Apple HIG 居中对齐。 */
+body[data-view="status"] .app-main>.filter-card.multi-filter{
+  align-items:center;text-align:center;gap:8px;
+}
+body[data-view="status"] .app-main>.filter-card.multi-filter label{
+  justify-content:center;text-align:center;
+}
+body[data-view="status"] .app-main>.filter-card.multi-filter label input,
+body[data-view="status"] .app-main>.filter-card.multi-filter label select{
+  text-align:center;text-align-last:center;
+}
+body[data-view="status"] #view-status #statusPortfolioSummary{
+  justify-content:center;text-align:center;
+}
+body[data-view="status"] #view-status #statusPortfolioSummary .kpi{
+  justify-content:center;
+}
+body[data-view="status"] #view-status .status-quickbar{
+  justify-content:center;text-align:center;
+}
+body[data-view="status"] #view-status .status-quickbar-title{
+  flex-basis:100%;text-align:center;
+}
+body[data-view="status"] #view-status .status-quickbar .panel-head-actions{
+  justify-content:center;flex-basis:100%;
+}
+body[data-view="status"] #view-status .status-domain-summary{
+  justify-content:center;text-align:center;
+}
+body[data-view="status"] #view-status .domain-summary-items{
+  justify-content:center;
+}
+body[data-view="status"] #view-status #statusPortfolioPanel thead th,
+body[data-view="status"] #view-status #statusPortfolioPanel tbody td{
+  text-align:center!important;
+}
+body[data-view="status"] #view-status #statusPortfolioPanel .shop-cell{
+  align-items:center;text-align:center;
+}
+body[data-view="status"] #view-status #statusPortfolioPanel .status-fresh-cell{
+  align-items:center;
+}
+body[data-view="status"] #view-status #statusPortfolioPanel .status-actions{
+  display:flex;justify-content:center;align-items:center;gap:2px;flex-wrap:wrap;
+}
+body[data-view="status"] #view-status #statusPortfolioPanel .status-domain-detail-row>td{
+  text-align:center!important;
+}
+body[data-view="status"] #view-status .status-domain-detail-head,
+body[data-view="status"] #view-status .status-domain-detail-item,
+body[data-view="status"] #view-status .status-domain-detail-time{
+  text-align:center;
+}
+body[data-view="status"] #view-status .status-domain-detail-title{
+  display:flex;justify-content:center;
+}
+body[data-view="status"] #view-status .status-domain-detail-reason{
+  display:flex;justify-content:center;align-items:center;flex-wrap:wrap;gap:4px;
+}
+body[data-view="status"] #view-status .status-domain-detail-reason .opt-import-btn,
+body[data-view="status"] #view-status .status-domain-detail-reason .opt-fresh-link{
+  margin:0;
+}
+body[data-view="status"] #statusHistoryModal .panel-head,
+body[data-view="status"] #statusHistoryModal thead th,
+body[data-view="status"] #statusHistoryModal tbody td{
+  text-align:center!important;
+}
+body[data-view="status"] #statusHistoryModal .panel-head{
+  justify-content:center;
+}
+body[data-view="status"] #statusHistoryModal .status-history-block h2,
+body[data-view="status"] #statusHistoryModal .status-history-block .panel-head{
+  justify-content:center;text-align:center;
+}
