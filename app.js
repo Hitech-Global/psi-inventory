@@ -12173,6 +12173,8 @@ async function openRpReviewReport(){
       liveSkuStates:liveSkuStates,
       stockoutEvidence:stockoutEvidence
     });
+    const scope=['rp-platform','rp-platform-store'].map(id=>document.getElementById(id)).filter(el=>el&&el.value&&tab!=='offline').map(el=>el.selectedOptions?.[0]?.textContent||el.value).join(' · ');
+    report.decisions=reviewDecisions(report,data,typeof getLang==='function'?getLang():'zh',scope);
     window.__rpReviewReport=report;
     rpReviewRenderModal(report);
   }catch(e){ showFlash((e&&e.message)?e.message:String(e),'danger'); }
@@ -12206,176 +12208,112 @@ function rpReviewTbl(headers, rows){
 function rpReviewPriCls(p){ return p==='P0'?'rp-rv-p0':(p==='P1'?'rp-rv-p1':'rp-rv-p2'); }
 
 // ---------- 报告 Modal ----------
-function rpReviewRenderModal(rep){
-  var R=window.RpReviewReport;
-  var m=rep.meta, h=rep.health;
-  var isTotal=(m.tab==='total');
-  function val(v){ var s=String(v==null?'':v).trim(); return s?esc(s):esc(t('common.all','全部')); }
-
-  var metaHtml='<div class="rp-rv-meta">'
-    + [ [t('rp.review.meta.country','国家'), val(m.country)],
-        [t('rp.review.meta.warehouse','仓库'), val(m.warehouse)],
-        [t('rp.review.meta.brand','品牌'), val(m.brand)],
-        [t('rp.review.meta.dim','预测维度'), esc(m.tabLabel)],
-        [t('rp.review.meta.generated','生成时间'), esc(m.generatedAtText)],
-        [t('rp.review.meta.sku_total','SKU 总数'), esc(String(m.skuTotal))]
-      ].map(function(p){ return '<div class="rp-rv-meta-item"><div class="rp-rv-meta-k">'+p[0]+'</div><div class="rp-rv-meta-v">'+p[1]+'</div></div>'; }).join('')
-    + '</div>';
-
-  var kpiHtml='<div class="rp-rv-kpis">'
-    + [ [t('rp.review.meta.sku_total','SKU 总数'), h.skuTotal],
-        [t('rp.review.meta.target','目标周转'), esc(h.targetTurnoverText)],
-        [t('rp.review.health.purchase','建议采购 SKU'), h.purchaseCount],
-        ...(h.clearanceCount>0?[[t('rp.review.health.clearance','清仓期 SKU'),h.clearanceCount]]:[]),
-        ...(h.lifecycleStaleCount>0?[[t('rp.review.health.lifecycle_stale','生命周期待重算'),h.lifecycleStaleCount]]:[]),
-        [t('rp.review.health.overstock','高库存 SKU'), h.overstockCount],
-        ...(h.stockoutReviewCount>0?[[t('rp.review.health.stockout_pending','断货影响待复核'),h.stockoutReviewCount]]:[]),
-        [t('rp.review.health.blocked','Blocked / 慢销'), h.blockedCount],
-        [t('rp.review.health.no_sales','无销量 SKU'), h.noSalesCount]
-      ].map(function(p){ return '<div class="rp-rv-kpi"><div class="k">'+p[0]+'</div><div class="v">'+p[1]+'</div></div>'; }).join('')
-    + '</div>'
-    + (h.blockedCount>0
-        ? '<div class="rp-rv-empty" style="margin-top:-6px">'
-          + esc(t('rp.review.overlap_note','注：「Blocked / 慢销」为独立维度（系统拦截补货，含慢销/呆滞/停采/清仓/高库存标签），与「高库存 SKU」存在重叠（{n} 个同时命中），不可与其余分类直接相加。',{n:h.blockedOverlapCount}))
-          + '</div>' : '');
-
-  var summaryHtml='<div class="rp-rv-summary"><div class="hl">'+esc(rep.summary.headline)+'</div>'
-    + '<ol>'+(rep.summary.highlights||[]).map(function(x){ return '<li>'+esc(x)+'</li>'; }).join('')+'</ol></div>';
-
-  // 1) 建议采购 SKU
-  var pHeaders=[t('rp.review.col.sku','SKU'),t('rp.review.col.brand','Brand'),
-    t('rp.review.col.pool','当前库存池'),t('rp.review.col.avg_sales','月均销量'),
-    t('rp.review.col.current_turn','当前周转'),t('rp.review.col.target_turn','目标周转')];
-  if(isTotal){
-    pHeaders.push(t('rp.review.col.online_qty','线上建议'),t('rp.review.col.offline_qty','线下建议'));
-  }
-  pHeaders.push(t('rp.review.col.suggested','建议采购数量'));
-  if(isTotal) pHeaders.push(t('rp.review.col.other_qty','其他'));
-  pHeaders.push(t('rp.review.col.after_turn','采购后预计周转'),t('rp.review.col.judgement','判断'));
-  var pRows=rep.purchase.map(function(d){
-    var r=[esc(d.sku),esc(d.brand),rpReviewQty(d.pool),rpReviewQty(d.avgSales),
-      esc(rpReviewTurn(d.currentTurnover)),esc(rpReviewTarget(d))];
-    if(isTotal) r.push(rpReviewQty(d.onlineQty),rpReviewQty(d.offlineQty));
-    r.push('<b>'+rpReviewQty(d.suggestedQty)+'</b>');
-    if(isTotal) r.push(rpReviewQty(d.otherQty));
-    r.push(esc(rpReviewTurn(d.afterOrderTurnover)),esc(d.systemSuggestion||''));
-    return r;
-  });
-  // 总预测底部合计行：保证 online + offline + other = suggested
-  var pFoot='';
-  if(isTotal && rep.purchase.length){
-    var so=0,sf=0,ss=0,sx=0;
-    rep.purchase.forEach(function(d){ so+=d.onlineQty; sf+=d.offlineQty; ss+=d.suggestedQty; sx+=d.otherQty; });
-    var cells=['<b>'+esc(t('common.total','合计'))+'</b>','', '', '', '', ''];
-    cells.push('<b>'+rpReviewQty(so)+'</b>','<b>'+rpReviewQty(sf)+'</b>','<b>'+rpReviewQty(ss)+'</b>','<b>'+rpReviewQty(sx)+'</b>','','');
-    pFoot='<div style="margin-top:6px;font-size:12px;color:var(--text-secondary)">'
-      + esc(t('rp.review.split_check','合计校验：线上 {a} + 线下 {b} + 其他 {c} = 建议采购 {d}',
-          {a:rpReviewQty(so),b:rpReviewQty(sf),c:rpReviewQty(sx),d:rpReviewQty(ss)}))
-      + '</div>';
-  }
-
-  // 2) 高库存 / 积压 SKU
-  var oHeaders=[t('rp.review.col.sku','SKU'),t('rp.review.col.brand','Brand'),
-    t('rp.review.col.pool','当前库存池'),t('rp.review.col.avg_sales','月均销量'),
-    t('rp.review.col.current_turn','当前周转'),t('rp.review.col.target_turn','目标周转'),
-    t('rp.review.col.trend','最近销量趋势'),t('rp.review.col.trend_rate','变化率'),
-    t('rp.review.col.sales_status','动销状态'),t('rp.review.col.risk_tags','风险标签'),
-    t('rp.review.col.action','建议动作')];
-  var oRows=rep.overstock.map(function(d){
-    return [esc(d.sku),esc(d.brand),rpReviewQty(d.pool),rpReviewQty(d.avgSales),
-      esc(rpReviewTurn(d.currentTurnover)),esc(rpReviewTarget(d)),
-      '<span class="'+rpReviewTrendCls(d.trend)+'">'+esc(R.rpReviewTrendLabel(d.trend,window.t))+'</span>',
-      esc(R.rpReviewTrendRateText(d.trend)),
-      esc(formatForecastSalesStatus(d.salesStatus)),esc(formatForecastRiskTags(d.riskTags.join(','))),
-      esc(R.rpReviewOverstockAction(d,window.t))];
-  });
-
-  // 3) 无销量 SKU
-  var nHeaders=[t('rp.review.col.sku','SKU'),t('rp.review.col.brand','Brand'),
-    t('rp.review.col.pool','当前库存池'),t('rp.review.col.avg_sales','月均销量'),
-    t('rp.review.col.current_turn','当前周转'),t('rp.review.col.target_turn','目标周转'),
-    t('rp.review.col.sales_status','动销状态'),t('rp.review.col.action','建议动作')];
-  var nRows=rep.noSales.map(function(d){
-    return [esc(d.sku),esc(d.brand),rpReviewQty(d.pool),rpReviewQty(d.avgSales),
-      '<span class="text-muted">'+esc(R.NO_SALES_TEXT)+'</span>',esc(rpReviewTarget(d)),
-      esc(formatForecastSalesStatus(d.salesStatus)),
-      esc(t('rp.review.action.check_no_sales','检查是否停采 / 是否新品 / 是否缺少销售数据'))];
-  });
-
-  // 4) 管理行动清单
-  var aHeaders=[t('rp.review.col.priority','优先级'),t('rp.review.col.sku','SKU'),
-    t('rp.review.col.brand','Brand'),t('rp.review.col.issue','问题'),
-    t('rp.review.col.data','核心数据'),t('rp.review.col.action','建议动作')];
-  var aRows=rep.actions.map(function(a){
-    return ['<span class="'+rpReviewPriCls(a.priority)+'">'+esc(a.priority)+'</span>',
-      esc(a.sku),esc(a.brand),esc(a.issue),esc(a.data),esc(a.action)];
-  });
-
-  // The evidence section intentionally shows observed snapshots, never inferred stockout days.
-  var evRows=(rep.stockoutEvidenceRows||[]).map(function(d){
-    var e=d.stockoutEvidence||{};
-    var st=e.recentMajorRestock?'新货到仓·观察期'
-      :e.status==='qualified'?'可估算参考需求':e.status==='stockout_observed'?'已观察到断货后补货'
-      :e.status==='zero_observed'?'已观察到零库存':e.status==='unavailable'?'核验失败':'数据不足';
-    var decision=d.category==='stockoutReview'?'断货影响待复核'
-      :d.category==='overstock'?'原高库存判断保留':'原分类保留';
-    if(e.recentMajorRestock){
-      decision+='；入库 '+e.recentRestockDate+'（距今 '+e.daysSinceRecentRestock+' 天），库存观察 '
-        +e.observedBeforeRestockStock+' → '+e.observedAfterRestockStock
-        +'，还需观察 '+e.remainingWatchDays+' 天';
+  // Report-only replenishment decisions. Never write back forecast or order fields.
+  function reviewDecisions(rep, rows, language, scope) {
+    const nz=v=>Number(v)||0, round1=v=>Math.round(v*10)/10;
+    var ix = ({en:1,id:2})[String(language||'zh').slice(0,2)] || 0;
+    function L(zh,en,id){return [zh,en,id][ix];}
+    var dash='—', labels={
+      urgent:L('催交保供','Expedite supply','Percepat pasokan'),
+      track:L('核实到货','Check arrival','Cek kedatangan'),
+      buy:L('追加采购','Additional orders','Pesan tambahan'),
+      po:L('跟进 PI','Follow up PI','Tindak lanjuti PI'),
+      limit:L('控制采购','Limit orders','Batasi pesanan'),
+      reduce:L('库存消化','Reduce stock','Kurangi stok'),
+      check:L('人工复核','Review','Tinjau'),
+      observe:L('观察','Monitor','Pantau'),
+      ok:L('正常','Healthy','Normal'),
+      stop:L('暂停采购','Hold orders','Tunda pembelian')
+    };
+    var byId=new Map(rows.map(function(r){return [r.id,r];}));
+    var total=rep.meta.tab==='total';
+    var out=rep.rows.map(function(d){
+      var r=byId.get(d.id), v=total?r._totalC:r._channelC[rep.meta.tab];
+      var parts=total?[r.available_qty,r.in_transit_qty,r.pi_confirmed_unshipped_qty,r.po_unconfirmed_pi_qty]:
+        [v.availAllocatedPeriod,v.effectiveTransitAllocated,v.piUnshippedAllocatedPeriod,v.poAllocatedPeriod];
+      function valid(n){return n!=null && String(n).trim()!=='' && Number.isFinite(+n) && +n>=0;}
+      var bad=!parts.every(valid);
+      var [stock,transit,pi,po]=parts.map(Number);
+      var avg=d.avgSales, firm=stock+transit+pi, planned=firm+po;
+      var target=total? nz(v.os)+nz(v.ofs)+nz(v.ots):nz(v.targetStock);
+      var days=avg>0&&!bad?stock*30/avg:null;
+      var risk=days!==null&&days<=30;
+      var stale=d.lifecycleOutOfSync, stopped=d.isClearance||d.isStopped;
+      var protectedSku=d.blocked||d.lifecycleStatus==='new_test'||d.salesStatus==='新品/销售数据不足';
+      var ev=d.stockoutEvidence, evidence=ev?.recentMajorRestock||d.category==='stockoutReview' || (ev&&ev.salesRecoveryObserved&&!ev.multiWarehouse&&!ev.hasZeroDaySalesConflict);
+      var gap=bad||!target||avg<=0?null:Math.max(0,Math.ceil(target-planned));
+      var qty=gap===null||stopped||protectedSku||stale||evidence?0:Math.min(gap,Math.max(0,d.suggestedQty));
+      var excess=!bad&&target>0&&avg>0&&planned>target*1.25;
+      var high=excess&&stock>target*1.25;
+      var key='ok',priority='',secondary='';
+      if(bad||stale){key='check';priority='P1';}
+      else if(stopped){key=stock>0?'reduce':'stop';if(stock>0||pi+po+transit>0)priority='P2';}
+      else if(avg<=0){key='observe';if(stock>0||pi+po+transit>0){key='check';priority='P2';}}
+      else if(risk){
+        priority=days<=7?'P0':'P1';
+        key=transit>0?'track':pi>0?'urgent':po>0?'po':qty>0?'buy':'check';
+      } else if(qty>0){key='buy';priority='P2';}
+      else if(!target||gap>0||evidence){key='check';priority='P2';}
+      else if(firm<target&&po>0){key='po';priority='P1';}
+      else if(excess){key=high?'reduce':'limit';priority=planned>target*1.5?'P1':'P2';}
+      else if(protectedSku){key='observe';}
+      if(!bad&&!stopped&&!stale){
+        if(qty>0&&key!=='buy')secondary='buy';
+        else if(gap>0&&key!=='check'&&!qty)secondary='check';
+        else if(excess&&key!=='limit'&&key!=='reduce'&&!evidence)secondary='limit';
+        else if(target>firm&&po>0&&key!=='po')secondary='po';
+      }
+      var cost=Number(r.weighted_avg_cost),currency=r.local_currency||r.currency;
+      var amount=!bad&&cost>0&&currency?currency+' '+(stock*cost).toFixed(2):dash;
+      return {d,key,priority,secondary,qty,days,risk,high,excess,bad,amount,
+        stock,transit,pi,po,firm,planned,target,gap,avg,
+        action:labels[key]+(secondary?' · '+labels[secondary]:''),
+        note:bad?L('供应数据不完整','Incomplete supply data','Data pasokan tidak lengkap'):
+          stale?L('生命周期已变更','Lifecycle changed','Siklus berubah'):
+          stopped?labels.stop:!avg?L('无销量','No sales','Tanpa penjualan'):
+          evidence?L('断货影响待核','Check stockout impact','Cek dampak stok habis'):
+          !target?L('缺少目标','Missing target','Target kosong'):
+          protectedSku?L('保护期或限制补货','Replenishment restricted','Pemesanan dibatasi'):
+          gap>qty?L('缺口待核','Verify gap','Cek kekurangan'):dash};
+    });
+    out.sort((a,b)=>(a.priority||'Z').localeCompare(b.priority||'Z')||((a.days??Infinity)-(b.days??Infinity))||b.qty-a.qty||a.d.sku.localeCompare(b.d.sku));
+    var actions=out.filter(x=>x.priority), buy=out.filter(x=>x.qty>0), supply=out.filter(x=>x.risk&&['urgent','track','po'].includes(x.key));
+    var groups=[
+      [L('管理行动','Actions','Tindakan'),actions],
+      [labels.buy,buy],
+      [L('供应跟进','Supply follow-up','Pantau pasokan'),out.filter(x=>supply.includes(x)||x.key==='po'||x.secondary==='po')],
+      [L('现货与计划超额','Excess supply','Kelebihan pasokan'),out.filter(x=>x.excess)],
+      [L('特殊情况与数据质量','Exceptions','Pengecualian'),out.filter(x=>x.note!==dash||x.d.stockoutEvidence)],
+      [L('全部明细','All items','Semua produk'),out]
+    ];
+    var heads=[L('优先级','Priority','Prioritas'),'SKU',L('行动','Action','Tindakan'),L('现货天数','Days left','Sisa hari'),L('现货','On hand','Stok'),L('在途','Transit','Transit'),L('已确认 PI','Open PI','PI dikonfirmasi'),L('待确认 PO','Pending PO','PO tertunda'),L('目标量','Target','Target'),L('建议追加','Add','Tambahan')];
+    var more=[L('月均销量','Monthly sales','Penjualan bulanan'),L('含 PI 月数','Months incl. PI','Bulan dgn PI'),L('含 PO 月数','Months incl. PO','Bulan dgn PO'),L('原预测量','Forecast qty','Prediksi'),L('计划后缺口','Net gap','Kekurangan'),L('现货成本','Stock cost','Biaya stok'),L('说明','Notes','Catatan'),L('仓库','Warehouse','Gudang'),L('国家','Country','Negara'),L('品牌','Brand','Merek'),L('快照天数','Snapshot days','Hari data'),L('零库存天数','Zero-stock days','Hari stok kosong'),L('近期补货','Recent receipt','Stok masuk'),L('超额现货成本','Excess stock cost','Biaya stok berlebih')];
+    function line(x){
+      var d=x.d;
+      return [x.priority||dash,d.sku,x.action,x.days===null?dash:round1(x.days),...([x.stock,x.transit,x.pi,x.po].map(n=>x.bad?dash:n)),x.target||dash,x.bad?dash:x.qty,round1(x.avg),...([x.firm,x.planned].map(n=>x.avg>0&&!x.bad?round1(n/x.avg):dash)),d.suggestedQty,x.gap??dash,x.amount,x.note,d.warehouse,d.country,d.brand,d.stockoutEvidence?.observedDays??dash,d.stockoutEvidence?.observedZeroDays??dash,d.stockoutEvidence?.recentRestockDate||dash,x.amount!==dash&&x.target>0&&x.stock>0?x.amount.split(' ')[0]+' '+(Number(x.amount.split(' ')[1])*Math.max(0,x.stock-x.target)/x.stock).toFixed(2):dash];
     }
-    return [esc(d.sku),esc(d.country+' / '+d.warehouse),esc(st),
-      esc(String(e.observedDays||0)+'/120'),esc(String(e.observedZeroDays||0)),
-      esc(e.lastZeroDate||'-'),esc(e.firstRestockObservedDate||'-'),
-      e.referenceMonthlyDemand!=null?rpReviewQty(e.referenceMonthlyDemand):'-',
-      d.referenceTurnover!=null?esc(rpReviewTurn(d.referenceTurnover)):'-',
-      esc(decision)+(e.error?' · '+esc(e.error):'')];
-  });
-  var evidenceHtml=evRows.length
-    ?'<div class="rp-rv-sec">🔎 BM4049 历史断货核验（试点）</div>'
-      +rpReviewTbl(['SKU','国家 / 仓库','历史证据','快照覆盖','零库存观测天数','最近零库存截止日','首次观察补货','参考月需求','参考周转','判断'],evRows)
-      +'<div class="rp-rv-empty">只统计实际有库存快照的日期；未记录的日期不推断库存为0。新增的库存差额仅指两次快照观察变化，不代表实际入库数量。新货到仓14天内单列观察，尚不能认定库存正常。此处不调整订单预测公式、采购建议或系统拦截。</div>'
-    :'';
-  var body='<div id="rp-review-root">'
-    + metaHtml
-    + '<div class="rp-rv-sec">📌 '+esc(t('rp.review.sec.summary','管理摘要'))+'</div>'+summaryHtml
-    + '<div class="rp-rv-sec">📊 '+esc(t('rp.review.sec.health','周转健康度'))+'</div>'+kpiHtml
-    + (h.targetTurnover===null && h.targetTurnoverByBrand.length
-        ? '<div class="rp-rv-empty" style="margin-top:-8px">'
-          + esc(t('rp.review.target.by_brand','目标周转（按品牌）'))+'：'
-          + h.targetTurnoverByBrand.map(function(b){
-              // 总预测线上/线下目标周转不同时并列展示，不合并成单一数字
-              return b.split
-                ? esc(b.brand)+' '+esc(t('rp.review.target.split_short','线上 {on} / 线下 {off}',{on:String(b.onlineTarget),off:String(b.offlineTarget)}))
-                : esc(b.brand)+' '+esc(String(b.target!=null?b.target:''))+esc(t('rp.review.unit_month',' 个月'));
-            }).join('　')
-        + '</div>' : '')
-    + evidenceHtml
-    + '<div class="rp-rv-sec">🛒 '+esc(t('rp.review.sec.purchase','建议采购 SKU'))+'（'+rep.purchase.length+'）</div>'
-      + rpReviewTbl(pHeaders,pRows)+pFoot
-    + (rep.stockoutReview&&rep.stockoutReview.length?'<div class="rp-rv-sec">⚠ '+esc(t('rp.review.stockout.pending','断货影响待复核'))+'（'+rep.stockoutReview.length+'）</div>'
-      +rpReviewTbl(['SKU','原月均销量','原始周转','参考月需求','参考周转','管理动作'],rep.stockoutReview.map(function(d){
-        return [esc(d.sku),rpReviewQty(d.avgSales),esc(rpReviewTurn(d.currentTurnover)),
-          d.referenceMonthlyDemand!==null?rpReviewQty(d.referenceMonthlyDemand):'-',
-          d.referenceTurnover!==null?esc(rpReviewTurn(d.referenceTurnover)):'-',
-          esc(d.stockoutEvidence&&d.stockoutEvidence.recentMajorRestock
-            ?'新货刚到，观察补货后销量到第14天；原采购建议不变'
-            :'核实断货及补货后销量，不作为确定性高库存；原采购建议不变')];
-      })):'' )
-    + (rep.clearance && rep.clearance.length
-        ? '<div class="rp-rv-sec">🚫 '+esc(t('rp.review.sec.clearance','清仓期 / 停止采购'))+'（'+rep.clearance.length+'）</div>'
-          + rpReviewTbl(['SKU','品牌','当前库存池','生命周期','旧快照建议采购量（非有效建议）','处置动作'],
-            rep.clearance.map(function(d){return [esc(d.sku),esc(d.brand),rpReviewQty(d.pool),
-              esc(t('rp.review.clearance.policy','清仓期')),rpReviewQty(d.suggestedQty),
-              esc(t('rp.review.clearance.action','停止采购，优先消化库存；请按需重新计算订单预测'))];})) : '')
-    + '<div class="rp-rv-sec">📦 '+esc(t('rp.review.sec.overstock','高库存 / 积压 SKU'))+'（'+rep.overstock.length+'）</div>'
-      + rpReviewTbl(oHeaders,oRows)
-    + '<div class="rp-rv-sec">🚫 '+esc(t('rp.review.sec.no_sales','无销量 SKU'))+'（'+rep.noSales.length+'）</div>'
-      + rpReviewTbl(nHeaders,nRows)
-    + '<div class="rp-rv-sec">✅ '+esc(t('rp.review.sec.actions','管理行动清单'))+'（'+rep.actions.length+'）</div>'
-      + rpReviewTbl(aHeaders,aRows)
-    + '</div>';
-
+    var info=[rep.meta.tabLabel,rep.meta.country,rep.meta.warehouse,rep.meta.brand,rep.meta.keyword,rep.meta.salesStatus,rep.meta.lifecycleStatus,scope,rep.meta.generatedAtText].filter(Boolean).join(' · ');
+    var rule=L('现货天数按月均销量折算，≤7 天优先核实，未推定到货日期。待确认 PO 仅用于避免重复下单。','Days use monthly sales. Check ≤7 days first. ETA not assumed. Pending PO prevents duplicate orders.','Sisa hari berdasarkan penjualan bulanan. Cek ≤7 hari dahulu. ETA belum diasumsikan. PO tertunda mencegah pesanan ganda.');
+    var sheets=groups.map(([name,list])=>({name,headers:heads.concat(more),rows:list.map(line)}));
+    var metrics=[[L('优先处理','Urgent','Mendesak'),actions.filter(x=>x.priority==='P0').length,0],[labels.buy,buy.length,1],[groups[2][0],groups[2][1].length,2],[groups[3][0],groups[3][1].length,3]];
+    sheets.unshift({name:L('概览','Overview','Ringkasan'),headers:['SKU',out.length],rows:[[info,rule],...metrics.map(m=>m.slice(0,2)),[heads[9],buy.reduce((n,x)=>n+x.qty,0)]]});
+    return {info,rule,metrics,sheets,groups,heads,more,line};
+  }
+function rpDecisionBody(model){
+  const {info,rule,metrics,groups,heads,more,line}=model;
+  const E=v=>esc(String(v??''));
+  const style='<style>#rp-review-root .rv-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(138px,1fr));gap:10px;margin:16px 0}#rp-review-root .rv-cards button{background:var(--surface-secondary,#f5f6f8);border:1px solid var(--border,#ddd);color:inherit;border-radius:12px;text-align:left;padding:14px;cursor:pointer}#rp-review-root .rv-cards strong{display:block;font-size:24px;margin-top:6px;font-variant-numeric:tabular-nums}#rp-review-root summary{cursor:pointer;font-weight:600;padding:14px 0}#rp-review-root details{border-top:1px solid var(--border,#ddd)}#rp-review-root .rv-scroll{overflow:auto;max-height:46vh;margin-bottom:16px}#rp-review-root table{width:100%;font-size:13px;font-variant-numeric:tabular-nums;white-space:nowrap}#rp-review-root th{position:sticky;top:0;z-index:1;background:var(--surface-secondary,#f5f6f8)}#rp-review-root td,#rp-review-root th{padding:9px;text-align:right}#rp-review-root tr>*:nth-child(-n+3){text-align:left}#rp-review-root .rv-more td{white-space:normal;text-align:left;line-height:2;background:var(--surface-secondary,#f5f6f8)}#rp-review-root .rv-more span{display:inline-block;margin-right:20px}#rp-review-root .rv-item{cursor:pointer}#rp-review-root .rv-item:hover{background:#37876012}#rp-review-root .rv-item button{background:none;border:0;color:inherit;font:inherit;cursor:pointer;padding:0}@media print{#rp-review-root .rv-scroll{overflow:visible;max-height:none}#rp-review-root table{white-space:normal;font-size:9px}#rp-review-root td,#rp-review-root th{padding:3px}#rp-review-root .rv-more[hidden]{display:table-row!important}#rp-review-root tr{break-inside:avoid}}</style>';
+  return '<div id="rp-review-root">'+style+'<div class="rp-rv-meta">'+E(info)+' · '+groups[5][1].length+' SKU</div><div class="rv-cards">'+
+    metrics.map(([label,n,i])=>'<button type="button" onclick="var d=document.getElementById(\'rv-group-'+i+'\');d.open=true;d.scrollIntoView({block:\'nearest\'});d.querySelector(\'.rv-scroll\').scrollTop=0">'+E(label)+'<strong>'+n+'</strong></button>').join('')+
+    '</div><p style="font-size:12px;opacity:.76">'+E(rule)+'</p>'+
+    groups.map(([name,list],i)=>'<details id="rv-group-'+i+'" '+(i===0||i===1&&list.length?'open':'')+'><summary>'+E(name)+' · '+list.length+'</summary><div class="rv-scroll">'+
+      (list.length?'<table><thead><tr>'+heads.map(h=>'<th>'+E(h)+'</th>').join('')+'</tr></thead><tbody>'+
+      list.map(x=>{const cells=line(x);return '<tr class="rv-item" onclick="var r=this.nextElementSibling;r.hidden=!r.hidden;this.querySelector(\'button\').setAttribute(\'aria-expanded\',String(!r.hidden))">'+
+      cells.slice(0,heads.length).map((v,k)=>'<td'+(k===0?' class="'+rpReviewPriCls(x.priority)+'"':'')+'>'+(k===1?'<button type="button" aria-expanded="false">› '+E(v)+'</button>':E(v))+'</td>').join('')+
+      '</tr><tr class="rv-more" hidden><td colspan="'+heads.length+'">'+more.map((h,k)=>'<span>'+E(h)+' <b>'+E(cells[heads.length+k])+'</b></span>').join('')+'</td></tr>'}).join('')+'</tbody></table>':'—')+'</div></details>').join('')+'</div>';
+}
+function rpReviewRenderModal(rep){
+  var body=rpDecisionBody(rep.decisions);
   var footer='<button class="btn btn-secondary" onclick="closeModal()">'+esc(t('common.close','关闭'))+'</button>'
     + '<button class="btn btn-default" onclick="rpReviewPrint()">🖨 '+esc(t('rp.review.print','打印 / PDF'))+'</button>'
     + '<button class="btn btn-default" onclick="rpReviewExportExcel()">⬇ '+esc(t('rp.review.export','导出 Excel'))+'</button>'
@@ -12387,7 +12325,7 @@ function rpReviewRenderModal(rep){
 async function rpReviewCopy(){
   var rep=window.__rpReviewReport;
   if(!rep){ showToast(t('rp.review.no_report','请先生成复盘报告'),'warning'); return; }
-  var txt=window.RpReviewReport.rpReviewText(rep,{t:window.t});
+  var txt=rep.decisions.sheets.map(s=>[s.name,...[s.headers,...s.rows].map(r=>r.join('\t'))].join('\n')).join('\n\n');
   try{
     if(navigator.clipboard && navigator.clipboard.writeText){
       await navigator.clipboard.writeText(txt);
@@ -12408,7 +12346,7 @@ function rpReviewExportExcel(){
   if(!rep){ showToast(t('rp.review.no_report','请先生成复盘报告'),'warning'); return; }
   try{
     if(typeof XLSX==='undefined'){ showFlash(t('toast.xlsx_missing','XLSX库未加载'),'danger'); return; }
-    var sheets=window.RpReviewReport.rpReviewSheets(rep,{t:window.t});
+    var sheets=rep.decisions.sheets;
     var wb=XLSX.utils.book_new();
     sheets.forEach(function(s){
       var ws=XLSX.utils.aoa_to_sheet([s.headers].concat(s.rows));
@@ -12423,7 +12361,8 @@ function rpReviewExportExcel(){
 // ---------- 打印 / PDF（复用浏览器打印，不引入重量级 PDF 依赖）----------
 function rpReviewPrint(){
   if(!window.__rpReviewReport){ showToast(t('rp.review.no_report','请先生成复盘报告'),'warning'); return; }
-  try{ window.print(); }catch(e){ showFlash((e&&e.message)?e.message:String(e),'danger'); }
+  const closed=Array.from(document.querySelectorAll('#rp-review-root details:not([open])'));
+  try{closed.forEach(d=>d.open=true);window.print();}catch(e){showFlash(e.message,'danger');}finally{closed.forEach(d=>d.open=false);}
 }
 
 // ============ 订单预测 Excel 导出（前端生成，复用页面视图模型）============
