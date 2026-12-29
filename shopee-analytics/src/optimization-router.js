@@ -587,14 +587,21 @@ async function buildShopDomainFreshness({ pool, shopIds = [] }) {
     buildFreshness({ pool }),
   ]);
 
+  // 未传 shopIds 时也要覆盖到「全局出现过的店」：先把所有域的 shop_id 并起来，
+  // 这样没有任何记录的域（如 Brand Portal 的 BI/访客/直播）也能按店给出 never。
+  const allIds = new Set(ids);
+  for (const { rows } of perDomain) {
+    for (const row of rows) {
+      const n = Number(row && row.shop_id);
+      if (Number.isInteger(n) && n > 0) allIds.add(n);
+    }
+  }
+  const targets = Array.from(allIds);
   const byShop = {};
-  for (const shopId of ids) byShop[shopId] = [];
+  for (const shopId of targets) byShop[shopId] = [];
   for (const { domain, rows, unavailable } of perDomain) {
     const byId = new Map(rows.map(r => [Number(r.shop_id), r]));
-    // 未传 shopIds 时也要返回数据，按行里的 shop_id 动态建桶。
-    const targets = ids.length ? ids : Array.from(byId.keys());
     for (const shopId of targets) {
-      if (!byShop[shopId]) byShop[shopId] = [];
       const row = byId.get(shopId) || {};
       const raw = row.last_sync || null;
       let state = 'never';
