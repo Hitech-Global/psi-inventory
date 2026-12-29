@@ -23,69 +23,7 @@
   let fxBound = false;
 
   const pager = {
-    videos: {
-      bodyId: 'tiktokContentVideoBody', headId: 'tiktokContentVideoHead', metaId: 'tiktokContentVideoMeta',
-      pagerId: 'tiktokContentVideo', rowsOf: data => data.videos || [],
-      emptyText: '暂无视频明细：Accounts API 需先在「平台接入」授权自有账号并点「实时拉取账号视频」；Marketing API 需广告账户有投放中的视频广告（数据来自广告级整合报表）。',
-      matches: row => {
-        const q = filters.videoQuery.trim().toLowerCase();
-        if (filters.videoSource && String(row.source || '') !== filters.videoSource) return false;
-        if (!q) return true;
-        return [row.title, row.videoId, row.adId, row.source, row.advertiserId, row.accountName, row.openId]
-          .some(v => String(v || '').toLowerCase().includes(q));
-      },
-      columns: [
-        {
-          key: 'title', label: '视频', group: 'watch',
-          render: row => {
-            const title = row.title || row.videoId || '—';
-            const sub = [
-              row.videoId ? `ID ${row.videoId}` : '',
-              row.adId && row.adId !== row.videoId ? `广告 ${row.adId}` : '',
-              row.source || '',
-            ].filter(Boolean).join(' · ');
-            const coverUrl = String(row.coverUrl || '');
-            const cover = /^https?:\/\//i.test(coverUrl)
-              ? `<img class="content-video-thumb" src="${esc(coverUrl)}" alt="" loading="lazy" referrerpolicy="no-referrer" />`
-              : '';
-            return `<div class="content-video-cell">${cover}<div class="content-title-cell"><strong>${esc(title)}</strong><span class="content-sub">${esc(sub)}</span></div></div>`;
-          },
-          sortValue: row => row.title || row.videoId || '',
-        },
-        {
-          key: 'eventDate', label: '日期', num: true,
-          render: row => esc(row.eventDate || '—'),
-        },
-        {
-          key: 'account', label: '账号 / 广告账户', num: true,
-          render: row => esc(row.accountName || row.advertiserId || '—'),
-          sortValue: row => row.accountName || row.advertiserId || '',
-        },
-        { key: 'durationSeconds', label: '时长(秒)', num: true, render: row => num(row.durationSeconds, 0) },
-        { key: 'views', label: '播放 / 观看', num: true, group: 'watch', render: row => num(row.views) },
-        { key: 'watched2s', label: '2s 播放', num: true, group: 'watch', render: row => num(row.watched2s) },
-        { key: 'watched6s', label: '6s 播放', num: true, group: 'watch', render: row => num(row.watched6s) },
-        { key: 'averageTimeWatched', label: '平均观看(秒)', num: true, group: 'watch', render: row => num(row.averageTimeWatched, 1) },
-        { key: 'fullWatchedRate', label: '完播率', num: true, group: 'watch', render: row => ratio(row.fullWatchedRate) },
-        { key: 'likes', label: '点赞', num: true, group: 'engage', render: row => num(row.likes) },
-        { key: 'comments', label: '评论', num: true, group: 'engage', render: row => num(row.comments) },
-        { key: 'shares', label: '分享', num: true, group: 'engage', render: row => num(row.shares) },
-        { key: 'favorites', label: '收藏', num: true, group: 'engage', render: row => num(row.favorites) },
-        { key: 'newFollowers', label: '带来新粉', num: true, group: 'engage', render: row => num(row.newFollowers) },
-        { key: 'profileViews', label: '主页访问', num: true, group: 'engage', render: row => num(row.profileViews) },
-        { key: 'reach', label: '触达人数', num: true, group: 'watch', render: row => num(row.reach) },
-        { key: 'impressions', label: '曝光', num: true, group: 'watch', render: row => num(row.impressions) },
-        { key: 'clicks', label: '点击', num: true, group: 'watch', render: row => num(row.clicks) },
-        { key: 'ctr', label: 'CTR', num: true, group: 'watch', render: row => ratio(row.ctr) },
-        { key: 'spend', label: '广告花费', num: true, group: 'money', render: row => (isMissing(row.spend) ? '—' : moneyHtml(row, 'spend')) },
-        { key: 'liveViews', label: '直播观看', num: true, group: 'watch', render: row => num(row.liveViews) },
-        {
-          key: 'shareUrl', label: '原视频', num: true,
-          render: row => linkHtml(row.shareUrl),
-          sortValue: row => row.shareUrl || '',
-        },
-      ],
-    },
+    videos: { page: 1, size: PAGE_SIZE_DEFAULT },
     daily: { page: 1, size: PAGE_SIZE_DEFAULT },
     sessions: { page: 1, size: PAGE_SIZE_DEFAULT },
     live: { page: 1, size: PAGE_SIZE_DEFAULT },
@@ -180,6 +118,245 @@
     for (const row of rows || []) if (row && row.source) set.add(String(row.source));
     return [...set].sort((a, b) => a.localeCompare(b, 'zh-CN'));
   }
+  /** 取第一个有值的字段（不同来源字段名不同，如 profileViews / profileVisits）。 */
+  function firstValue(row, fields) {
+    for (const field of fields) {
+      if (row && !isMissing(row[field])) return row[field];
+    }
+    return null;
+  }
+  function textOr(value) {
+    return isMissing(value) ? '—' : esc(String(value));
+  }
+
+  // ── 短视频明细弹窗：单条视频按来源展示全部已返回字段 + 当前筛选范围内的按天趋势 ──────
+
+  function videoDetailKey(row) {
+    return [row.source || '', row.advertiserId || '', row.openId || '', row.eventDate || '',
+      row.videoId || '', row.adId || ''].join('|');
+  }
+  function findVideoDetailRow(key) {
+    const rows = (current && current.videos) || [];
+    return rows.find(row => row && videoDetailKey(row) === key) || null;
+  }
+  /** 受众国家/城市/曝光来源：兼容数组对象、对象映射或 JSON 字符串，统一成 {label, value}。 */
+  function breakdownEntries(value) {
+    let list = value;
+    if (typeof list === 'string') {
+      try { list = JSON.parse(list); } catch (error) { return []; }
+    }
+    if (Array.isArray(list)) {
+      return list.map(item => {
+        if (item == null) return null;
+        if (typeof item !== 'object') return { label: String(item), value: '' };
+        const keys = Object.keys(item);
+        const labelKey = keys.find(key => /country|city|region|source|name|type/i.test(key)) || keys[0];
+        const valueKey = keys.find(key => key !== labelKey && /value|percent|ratio|count|rate|share|number/i.test(key))
+          || keys.find(key => key !== labelKey);
+        const label = item[labelKey];
+        const val = valueKey ? item[valueKey] : '';
+        return {
+          label: label == null ? '—' : String(label),
+          value: val == null || typeof val === 'object' ? '' : String(val),
+        };
+      }).filter(Boolean);
+    }
+    if (list && typeof list === 'object') {
+      return Object.entries(list).map(([key, val]) => ({
+        label: key,
+        value: val == null || typeof val === 'object' ? '' : String(val),
+      }));
+    }
+    return [];
+  }
+  function breakdownHtml(value) {
+    const entries = breakdownEntries(value);
+    if (!entries.length) return '<span class="tiktok-video-missing">—</span>';
+    return `<div class="tiktok-video-chips">${entries.map(entry => (
+      `<span class="tiktok-video-chip">${esc(entry.label)}${entry.value ? ` <b>${esc(entry.value)}</b>` : ''}</span>`
+    )).join('')}</div>`;
+  }
+  function detailPair(label, html) {
+    return `<div class="tiktok-video-kv"><span>${esc(label)}</span><strong>${html}</strong></div>`;
+  }
+  /** 同一条视频在当前已加载数据里的全部日期行（广告行按 adId+广告账户，账号行按 videoId+来源）。 */
+  function videoTrendRows(row) {
+    const rows = (current && current.videos) || [];
+    const matches = item => {
+      if (!item || !item.eventDate) return false;
+      if (row.adId) {
+        return String(item.adId || '') === String(row.adId)
+          && String(item.advertiserId || '') === String(row.advertiserId || '');
+      }
+      return String(item.videoId || '') === String(row.videoId || '')
+        && String(item.source || '') === String(row.source || '');
+    };
+    return rows.filter(matches).slice().sort((a, b) => String(a.eventDate).localeCompare(String(b.eventDate)));
+  }
+  function videoTrendHtml(row) {
+    const rows = videoTrendRows(row);
+    if (!rows.length) return '<p class="tiktok-video-missing">当前筛选范围内没有该视频的按天数据。</p>';
+    if (rows.length === 1) {
+      return `<p class="tiktok-video-missing">当前筛选范围内该视频只有 1 天数据（${esc(rows[0].eventDate || '—')}）；放宽顶部日期范围后可看按天走势。</p>`;
+    }
+    const body = rows.map(item => `<tr>
+      <td>${esc(item.eventDate || '—')}</td>
+      <td class="num">${num(item.views)}</td>
+      <td class="num">${num(item.watched2s)}</td>
+      <td class="num">${num(item.watched6s)}</td>
+      <td class="num">${num(item.likes)}</td>
+      <td class="num">${num(item.comments)}</td>
+      <td class="num">${num(item.shares)}</td>
+      <td class="num">${num(item.impressions)}</td>
+      <td class="num">${num(item.clicks)}</td>
+      <td class="num">${ratio(item.ctr)}</td>
+      <td class="num">${isMissing(item.spend) ? '—' : moneyHtml(item, 'spend')}</td>
+    </tr>`).join('');
+    return `<div class="table-wrap"><table class="tiktok-video-trend-table">
+      <thead><tr><th>日期</th><th class="num">播放 / 观看</th><th class="num">2s 播放</th><th class="num">6s 播放</th>
+        <th class="num">点赞</th><th class="num">评论</th><th class="num">分享</th><th class="num">曝光</th>
+        <th class="num">点击</th><th class="num">CTR</th><th class="num">广告花费</th></tr></thead>
+      <tbody>${body}</tbody></table></div>`;
+  }
+  /** 组装明细弹窗正文：数据事实全部取自接口返回行，缺字段显示「—」不估算。 */
+  function videoDetailHtml(row) {
+    const coverUrl = String(row.coverUrl || '');
+    const cover = /^https?:\/\//i.test(coverUrl)
+      ? `<img class="tiktok-video-detail-cover" src="${esc(coverUrl)}" alt="" loading="lazy" referrerpolicy="no-referrer" />`
+      : '<div class="tiktok-video-detail-cover is-empty">无封面</div>';
+    const links = [
+      ['原视频', row.shareUrl],
+      ['嵌入链接', row.embedUrl],
+      ['广告播放地址', row.playableUrl],
+      ['落地页', row.landingPageUrl],
+    ].filter(([, url]) => /^https?:\/\//i.test(String(url || '')))
+      .map(([label, url]) => `<a class="content-link" href="${esc(url)}" target="_blank" rel="noopener noreferrer">${esc(label)}</a>`)
+      .join('');
+    const flag = value => (isMissing(value) ? '—' : (value ? '是' : '否'));
+
+    const info = [
+      detailPair('数据来源', `<span class="content-src">${esc(row.source || '—')}</span>`),
+      detailPair('视频 ID', textOr(row.videoId)),
+      detailPair('广告 ID', textOr(row.adId)),
+      detailPair('作品 / 商品项 ID', textOr(row.itemId)),
+      detailPair('账号 / 广告账户', textOr(row.accountName || row.advertiserId)),
+      detailPair('日期', textOr(row.eventDate)),
+      detailPair('时长（秒）', num(row.durationSeconds, 1)),
+      detailPair('媒体类型', textOr(row.mediaType)),
+      detailPair('是否广告', flag(row.isAd)),
+      detailPair('AI 生成', flag(row.isAiGenerated)),
+    ].join('');
+
+    const performance = [
+      detailPair('播放 / 观看', num(row.views)),
+      detailPair('曝光', num(row.impressions)),
+      detailPair('2s 播放', num(row.watched2s)),
+      detailPair('6s 播放', num(row.watched6s)),
+      detailPair('平均观看（秒）', num(row.averageTimeWatched, 1)),
+      detailPair('完播率', ratio(row.fullWatchedRate)),
+      detailPair('触达人数', num(row.reach)),
+      detailPair('点赞', num(row.likes)),
+      detailPair('评论', num(row.comments)),
+      detailPair('分享', num(row.shares)),
+      detailPair('收藏', num(row.favorites)),
+      detailPair('带来新粉', num(row.newFollowers)),
+      detailPair('主页访问', num(firstValue(row, ['profileViews', 'profileVisits']))),
+      detailPair('直播观看', num(row.liveViews)),
+      detailPair('总播放时长（秒）', num(row.totalTimeWatched, 1)),
+      detailPair('广告花费', isMissing(row.spend) ? '—' : moneyHtml(row, 'spend')),
+    ].join('');
+
+    const delivery = [
+      detailPair('广告活动', textOr(row.campaignName)),
+      detailPair('广告组', textOr(row.adgroupName)),
+      detailPair('广告状态', textOr(row.adStatus)),
+      detailPair('广告格式', textOr(row.adFormat)),
+      detailPair('广告创建时间', textOr(row.adCreateTime)),
+      detailPair('新增关注', num(row.follows)),
+      detailPair('点击', num(row.clicks)),
+      detailPair('CTR', ratio(row.ctr)),
+    ].join('');
+
+    const audience = [
+      ['受众国家', row.audienceCountries],
+      ['受众城市', row.audienceCities],
+      ['曝光来源', row.impressionSources],
+    ].filter(([, value]) => breakdownEntries(value).length);
+    const audienceHtml = audience.length
+      ? `<section class="tiktok-video-detail-section"><h3>受众画像</h3>${audience.map(([label, value]) => (
+        `<div class="tiktok-video-audience"><span class="tiktok-video-audience-label">${esc(label)}</span>${breakdownHtml(value)}</div>`
+      )).join('')}</section>`
+      : '';
+
+    const adExtras = [
+      row.adText ? `<div class="tiktok-video-detail-caption"><span>广告文案</span><p>${esc(String(row.adText))}</p></div>` : '',
+    ].filter(Boolean).join('');
+
+    return `
+      <div class="tiktok-video-detail-hero">
+        ${cover}
+        <div class="tiktok-video-detail-hero-text">
+          <div class="tiktok-video-detail-hero-links">${links || '<span class="tiktok-video-missing">该来源未返回可跳转链接</span>'}</div>
+          ${adExtras}
+        </div>
+      </div>
+      <section class="tiktok-video-detail-section"><h3>视频信息</h3><div class="tiktok-video-kv-grid">${info}</div></section>
+      <section class="tiktok-video-detail-section"><h3>播放与互动</h3><div class="tiktok-video-kv-grid">${performance}</div></section>
+      <section class="tiktok-video-detail-section"><h3>广告投放</h3><div class="tiktok-video-kv-grid">${delivery}</div></section>
+      ${audienceHtml}
+      <section class="tiktok-video-detail-section"><h3>按天趋势（当前筛选范围内）</h3>${videoTrendHtml(row)}</section>
+      <p class="tiktok-video-detail-note">「—」表示该数据来源未返回此字段：Marketing API 不提供时长、平均观看时长、完播率、收藏、受众画像；Accounts API 的触达、平均观看、完播率、收藏、受众画像需 video.insights scope。以上全部为已落库的官方 API 返回值，未做估算。</p>`;
+  }
+  function openVideoDetail(key) {
+    const row = findVideoDetailRow(key);
+    if (!row || typeof document === 'undefined') return null;
+    const modal = document.querySelector('#tiktokVideoDetailModal');
+    if (!modal) return row;
+    const title = document.querySelector('#tiktokVideoDetailTitle');
+    const sub = document.querySelector('#tiktokVideoDetailSub');
+    const body = document.querySelector('#tiktokVideoDetailBody');
+    if (title) title.textContent = row.title || row.videoId || '视频明细';
+    if (sub) {
+      sub.textContent = [
+        row.videoId ? `视频 ID ${row.videoId}` : '',
+        row.adId ? `广告 ID ${row.adId}` : '',
+        row.accountName || row.advertiserId || '',
+        row.source || '',
+      ].filter(Boolean).join(' · ');
+    }
+    if (body) body.innerHTML = videoDetailHtml(row);
+    modal.dataset.videoKey = key;
+    modal.classList.remove('hidden');
+    return row;
+  }
+  function closeVideoDetail() {
+    if (typeof document === 'undefined') return;
+    const modal = document.querySelector('#tiktokVideoDetailModal');
+    if (modal) modal.classList.add('hidden');
+  }
+  function bindVideoDetailModal() {
+    if (typeof document === 'undefined') return;
+    const modal = document.querySelector('#tiktokVideoDetailModal');
+    if (!modal) return;
+    if (!modal._tiktokVideoDetailBound) {
+      modal._tiktokVideoDetailBound = true;
+      modal.addEventListener('click', event => {
+        const target = event.target;
+        if (target === modal || (target && typeof target.closest === 'function' && target.closest('#tiktokVideoDetailClose'))) {
+          closeVideoDetail();
+        }
+      });
+      document.addEventListener('keydown', event => {
+        if (event.key === 'Escape') closeVideoDetail();
+      });
+      // 弹窗里的金额（广告花费）随全局货币口径切换重绘，与表格保持一致。
+      window.addEventListener('fx:modechange', () => {
+        if (modal.classList.contains('hidden')) return;
+        const key = modal.dataset.videoKey;
+        if (key) openVideoDetail(key);
+      });
+    }
+  }
 
   // ── 表格配置（列定义驱动：页面渲染 / 排序 / 筛选 / 导出共用） ──────────
 
@@ -187,37 +364,62 @@
     videos: {
       bodyId: 'tiktokContentVideoBody', headId: 'tiktokContentVideoHead', metaId: 'tiktokContentVideoMeta',
       pagerId: 'tiktokContentVideo', rowsOf: data => data.videos || [],
+      emptyText: '暂无视频明细：Accounts API 需先在「平台接入」授权自有账号并点「实时拉取账号视频」；Marketing API 需广告账户有投放中的视频广告（数据来自广告级整合报表）。',
       matches: row => {
         const q = filters.videoQuery.trim().toLowerCase();
         if (filters.videoSource && String(row.source || '') !== filters.videoSource) return false;
         if (!q) return true;
-        return [row.title, row.videoId, row.source, row.advertiserId, row.accountName].some(v => String(v || '').toLowerCase().includes(q));
+        return [row.title, row.videoId, row.adId, row.adText, row.source, row.advertiserId, row.accountName, row.openId]
+          .some(v => String(v || '').toLowerCase().includes(q));
       },
       columns: [
         {
           key: 'title', label: '视频', group: 'watch',
           render: row => {
             const title = row.title || row.videoId || '—';
-            const sub = [row.videoId ? `ID ${row.videoId}` : '', row.source || ''].filter(Boolean).join(' · ');
-            return `<div class="content-title-cell"><strong>${esc(title)}</strong><span class="content-sub">${esc(sub)}</span></div>`;
+            const sub = [
+              row.videoId ? `ID ${row.videoId}` : '',
+              row.adId && row.adId !== row.videoId ? `广告 ${row.adId}` : '',
+              row.source || '',
+            ].filter(Boolean).join(' · ');
+            const coverUrl = String(row.coverUrl || '');
+            const cover = /^https?:\/\//i.test(coverUrl)
+              ? `<img class="content-video-thumb" src="${esc(coverUrl)}" alt="" loading="lazy" referrerpolicy="no-referrer" />`
+              : '';
+            return `<div class="content-video-cell">${cover}<div class="content-title-cell"><strong>${esc(title)}</strong><span class="content-sub">${esc(sub)}</span></div></div>`;
           },
           sortValue: row => row.title || row.videoId || '',
         },
-        {
-          key: 'eventDate', label: '日期', num: true,
-          render: row => esc(row.eventDate || '—'),
-        },
+        { key: 'eventDate', label: '日期', num: true, render: row => esc(row.eventDate || '—') },
         {
           key: 'account', label: '账号 / 广告账户', num: true,
           render: row => esc(row.accountName || row.advertiserId || '—'),
           sortValue: row => row.accountName || row.advertiserId || '',
         },
+        { key: 'durationSeconds', label: '时长(秒)', num: true, render: row => num(row.durationSeconds, 1) },
         { key: 'views', label: '播放 / 观看', num: true, group: 'watch', render: row => num(row.views) },
         { key: 'watched2s', label: '2s 播放', num: true, group: 'watch', render: row => num(row.watched2s) },
         { key: 'watched6s', label: '6s 播放', num: true, group: 'watch', render: row => num(row.watched6s) },
+        { key: 'averageTimeWatched', label: '平均观看(秒)', num: true, group: 'watch', render: row => num(row.averageTimeWatched, 1) },
+        { key: 'fullWatchedRate', label: '完播率', num: true, group: 'watch', render: row => ratio(row.fullWatchedRate) },
         { key: 'likes', label: '点赞', num: true, group: 'engage', render: row => num(row.likes) },
         { key: 'comments', label: '评论', num: true, group: 'engage', render: row => num(row.comments) },
         { key: 'shares', label: '分享', num: true, group: 'engage', render: row => num(row.shares) },
+        { key: 'favorites', label: '收藏', num: true, group: 'engage', render: row => num(row.favorites) },
+        { key: 'newFollowers', label: '带来新粉', num: true, group: 'engage', render: row => num(row.newFollowers) },
+        { key: 'profileViews', label: '主页访问', num: true, group: 'engage', render: row => num(firstValue(row, ['profileViews', 'profileVisits'])), exportValue: row => firstValue(row, ['profileViews', 'profileVisits']) },
+        { key: 'reach', label: '触达人数', num: true, group: 'watch', render: row => num(row.reach) },
+        { key: 'impressions', label: '曝光', num: true, group: 'watch', render: row => num(row.impressions) },
+        { key: 'clicks', label: '点击', num: true, group: 'watch', render: row => num(row.clicks) },
+        { key: 'ctr', label: 'CTR', num: true, group: 'watch', render: row => ratio(row.ctr) },
+        { key: 'spend', label: '广告花费', num: true, group: 'money', render: row => (isMissing(row.spend) ? '—' : moneyHtml(row, 'spend')) },
+        { key: 'liveViews', label: '直播观看', num: true, group: 'watch', render: row => num(row.liveViews) },
+        { key: 'shareUrl', label: '原视频', num: true, render: row => linkHtml(row.shareUrl), sortValue: row => row.shareUrl || '' },
+        {
+          key: 'detail', label: '明细', num: true, exportable: false,
+          render: row => `<button type="button" class="content-detail-btn" data-tiktok-video-detail="${esc(videoDetailKey(row))}" aria-label="查看视频明细">明细</button>`,
+          sortValue: () => '',
+        },
       ],
     },
     daily: {
@@ -658,9 +860,12 @@
     const root = document.querySelector('#view-tiktok-content');
     if (!root) return;
     bound = true;
+    bindVideoDetailModal();
     root.addEventListener('click', event => {
       const target = event.target;
       if (!target || typeof target.closest !== 'function') return;
+      const detailButton = target.closest('[data-tiktok-video-detail]');
+      if (detailButton) { openVideoDetail(detailButton.dataset.tiktokVideoDetail); return; }
       const tabButton = target.closest('[data-tiktok-content-tab]');
       if (tabButton) { switchTab(tabButton.dataset.tiktokContentTab); return; }
       const subButton = target.closest('[data-tiktok-affiliate-tab]');
@@ -763,13 +968,16 @@
     const lines = [];
     for (const name of names) {
       const def = TABLE_DEFS[name];
+      const exportCols = def.columns.filter(col => col.exportable !== false);
       const { rows } = tableRows(name);
       if (!rows.length) continue;
       if (lines.length) lines.push('');
-      lines.push([csvCell('表格'), ...def.columns.map(col => csvCell(col.label))].join(','));
+      lines.push([csvCell('表格'), ...exportCols.map(col => csvCell(col.label))].join(','));
       for (const row of rows) {
-        const cells = def.columns.map(col => {
-          const raw = row[col.key] !== undefined ? row[col.key] : (typeof col.sortValue === 'function' ? col.sortValue(row) : '');
+        const cells = exportCols.map(col => {
+          const raw = typeof col.exportValue === 'function'
+            ? col.exportValue(row)
+            : (row[col.key] !== undefined ? row[col.key] : (typeof col.sortValue === 'function' ? col.sortValue(row) : ''));
           return csvCell(raw);
         });
         lines.push([csvCell(TAB_LABELS[activeTab] || name), ...cells].join(','));
@@ -792,6 +1000,10 @@
     exportCsv,
     switchTab,
     switchAffiliateSubtab,
+    openVideoDetail,
+    closeVideoDetail,
+    videoDetailKey,
+    videoTrendRows,
     currentTab: () => activeTab,
     currentAffiliateSubtab: () => activeAffiliateSubtab,
     currentSection,

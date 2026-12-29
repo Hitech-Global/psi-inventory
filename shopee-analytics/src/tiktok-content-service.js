@@ -402,10 +402,13 @@ class TikTokContentService {
       const shares = toNumber(pick(metrics, ['shares']));
       if (![views, watched2s, watched6s, likes, comments, shares].some(v => Number(v) > 0)) continue;
 
+      const metaText = keys => text(pick(meta, keys)) || null;
+      const adName = metaText(['ad_name']);
+      const adTextValue = metaText(['ad_text']);
       rows.push({
         videoId: text(pick(meta, ['tiktok_item_id', 'video_id'])) || adId,
         adId,
-        title: text(pick(meta, ['ad_name', 'ad_text'])) || (adId ? `广告 ${adId}` : null),
+        title: adName || adTextValue || (adId ? `广告 ${adId}` : null),
         advertiserId: item.advertiserId,
         currency: text(item.advertiserCurrency) || null,
         eventDate,
@@ -423,6 +426,20 @@ class TikTokContentService {
         ctr: toNumber(pick(metrics, ['ctr'])),
         reach: toNumber(pick(metrics, ['reach'])),
         spend: toNumber(pick(metrics, ['spend'])),
+        // ── 广告 / 作品元数据（来自 tiktok_marketing_extras.dataset='ads'）：报告「明细」弹窗逐项展示 ──
+        adName,
+        adText: adTextValue,
+        itemId: metaText(['tiktok_item_id']),
+        campaignId: metaText(['campaign_id']),
+        campaignName: metaText(['campaign_name']),
+        adgroupId: metaText(['adgroup_id']),
+        adgroupName: metaText(['adgroup_name']),
+        adStatus: metaText(['secondary_status', 'operation_status']),
+        operationStatus: metaText(['operation_status']),
+        adFormat: metaText(['ad_format', 'creative_type']),
+        adCreateTime: metaText(['create_time']),
+        landingPageUrl: metaText(['landing_page_url']),
+        playableUrl: metaText(['playable_url']),
         source: SOURCE_MARKETING,
       });
     }
@@ -799,6 +816,19 @@ class TikTokContentService {
           const untouched = accountVideos.filter(row => !liveDates.has(`${row.openId}|${row.videoId}`));
           accountVideos = [...liveRows, ...untouched];
         }
+      }
+      // 同一作品 ID 的账号视频缓存可给 Marketing 广告行补封面 / 原视频链接 / 时长（只补空值，不覆盖已有值）。
+      const accountByVideoId = new Map();
+      for (const row of accountVideos) {
+        const id = text(row && row.videoId);
+        if (id && !accountByVideoId.has(id)) accountByVideoId.set(id, row);
+      }
+      for (const row of marketingVideos) {
+        const match = accountByVideoId.get(text(row && row.videoId));
+        if (!match) continue;
+        if (!row.coverUrl && match.coverUrl) row.coverUrl = match.coverUrl;
+        if (!row.shareUrl && match.shareUrl) row.shareUrl = match.shareUrl;
+        if (row.durationSeconds == null && match.durationSeconds != null) row.durationSeconds = match.durationSeconds;
       }
       data.videos = [...accountVideos, ...marketingVideos];
       data.videoDaily = derived.videoDaily;

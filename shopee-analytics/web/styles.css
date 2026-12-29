@@ -7532,3 +7532,44 @@ body[data-view="status"] #view-status .domain-summary-items{
 #tiktokPromotionDetailModal .tk-promo-raw summary::-webkit-details-marker{display:none}
 #tiktokPromotionDetailModal .tk-promo-raw[open] .tk-promo-raw-title{margin:10px 0 4px;font-size:10.5px;color:#8e8e93;text-align:left}
 #tiktokPromotionDetailModal .tk-promo-raw[open] pre + .tk-promo-raw-title{margin-top:12px}
+
+/* ── TikTok 内容营销 · 短视频明细弹窗（web/tiktok-content-ui-v1.js openVideoDetail） ── */
+:is(#view-content, #view-tiktok-content) .content-detail-btn{
+  padding:3px 9px;border-radius:7px;border:1px solid var(--line);background:#f7f7fa;
+  font-size:11px;color:#2563eb;cursor:pointer;white-space:nowrap;
+}
+:is(#view-content, #view-tiktok-content) .content-detail-btn:hover{background:#eef4ff;border-color:#c7d9ff}
+#tiktokVideoDetailModal .tiktok-video-detail-modal{width:min(940px,100%);max-height:calc(100vh - 48px);overflow:auto}
+#tiktokVideoDetailModal .panel-head{position:sticky;top:0;z-index:2;background:#fff;border-bottom:1px solid var(--line)}
+#tiktokVideoDetailTitle{margin:0;font-size:16px;font-weight:650;letter-spacing:-.018em;line-height:1.35;word-break:break-word}
+#tiktokVideoDetailSub{margin:4px 0 0;font-size:11px;color:var(--ink-3);word-break:break-word}
+.tiktok-video-detail-body{padding:14px 18px 18px;display:grid;gap:12px}
+.tiktok-video-detail-hero{display:flex;gap:14px;align-items:flex-start}
+.tiktok-video-detail-cover{width:132px;height:186px;flex:0 0 auto;object-fit:cover;border-radius:10px;background:rgba(127,127,127,.12)}
+.tiktok-video-detail-cover.is-empty{display:grid;place-items:center;font-size:11px;color:var(--ink-3);border:1px dashed var(--line);background:#fafafa}
+.tiktok-video-detail-hero-text{min-width:0;display:grid;gap:8px}
+.tiktok-video-detail-hero-links{display:flex;flex-wrap:wrap;gap:10px;font-size:12px}
+.tiktok-video-detail-caption span{display:block;font-size:10.5px;color:var(--ink-3);margin-bottom:2px}
+.tiktok-video-detail-caption p{margin:0;font-size:12px;line-height:1.5;color:#2b2b2f;white-space:pre-wrap;word-break:break-word}
+.tiktok-video-detail-section{border:1px solid var(--line);border-radius:12px;padding:12px 14px;background:#fff;min-width:0}
+.tiktok-video-detail-section h3{margin:0 0 10px;font-size:12.5px;font-weight:650;color:#1d1d1f}
+.tiktok-video-kv-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:9px 16px}
+.tiktok-video-kv{display:flex;flex-direction:column;gap:2px;min-width:0}
+.tiktok-video-kv span{font-size:10.5px;color:var(--ink-3)}
+.tiktok-video-kv strong{font-size:12px;font-weight:600;color:#2b2b2f;word-break:break-word;font-variant-numeric:tabular-nums}
+.tiktok-video-audience{display:grid;gap:6px;margin-top:8px}
+.tiktok-video-audience:first-of-type{margin-top:0}
+.tiktok-video-audience-label{font-size:10.5px;color:var(--ink-3)}
+.tiktok-video-chips{display:flex;flex-wrap:wrap;gap:6px}
+.tiktok-video-chip{display:inline-flex;align-items:center;gap:4px;padding:3px 8px;border-radius:999px;background:#f2f2f7;font-size:11px;color:#2b2b2f}
+.tiktok-video-chip b{font-weight:650;color:#1d1d1f}
+.tiktok-video-missing{font-size:11px;color:var(--ink-3);margin:0}
+.tiktok-video-trend-table{width:100%;border-collapse:collapse;font-size:11px}
+.tiktok-video-trend-table th,.tiktok-video-trend-table td{padding:6px 8px;border-bottom:1px solid var(--line);white-space:nowrap;text-align:left}
+.tiktok-video-trend-table th{color:var(--ink-3);font-weight:600}
+.tiktok-video-trend-table th.num,.tiktok-video-trend-table td.num{text-align:right;font-variant-numeric:tabular-nums}
+.tiktok-video-detail-note{margin:0;font-size:10.5px;line-height:1.5;color:var(--ink-3)}
+@media(max-width:680px){
+  .tiktok-video-detail-hero{flex-direction:column}
+  .tiktok-video-detail-cover{width:96px;height:136px}
+}

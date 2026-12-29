@@ -2456,7 +2456,7 @@
           <div class="panel-head">
             <div>
               <h2>视频表现</h2>
-              <p>视频明细来自 TikTok Accounts API（自有账号作品，按已授权字段展示文案/封面/时长/播放/互动/深度指标，结果落缓存）与 TikTok Marketing API 广告级整合报表（播放、2s/6s 播放、点赞、评论、分享、曝光、点击、CTR、花费等，按 ad_id 关联广告名称）；不同来源口径不同，分开列示、不混加。点右上角「实时拉取账号视频」按当前授权刷新账号作品。</p>
+              <p>视频明细来自 TikTok Accounts API（自有账号作品，按已授权字段展示文案/封面/时长/播放/互动/深度指标，结果落缓存）与 TikTok Marketing API 广告级整合报表（播放、2s/6s 播放、点赞、评论、分享、曝光、点击、CTR、花费等，按 ad_id 关联广告名称）；不同来源口径不同，分开列示、不混加。点行尾「明细」可查看单条视频在该来源返回的全部字段（封面/文案/链接/广告活动/投放指标/受众画像）及当前筛选范围内的按天趋势。点右上角「实时拉取账号视频」按当前授权刷新账号作品。</p>
             </div>
             <div class="panel-actions"><span class="content-meta" id="tiktokContentVideoMeta"></span></div>
           </div>
@@ -3485,6 +3485,20 @@
       </div>
       <div id="sellerCentreAdPreview" class="ad-group-batch-list empty-inline">尚未选择文件。预览不会写入数据。</div>
       <div id="sellerCentreAdResult" class="product-ad-detail empty-inline"></div>
+    </section>
+  </div>
+
+  <!-- TikTok 内容营销 · 短视频明细弹窗：点短视频表行尾「明细」打开（全部已返回字段 + 按天趋势）。 -->
+  <div id="tiktokVideoDetailModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="tiktokVideoDetailTitle">
+    <section class="ad-group-modal tiktok-video-detail-modal">
+      <div class="panel-head">
+        <div>
+          <h2 id="tiktokVideoDetailTitle">视频明细</h2>
+          <p id="tiktokVideoDetailSub"></p>
+        </div>
+        <button type="button" class="ghost" id="tiktokVideoDetailClose" aria-label="关闭">关闭</button>
+      </div>
+      <div id="tiktokVideoDetailBody" class="tiktok-video-detail-body"></div>
     </section>
   </div>
 
