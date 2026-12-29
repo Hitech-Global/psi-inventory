@@ -54,7 +54,6 @@
     detailLoading: new Set(),
     detailError: new Map(),
     detailQueued: new Set(),
-    expanded: new Set(),
     autoDetailBlocked: false,
     freshDetails: false,
     modalKind: '',
@@ -321,7 +320,6 @@
   }
   function countCell(row, items) {
     const key = rowKey('activities', row);
-    const expanded = state.expanded.has(key);
     const loading = state.detailLoading.has(key);
     const error = state.detailError.get(key);
     let summary;
@@ -338,8 +336,7 @@
     } else {
       summary = '<span class="apps-note-detail">待加载</span>';
     }
-    const toggle = `<button type="button" class="erp-row-toggle${expanded ? ' is-open' : ''}" data-promo-toggle="${esc(key)}" aria-expanded="${expanded ? 'true' : 'false'}">${expanded ? '收起' : '展开'}<span class="erp-row-chevron" aria-hidden="true">▾</span></button>`;
-    return `<span class="erp-count-cell">${summary}${toggle}</span>`;
+    return `<span class="erp-count-cell">${summary}</span>`;
   }
   function expandMetaHtml(row, detail) {
     const chips = [
@@ -384,12 +381,11 @@
       + body + '</div></td></tr>';
   }
   function discountRowHtml(row, items) {
-    const key = rowKey('activities', row);
-    const expanded = state.expanded.has(key);
+    // 所有活动信息直接平铺：主行 + 明细行始终展示，不再需要点「展开 / 收起」。
     const cells = [...activityHeadCells(row), countCell(row, items)];
-    const first = `<tr class="erp-discount-main-row${expanded ? ' is-open' : ''}" data-promo-toggle="${esc(key)}">`
+    const first = `<tr class="erp-discount-main-row">`
       + cells.map(x => `<td>${x}</td>`).join('') + '</tr>';
-    return first + (expanded ? expandRowHtml(row, items) : '');
+    return first + expandRowHtml(row, items);
   }
 
   function rowsOf(tab) {
@@ -523,26 +519,9 @@
       if (refreshBtn) { fetchActivityDetail(refreshBtn.dataset.promoRefreshRow, { fresh: true }); return; }
       const allBtn = closest('[data-promo-all]');
       if (allBtn) { openDetail('activities', allBtn.dataset.promoAll); return; }
-      const toggle = closest('[data-promo-toggle]');
-      if (toggle) toggleExpand(toggle.dataset.promoToggle);
     };
     mountPager('activities', list.length);
     queueAutoDetails(pageRows);
-  }
-  function toggleExpand(key) {
-    if (!key) return;
-    if (state.expanded.has(key)) {
-      state.expanded.delete(key);
-    } else {
-      state.expanded.add(key);
-      const row = rowOf('activities', key);
-      if (row && !state.detailCache.has(key) && !state.detailLoading.has(key)
-        && !state.detailError.has(key) && !state.autoDetailBlocked) {
-        fetchActivityDetail(key, { silent: true });
-        return;
-      }
-    }
-    renderDiscounts();
   }
   function queueAutoDetails(pageRows) {
     if (state.autoDetailBlocked) return;

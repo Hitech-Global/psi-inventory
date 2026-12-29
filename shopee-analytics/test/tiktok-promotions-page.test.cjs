@@ -172,7 +172,7 @@ test('后端路由与前端契约全部就位', () => {
   assert.ok(css.includes('.erp-discounts-table tbody td{padding:7px 9px;vertical-align:top'), '折扣表单元格应保持 table-cell 并紧凑对齐');
   assert.ok(css.includes('#view-tiktok-promotions .erp-discounts-table tbody td{padding:7px 10px'), '商品折扣页应以 ID 作用域覆盖 comfortable 密度，避免行高被撑大');
   assert.ok(css.includes('#view-tiktok-promotions .erp-expand-table'), '行内展开的明细表应有独立样式');
-  assert.ok(css.includes('#view-tiktok-promotions .erp-row-toggle'), '行展开按钮应有样式');
+  assert.ok(!ui.includes('erp-row-toggle') && !css.includes('.erp-row-toggle'), '不再使用展开 / 收起按钮，所有明细直接平铺');
   assert.ok(!ui.includes('查看全部（另'), '规格预览行不应重复放置「查看全部」按钮');
 });
 
@@ -269,7 +269,7 @@ test('全部店铺模式并发汇总各店活动并回填所属店铺（vm）', 
     '自动补全应按活动所属店铺（s2）发起请求');
   const host = document.getElementById('tiktokPromoDiscountRows');
   assert.equal(typeof host.onclick, 'function', '表格应绑定点击事件');
-  assert.ok(nodes.get('tiktokPromoDiscountRows').innerHTML.includes('erp-row-toggle'), '商品明细列应提供展开按钮');
+  assert.ok(nodes.get('tiktokPromoDiscountRows').innerHTML.includes('erp-discount-expand-row'), '明细行应直接展开，不需要点按钮');
 });
 
 test('商品折扣活动表行列对齐、状态时间分行且搜索独立生效（vm）', async () => {
@@ -317,10 +317,10 @@ test('商品折扣活动表行列对齐、状态时间分行且搜索独立生�
   for (const row of mainRows) assert.equal((row.match(/<td[ >]/g) || []).length, 6, '每条活动主行必须恰好 6 列（活动层字段）');
   assert.match(mainRows[0], /erp-pill[^>]*>进行中<\/span><small>剩约 165 天<\/small>/, '剩余天数应拆成状态小字，避免撑高列宽');
   assert.match(mainRows[0], /2026-12-14 ~ 2027-06-12<\/span><small>10:09:58 ~ 09:58:00<\/small>/, '起止时间应日期与时间分行');
-  assert.match(mainRows[0], /erp-row-toggle[^>]*>展开/, '明细列应提供展开按钮，不再要求先点「补全详情」');
+  assert.ok(!html.includes('erp-row-toggle') && !html.includes('展开'), '不再提供展开 / 收起按钮');
   assert.ok(!html.includes('补全详情'), '主表不再出现需要手动点击的「补全详情」按钮');
   assert.ok(!html.includes('erp-discount-continuation'), '不再把规格预览拼成延续行');
-  assert.ok(!html.includes('erp-discount-expand-row'), '未展开时不渲染行内明细');
+  assert.equal((html.match(/erp-discount-expand-row/g) || []).length, 2, '每个活动都应直接渲染行内明细行');
 
   const search = nodes.get('tiktokPromoDiscountSearch');
   assert.equal(typeof search.listeners.input, 'function', '商品折扣搜索框应已绑定输入事件');
@@ -408,7 +408,7 @@ test('fetchActivityDetail 返回 Product API 商品目录补全，并实时回�
   assert.ok(queries.some(q => q.sql.includes('INSERT INTO tiktok_openapi_details')), '实时回源的商品详情应落库缓存');
 });
 
-test('商品折扣自动补全并点击行内展开显示商品名、规格、SKU、原价、折扣与常规库存（vm）', async () => {
+test('商品折扣自动补全并直接平铺显示商品名、规格、SKU、原价、折扣与常规库存（vm）', async () => {
   const vm = require('node:vm');
   const source = read('web/tiktok-promotions-ui-v1.js');
   const nodes = new Map();
@@ -472,15 +472,10 @@ test('商品折扣自动补全并点击行内展开显示商品名、规格、SK
   assert.ok(api.state.detailCache.get('s1:a1').catalog, '详情缓存应保留 catalog');
   let html = nodes.get('tiktokPromoDiscountRows').innerHTML;
   assert.match(html, /1 个商品 \/ 1 个规格/, '主表直接显示官方可获取的商品 / 规格数');
-  assert.match(html, /活动价 77\.99 MYR/, '未点开也先用官方明细推导折扣摘要');
-  assert.ok(!html.includes('ZETA 无线鼠标'), '折叠状态不在主表铺开 SKU 明细');
-  // 点击任意活动行（或「展开」按钮）直接展开行内明细表。
-  const host = document.getElementById('tiktokPromoDiscountRows');
-  assert.equal(typeof host.onclick, 'function');
-  host.onclick({ target: { closest: sel => (sel === '[data-promo-toggle]' ? { dataset: { promoToggle: 's1:a1' } } : null) } });
-  html = nodes.get('tiktokPromoDiscountRows').innerHTML;
-  assert.match(html, /erp-discount-expand-row/, '展开后应渲染行内明细行');
-  assert.match(html, /erp-expand-table/, '行内展开使用独立的商品 / 规格明细表');
+  assert.match(html, /活动价 77\.99 MYR/, '自动补全后用官方明细推导折扣摘要');
+  // 明细直接平铺展示，不需要任何点击 / 展开操作。
+  assert.match(html, /erp-discount-expand-row/, '自动渲染行内明细行');
+  assert.match(html, /erp-expand-table/, '使用独立的商品 / 规格明细表直接铺开');
   assert.equal((html.match(/<th>/g) || []).length, 11, '行内明细表应铺开 11 个字段');
   assert.match(html, /ZETA 无线鼠标/, '应显示 Product API 补全的商品名称');
   assert.match(html, /颜色: 白色/, '应显示 Product API 补全的规格名称');
@@ -490,7 +485,7 @@ test('商品折扣自动补全并点击行内展开显示商品名、规格、SK
   assert.match(html, /-54%/, '应按原价与促销价推导折扣');
   assert.match(html, />94</, '应显示常规库存');
   assert.match(html, /固定价折扣 · 规格级 \(SKU\)/, '活动名下方应显示活动类型与商品层级');
-  assert.match(html, /收起/, '展开后按钮切换为收起');
+  assert.ok(!html.includes('展开') && !html.includes('收起'), '不出现展开 / 收起交互');
 });
 
 
@@ -550,7 +545,7 @@ test('商品折扣只自动补全当前页明细，并发不超过 3，翻页后
   assert.ok(detailRequests.some(url => url.includes('/a25/detail')), '第 2 页活动进入队列');
 });
 
-test('自动补全失败时行内显示失败态，展开后可重试并强制 fresh 刷新（vm）', async () => {
+test('自动补全失败时行内直接显示失败态并可重试（fresh）刷新（vm）', async () => {
   const vm = require('node:vm');
   const source = read('web/tiktok-promotions-ui-v1.js');
   const nodes = new Map();
@@ -591,9 +586,7 @@ test('自动补全失败时行内显示失败态，展开后可重试并强制 f
   let html = nodes.get('tiktokPromoDiscountRows').innerHTML;
   assert.match(html, /明细加载失败/, '自动补全失败时行内显示失败文案');
   const host = document.getElementById('tiktokPromoDiscountRows');
-  host.onclick({ target: { closest: sel => (sel === '[data-promo-toggle]' ? { dataset: { promoToggle: 's1:a1' } } : null) } });
-  html = nodes.get('tiktokPromoDiscountRows').innerHTML;
-  assert.match(html, /erp-expand-state is-error/, '展开后显示失败原因');
+  assert.match(html, /erp-expand-state is-error/, '明细已平铺，直接显示失败原因');
   assert.match(html, /data-promo-fetch="s1:a1">重试<\/button>/, '展开区提供重试按钮');
   fail = false;
   host.onclick({ target: { closest: sel => (sel === '[data-promo-fetch]' ? { dataset: { promoFetch: 's1:a1' } } : null) } });
@@ -601,7 +594,7 @@ test('自动补全失败时行内显示失败态，展开后可重试并强制 f
   assert.ok(detailRequests[detailRequests.length - 1].endsWith('/detail?fresh=1'), '手动重试应带 fresh=1 绕过服务端缓存');
   html = nodes.get('tiktokPromoDiscountRows').innerHTML;
   assert.match(html, /1 个商品 \/ 1 个规格/, '重试成功后主表显示明细数量');
-  assert.match(html, /erp-expand-table/, '展开状态保持并显示重试成功后的明细表');
+  assert.match(html, /erp-expand-table/, '重试成功后直接显示明细表');
 });
 
 test('fetchActivityDetail 服务端 5 分钟缓存，fresh 参数可绕过', async () => {
