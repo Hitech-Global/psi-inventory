@@ -528,7 +528,10 @@ function renderTikTokTopShopOptions({ preserve = true } = {}) {
     return;
   }
   const previous = preserve ? select.value : '';
-  select.innerHTML = shops.map(shop => {
+  // ★ 「全部店铺」：空值代表跨店汇总，放在第一项（与各 TikTok 页签自己的店铺下拉一致）。
+  const allSelected = !state.tiktokShopId ? ' selected' : '';
+  const allOption = `<option value=""${allSelected}>全部店铺（${shops.length} 家）</option>`;
+  select.innerHTML = allOption + shops.map(shop => {
     // ★ 不再带 regionGroup（ROW）—— 它只有一个取值，对读者没有信息量；
     //   国家与店铺类型改用小字标记（/tiktok/shops 已带 countryCode / shopType）。
     const tagsApi = window.ShopTags;
@@ -3544,10 +3547,15 @@ async function loadTikTokShopList({ force = false } = {}) {
   const shops = list.shops || [];
   state.tiktokShops = shops;
 
-  // 记住上次看的店铺；没有就取第一家。
+  // 记住上次看的店铺；主动选过「全部店铺」（空字符串）就保留跨店模式，
+  // 只有初始未选（null）时才默认取第一家。
   const previous = state.tiktokShopId;
-  const selected = shops.find(shop => String(shop.shopId) === String(previous)) || shops[0];
-  state.tiktokShopId = selected ? selected.shopId : null;
+  if (previous === '' && shops.length) {
+    state.tiktokShopId = '';
+  } else {
+    const selected = shops.find(shop => String(shop.shopId) === String(previous)) || shops[0];
+    state.tiktokShopId = selected ? selected.shopId : null;
+  }
 
   // ★ 「全部店铺」：空值代表跨店汇总，放在列表第一项；单店明细仍选具体店铺。
   const allSelected = !state.tiktokShopId ? ' selected' : '';
@@ -6098,7 +6106,7 @@ function onShopChanged() {
   //   不能走 Shopee 那条（它会按数字店铺 ID 去查，跟 TikTok 无关）。
   if (isTikTokView(state.view)) {
     const value = $('#shopSelect').value;
-    state.tiktokShopId = value || null;
+    state.tiktokShopId = value;
     for (const id of TIKTOK_SHOP_PICKERS) {
       const picker = document.querySelector('#' + id);
       if (picker) picker.value = value;
@@ -6914,6 +6922,9 @@ $('#funnelProductsGroupToggle')?.addEventListener('click', () => {
   ]) {
     $('#' + id)?.addEventListener('change', (event) => {
       state.tiktokShopId = event.target.value;
+      // ★ 顶部「店铺」框跟页签内下拉是同一份 state.tiktokShopId，选「全部店铺」也要同步。
+      const top = $('#shopSelect');
+      if (top) top.value = state.tiktokShopId;
       loader().catch(() => {});
     });
   }

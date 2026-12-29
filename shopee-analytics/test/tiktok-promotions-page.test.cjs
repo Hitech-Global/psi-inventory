@@ -163,3 +163,98 @@ test('后端路由与前端契约全部就位', () => {
   assert.ok(discountsSection.includes('id="tiktokPromoDiscountPagerInfo"'), '商品折扣表缺少分页条');
   assert.ok(read('web/styles.css').includes('#view-tiktok-promotions .tk-promo-shopbar'), '缺少店铺活动页店铺栏样式');
 });
+
+test('店铺下拉与店铺活动页支持「全部店铺」筛选', () => {
+  const app = read('web/app.js');
+  const ui = read('web/tiktok-promotions-ui-v1.js');
+  const picker = read('web/shop-select-ui-v2.js');
+  const top = app.match(/function renderTikTokTopShopOptions\([\s\S]*?\n\}/);
+  assert.ok(top, '找不到 renderTikTokTopShopOptions');
+  assert.match(top[0], /全部店铺（\$\{shops\.length\} 家）/, '顶部 TikTok 店铺下拉缺少「全部店铺」选项');
+  const list = app.match(/async function loadTikTokShopList\([\s\S]*?\n\}/);
+  assert.ok(list, '找不到 loadTikTokShopList');
+  assert.match(list[0], /全部店铺（\$\{shops\.length\} 家）/, '页签内店铺下拉缺少「全部店铺」选项');
+  assert.ok(picker.includes("'tiktokPromotionsSelect'"), '自定义店铺选择器未覆盖店铺活动页下拉');
+  assert.ok(ui.includes('全部店铺'), '店铺活动页缺少全部店铺文案');
+  assert.ok(ui.includes('mergeShopData'), '店铺活动页缺少跨店汇总逻辑');
+  assert.match(ui, /Promise\.allSettled/, '全部店铺应并发汇总各店数据');
+});
+
+test('全部店铺模式并发汇总各店活动并回填所属店铺（vm）', async () => {
+  const vm = require('node:vm');
+  const source = read('web/tiktok-promotions-ui-v1.js');
+  const nodes = new Map();
+  const makeNode = () => ({
+    innerHTML: '', textContent: '', value: '', disabled: false, onclick: null,
+    classList: { add() {}, remove() {}, toggle() {}, contains() { return false; } },
+    addEventListener() {}, querySelector() { return null; },
+    querySelectorAll() { return []; }, setAttribute() {},
+  });
+  const requests = [];
+  const document = {
+    getElementById(id) { if (!nodes.has(id)) nodes.set(id, makeNode()); return nodes.get(id); },
+    querySelectorAll() { return []; },
+    addEventListener() {},
+  };
+  const fetch = async url => {
+    const text = String(url);
+    requests.push(text);
+    if (text.endsWith('/tiktok/shops')) {
+      return { ok: true, json: async () => ({ shops: [
+        { shopId: 's1', displayName: 'Shop A', countryCode: 'MY' },
+        { shopId: 's2', displayName: 'Shop B', countryCode: 'TH' },
+      ] }) };
+    }
+    if (text.endsWith('/detail')) {
+      return { ok: true, json: async () => ({ data: { id: 'a1', products: [] } }) };
+    }
+    if (text.endsWith('/tiktok/shops/s1/promotions')) {
+      return { ok: true, json: async () => ({
+        activities: [{ id: 'a1', title: 'A 活动', status: 'ONGOING', beginTime: '2026-12-01', endTime: '2026-12-10' }],
+        coupons: [{ id: 'c1', title: 'A 券', status: 'ONGOING' }],
+        summary: { syncedAt: '2026-12-20T00:00:00Z' },
+        meta: [{ dataset: 'promotionActivities', lastCode: null }],
+      }) };
+    }
+    if (text.endsWith('/tiktok/shops/s2/promotions')) {
+      return { ok: true, json: async () => ({
+        activities: [{ id: 'a1', title: 'B 活动', status: 'NOT_START', beginTime: '2026-12-05', endTime: '2026-12-15' }],
+        coupons: [{ id: 'c2', title: 'B 券', status: 'EXPIRED' }],
+        summary: { syncedAt: '2026-12-21T00:00:00Z' },
+        meta: [{ dataset: 'promotionCoupons', lastCode: '105005' }],
+      }) };
+    }
+    return { ok: false, status: 404, statusText: 'Not Found', json: async () => ({ message: 'not found' }) };
+  };
+  const window = {};
+  const sandbox = {
+    window, document, fetch, console, URLSearchParams,
+    Event: class {}, Blob: class {}, URL: { createObjectURL: () => '', revokeObjectURL() {} },
+  };
+  vm.createContext(sandbox);
+  vm.runInContext(source, sandbox, { filename: 'tiktok-promotions-ui-v1.js' });
+  const api = window.TikTokPromotionsUI;
+  await api.render({ shopId: '' });
+  assert.equal(api.state.shopId, '', '空 shopId 代表全部店铺');
+  assert.deepEqual(
+    requests.filter(url => url.endsWith('/promotions')).sort(),
+    ['/api/shopee-analytics/tiktok/shops/s1/promotions', '/api/shopee-analytics/tiktok/shops/s2/promotions'],
+    '全部店铺模式必须逐店拉取促销与优惠券',
+  );
+  const data = api.state.data;
+  assert.equal(data.activities.length, 2, '两店活动应合并');
+  assert.equal(data.coupons.length, 2, '两店优惠券应合并');
+  assert.equal(Array.from(data.activities).map(row => row.shopId).sort().join(','), 's1,s2', '每行要标注所属店铺');
+  assert.equal(data.summary.activityCount, 2);
+  assert.equal(data.summary.couponCount, 2);
+  assert.equal(data.summary.syncedAt, '2026-12-21T00:00:00Z', '最近同步时间取所有店铺最新值');
+  assert.equal(data.meta.some(m => m.shopId === 's2' && m.lastCode === '105005'), true, '同步受限信息应带店铺标识');
+  // 相同活动 ID 来自不同店铺：补全详情的请求必须发往该活动所属店铺。
+  const host = document.getElementById('tiktokPromoDiscountRows');
+  assert.equal(typeof host.onclick, 'function', '表格应绑定点击事件');
+  host.onclick({ target: { closest: sel => (sel === '[data-promo-fetch]' ? { dataset: { promoFetch: 's2:a1' } } : null) } });
+  await new Promise(resolve => setTimeout(resolve, 0));
+  assert.ok(nodes.get('tiktokPromoDiscountRows').innerHTML !== undefined);
+  assert.ok(requests.some(url => url.includes('/tiktok/shops/s2/promotions/a1/detail')),
+    '补全详情应按活动所属店铺（s2）发起请求');
+});

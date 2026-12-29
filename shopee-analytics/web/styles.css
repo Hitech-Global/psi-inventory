@@ -7349,6 +7349,12 @@ body[data-view="status"] #view-status .domain-summary-items{
   height:30px;min-width:240px;border:1px solid #d9dce2;border-radius:8px;padding:0 10px;
   font-size:12px;color:#1d2939;background:#fff;
 }
+/* 店铺下拉换成自定义组件（带国家 / 店铺类型小字）后，保持与原生下拉一致的尺寸。 */
+#view-tiktok-promotions .tk-promo-shopbar .sp-select{display:inline-flex;min-width:240px}
+#view-tiktok-promotions .tk-promo-shopbar .sp-trigger{
+  height:30px;min-width:240px;max-width:360px;border-color:#d9dce2;border-radius:8px;
+  padding:0 26px 0 10px;font-size:12px;color:#1d2939;
+}
 #view-tiktok-promotions .tk-promo-shopbar .primary{
   height:30px;border:0;border-radius:8px;font-size:12px;padding:0 14px;
 }

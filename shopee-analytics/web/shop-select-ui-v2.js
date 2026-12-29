@@ -21,7 +21,8 @@
   const PICKER_IDS = [
     'shopSelect',
     'tiktokShopSelect', 'tiktokOrdersSelect', 'tiktokProductsSelect', 'tiktokStoreSelect',
-    'tiktokAdsDiagnosisSelect', 'tiktokHealthSelect', 'tiktokCreatorsSelect', 'tiktokFunnelSelect',
+    'tiktokAdsDiagnosisSelect', 'tiktokHealthSelect', 'tiktokCreatorsSelect',
+    'tiktokPromotionsSelect', 'tiktokFunnelSelect', 'tiktokOpenApiSelect',
     'adGroupTargetShop', 'shopTrafficTargetShop', 'sellerCentreAdShop',
   ];
   const SELECTOR = ['select[data-shop-picker]', ...PICKER_IDS.map(id => '#' + id)].join(',');
