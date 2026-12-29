@@ -108,15 +108,15 @@ function lazyLoadScript(src) {
 }
 // 视图 → 需要按需加载的模块（仅在进入对应视图时加载）。
 const VIEW_MODULES = Object.freeze({
-  tiktok: ['/tiktok-ui-v1.js'],
-  'tiktok-orders': ['/tiktok-ui-v1.js'],
-  'tiktok-products': ['/tiktok-ui-v1.js'],
-  'tiktok-store': ['/tiktok-ui-v1.js'],
+  tiktok: ['/tiktok-ui-v1.js?v=20261229-tiktok-orders-layout-v1'],
+  'tiktok-orders': ['/tiktok-ui-v1.js?v=20261229-tiktok-orders-layout-v1'],
+  'tiktok-products': ['/tiktok-ui-v1.js?v=20261229-tiktok-orders-layout-v1'],
+  'tiktok-store': ['/tiktok-ui-v1.js?v=20261229-tiktok-orders-layout-v1'],
   // 改 tiktok-marketing-extras-ui-v1.js 时必须同步 bump 这里的 ?v=（懒加载不吃 versionLocalAssets）
-  'tiktok-ads': ['/tiktok-ui-v1.js', '/tiktok-marketing-extras-ui-v1.js?v=20261228-marketing-extras-v1'],
-  'tiktok-health': ['/tiktok-ui-v1.js'],
-  'tiktok-creators': ['/tiktok-ui-v1.js'],
-  'tiktok-funnel': ['/tiktok-ui-v1.js'],
+  'tiktok-ads': ['/tiktok-ui-v1.js?v=20261229-tiktok-orders-layout-v1', '/tiktok-marketing-extras-ui-v1.js?v=20261228-marketing-extras-v1'],
+  'tiktok-health': ['/tiktok-ui-v1.js?v=20261229-tiktok-orders-layout-v1'],
+  'tiktok-creators': ['/tiktok-ui-v1.js?v=20261229-tiktok-orders-layout-v1'],
+  'tiktok-funnel': ['/tiktok-ui-v1.js?v=20261229-tiktok-orders-layout-v1'],
   'tiktok-promotions': ['/tiktok-promotions-ui-v1.js'],
   'tiktok-openapi': ['/tiktok-openapi-ui-v1.js'],
 });
@@ -4117,7 +4117,10 @@ async function loadTikTokOrders() {
     if (startInput?.value) params.set('start_date', startInput.value);
     if (endInput?.value) params.set('end_date', endInput.value);
     if (tiktokOrdersState.status) params.set('status', tiktokOrdersState.status);
-    const search = ($('#tiktokOrdersSearch')?.value || '').trim();
+    const searchInput = tiktokOrdersState.tab === 'stats'
+      ? $('#tiktokOrdersListSearch')
+      : $('#tiktokOrdersSearch');
+    const search = (searchInput?.value || '').trim();
     if (search) params.set('q', search);
     params.set('page', String(tiktokOrdersState.page));
     params.set('page_size', String(tiktokOrdersState.pageSize));
@@ -4134,6 +4137,10 @@ async function loadTikTokOrders() {
     tiktokOrdersState.statuses = Array.isArray(data.statuses) ? data.statuses : [];
     if (tiktokOrdersState.status && !tiktokOrdersState.statuses.includes(tiktokOrdersState.status)) {
       tiktokOrdersState.status = '';
+    }
+    const shopNames = new Map((state.tiktokShops || []).map(shop => [String(shop.shopId), shop.shopName || shop.name || `[TikTok] Shop ${shop.shopId}`]));
+    for (const row of Array.isArray(data.rows) ? data.rows : []) {
+      row.shopName = shopNames.get(String(row.shopId)) || row.shopName || '';
     }
     // 同步按钮只对超管显示 —— 后端在 canSync 里给了答案。
     const syncBtn = $('#tiktokOrdersSyncBtn');
@@ -4236,7 +4243,13 @@ async function refreshTikTokOrders() {
 
 function switchTikTokOrdersTab(tab) {
   if (!['stats', 'regions', 'manage'].includes(tab)) return;
+  const previousTab = tiktokOrdersState.tab;
   tiktokOrdersState.tab = tab;
+  if (previousTab !== tab && (previousTab === 'stats' || previousTab === 'manage') && (tab === 'stats' || tab === 'manage')) {
+    const source = previousTab === 'stats' ? $('#tiktokOrdersListSearch') : $('#tiktokOrdersSearch');
+    const target = tab === 'stats' ? $('#tiktokOrdersListSearch') : $('#tiktokOrdersSearch');
+    if (source && target) target.value = source.value || '';
+  }
   $$('#tiktokOrdersTabs [data-tiktok-orders-tab]').forEach(button => {
     const active = button.dataset.tiktokOrdersTab === tab;
     button.classList.toggle('active', active);
@@ -6760,7 +6773,16 @@ $('#funnelProductsGroupToggle')?.addEventListener('click', () => {
     tiktokOrdersState.page += 1;
     loadTikTokOrders().catch(() => {});
   });
-  // 按状态表：点一个状态后切到订单管理，只显示该状态。
+  $('#tiktokOrdersListPrevBtn')?.addEventListener('click', () => {
+    if (tiktokOrdersState.page <= 1) return;
+    tiktokOrdersState.page -= 1;
+    loadTikTokOrders().catch(() => {});
+  });
+  $('#tiktokOrdersListNextBtn')?.addEventListener('click', () => {
+    tiktokOrdersState.page += 1;
+    loadTikTokOrders().catch(() => {});
+  });
+  // 按状态表：点一个状态后筛选下方订单明细。
   $('#tiktokOrdersStatusTable')?.addEventListener('click', (event) => {
     const button = event.target && typeof event.target.closest === 'function'
       ? event.target.closest('.orders-status-filter') : null;
@@ -6768,8 +6790,8 @@ $('#funnelProductsGroupToggle')?.addEventListener('click', () => {
     const status = button.dataset.status || '';
     tiktokOrdersState.status = tiktokOrdersState.status === status ? '' : status;
     tiktokOrdersState.page = 1;
-    switchTikTokOrdersTab('manage');
     loadTikTokOrders().catch(() => {});
+    $('#tiktokOrdersListPanel')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   });
   $('#tiktokOrdersManageStatusTabs')?.addEventListener('click', (event) => {
     const button = event.target && typeof event.target.closest === 'function'
@@ -6786,11 +6808,42 @@ $('#funnelProductsGroupToggle')?.addEventListener('click', () => {
   $('#tiktokOrdersManageResetBtn')?.addEventListener('click', () => {
     tiktokOrdersState.status = '';
     tiktokOrdersState.page = 1;
-    const search = $('#tiktokOrdersSearch');
-    if (search) search.value = '';
+    for (const id of ['tiktokOrdersSearch', 'tiktokOrdersListSearch']) {
+      const search = $('#' + id);
+      if (search) search.value = '';
+    }
+    loadTikTokOrders().catch(() => {});
+  });
+  $('#tiktokOrdersListQueryBtn')?.addEventListener('click', () => {
+    tiktokOrdersState.page = 1;
+    loadTikTokOrders().catch(() => {});
+  });
+  $('#tiktokOrdersListResetBtn')?.addEventListener('click', () => {
+    tiktokOrdersState.status = '';
+    tiktokOrdersState.page = 1;
+    for (const id of ['tiktokOrdersSearch', 'tiktokOrdersListSearch']) {
+      const search = $('#' + id);
+      if (search) search.value = '';
+    }
+    loadTikTokOrders().catch(() => {});
+  });
+  $('#tiktokOrdersListStatus')?.addEventListener('change', (event) => {
+    tiktokOrdersState.status = event.target.value || '';
+    tiktokOrdersState.page = 1;
+    loadTikTokOrders().catch(() => {});
+  });
+  $('#tiktokOrdersListSearch')?.addEventListener('keydown', (event) => {
+    if (event.key !== 'Enter') return;
+    tiktokOrdersState.page = 1;
     loadTikTokOrders().catch(() => {});
   });
   // 订单号 / 查看详情点击 → 订单详情弹窗。
+  $('#tiktokOrdersListPanel')?.addEventListener('click', (event) => {
+    const button = event.target && typeof event.target.closest === 'function'
+      ? event.target.closest('.tiktok-order-link') : null;
+    if (!button) return;
+    window.TikTokUI?.openTikTokOrderDetail(button.dataset.orderId || '');
+  });
   $('#tiktokOrdersManageList')?.addEventListener('click', (event) => {
     const button = event.target && typeof event.target.closest === 'function'
       ? event.target.closest('.tiktok-order-link') : null;
@@ -6932,12 +6985,14 @@ $('#adGroupDropzone').addEventListener('drop', event => { state.adGroupFiles = A
 window.addEventListener('load', () => {
   window.FxUi?.mountAll?.();
   // PageSize 脚本排在 app.js 后面，等 load 之后再读，避免 defer 顺序陷阱。
-  window.PageSize?.mount('#tiktokOrdersPageSize', tiktokOrdersState.pageSize, (next) => {
+  const mountTikTokOrdersPageSize = (next) => {
     if (!window.PageSize?.isAllowed(next) || Number(next) === tiktokOrdersState.pageSize) return;
     tiktokOrdersState.pageSize = Number(next);
     tiktokOrdersState.page = 1;
     loadTikTokOrders().catch(() => {});
-  });
+  };
+  window.PageSize?.mount('#tiktokOrdersPageSize', tiktokOrdersState.pageSize, mountTikTokOrdersPageSize);
+  window.PageSize?.mount('#tiktokOrdersListPageSize', tiktokOrdersState.pageSize, mountTikTokOrdersPageSize);
   window.FxUi?.mountSwitcher();
   window.FxUi?.mountSwitcher('#fxSettingsMode');
   window.FxUi?.mountSwitcher('#fxModeSwitchTikTok', '#fxModeHintTikTok');

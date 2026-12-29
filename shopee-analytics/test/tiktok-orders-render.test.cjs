@@ -101,7 +101,7 @@ const PAYLOAD = {
   },
   byCurrency: [{ currency: 'UNKNOWN', amount: 555847153, orders: 2546, paidOrders: 2079, averageOrderValue: 267362.75 }],
   byStatus: [
-    { status: 'DELIVERED', currency: 'UNKNOWN', orders: 996, amount: 259808319 },
+    { status: 'DELIVERED', currency: 'MYR', orders: 996, amount: 259808319 },
     { status: 'COMPLETED', currency: 'UNKNOWN', orders: 905, amount: 246428150 },
     { status: 'CANCELLED', currency: 'UNKNOWN', orders: 467, amount: 132253596 },
   ],
@@ -112,6 +112,8 @@ const PAYLOAD = {
   rows: [
     {
       orderId: '587803196669003452',
+      shopId: '7496151954588993629',
+      shopName: '[TikTok] Shop 7496151954588993629',
       orderStatus: 'CANCELLED',
       attributionBasis: 'order',
       channel: 'SHOP',
@@ -119,6 +121,8 @@ const PAYLOAD = {
       countryCode: 'MY',
       exchangeRate: 0.68,
       orderDate: '2026-12-14',
+      createdAt: '2026-12-14T08:30:00.000Z',
+      updatedAt: '2026-12-14T09:15:00.000Z',
       units: 1,
       gmvOrderTotal: 274464,
       gmvSubtotal: 274464,
@@ -182,6 +186,8 @@ assert.doesNotMatch(statusHtml, /class="empty"/, '有数据时按状态表不能
 //   那是内部的占位值，用户看不懂；Shopee 订单页也是用「—」表示没有。
 assert.doesNotMatch(statusHtml, /UNKNOWN/, '页面上不该出现 UNKNOWN 这种内部占位值');
 assert.match(statusHtml, /—/, '币种未知时要用「—」占位');
+assert.match(statusHtml, /orders-status-group-row/, '按状态表要按国家显示分组头');
+assert.match(statusHtml, /马来西亚/, '国家分组头要显示国家名称');
 
 // ---------------------------------------------------------------------------
 // ② 按天汇总表
@@ -197,7 +203,20 @@ assert.doesNotMatch(dayHtml, /class="empty"/, '有数据时按天表不能是空
 assert.doesNotMatch(dayHtml, /UNKNOWN/, '页面上不该出现 UNKNOWN 这种内部占位值');
 
 // ---------------------------------------------------------------------------
-// ③ 订单管理卡片（与 Shopee 同款布局）
+// ③ 统计页订单明细表（与参考截图 / Shopee 统计页同款）
+// ---------------------------------------------------------------------------
+const listTableHtml = byId('tiktokOrdersListTable').innerHTML;
+assert.match(listTableHtml, /587803196669003452/, '订单明细表要列出订单号');
+assert.match(listTableHtml, /587803196669003453/, '订单明细表要列出第二笔订单');
+assert.match(listTableHtml, /tiktok-order-link/, '订单号要可点击打开详情');
+assert.match(listTableHtml, /2026-12-14 08:30/, '下单时间要显示到分钟');
+assert.match(listTableHtml, /2026-12-14 09:15/, '更新时间要显示到分钟');
+assert.match(listTableHtml, /Shop 7496151954588993629/, '店铺列要显示店铺');
+assert.match(listTableHtml, /马来西亚/, '国家列要显示国家标签');
+assert.doesNotMatch(listTableHtml, /class="empty"/, '有数据时订单明细表不能是空态');
+
+// ---------------------------------------------------------------------------
+// ④ 订单管理卡片（与 Shopee 同款布局）
 // ---------------------------------------------------------------------------
 const bodyHtml = byId('tiktokOrdersManageList').innerHTML;
 assert.match(bodyHtml, /587803196669003452/, '订单卡片要列出订单号');
@@ -213,6 +232,8 @@ assert.doesNotMatch(bodyHtml, /class="orders-manage-empty"/, '有数据时订单
 renderOrders({ ...PAYLOAD, total: 0, rows: [], byStatus: [], byDay: [] });
 assert.match(byId('tiktokOrdersManageList').innerHTML, /没有订单/,
   '没有订单时要说清楚是空区间');
+assert.match(byId('tiktokOrdersListTable').innerHTML, /没有订单/,
+  '统计页订单明细表也要显示空态');
 
 // ---------------------------------------------------------------------------
 // ④ 点击订单号 → 订单详情
@@ -247,6 +268,9 @@ assert.match(byId('tiktokOrdersManageInfo').textContent, /第 1 \/ 510 页/,
   '分页信息要给出总页数');
 assert.strictEqual(byId('tiktokOrdersPrevBtn').disabled, true, '第 1 页的「上一页」要禁用');
 assert.strictEqual(byId('tiktokOrdersNextBtn').disabled, false, '还有下一页时「下一页」不能禁用');
+assert.match(byId('tiktokOrdersListInfo').textContent, /共 2,?546 笔/, '统计页订单明细要显示总笔数');
+assert.strictEqual(byId('tiktokOrdersListPrevBtn').disabled, true, '统计页第 1 页的「上一页」要禁用');
+assert.strictEqual(byId('tiktokOrdersListNextBtn').disabled, false, '统计页还有下一页时「下一页」不能禁用');
 
 const blobs = [];
 global.Blob = class { constructor(parts) { this.content = parts.join(''); blobs.push(this.content); } };

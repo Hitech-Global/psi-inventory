@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="google" content="notranslate">
   <title>电商运营系统</title>
-  <link rel="stylesheet" href="/styles.css?v=20261229-shopee-nav-order-v1&status-hig=1&status-single=1&status-merged=1&status-history=1&status-center=1&status-detail-fix=1&status-shop-detail=1&status-detail-modal=1">
+  <link rel="stylesheet" href="/styles.css?v=20261229-tiktok-orders-layout-v1">
   <link rel="stylesheet" href="/platform-connections-console.css?v=20261225-topbar-bell-v17">
   <link rel="stylesheet" href="/overview-dashboard.css?v=20261228-overview-dashboard-v1">
 </head>
@@ -15,7 +15,7 @@
        于是出过这样的事：服务端早就改好，页面还在用旧的那份，
        读者按按钮看到的是几天前的提示，还以为没改好。
        HTML 通常不被这样缓存，所以这个标记多半是最新的那一份。 -->
-  <meta name="app-script-revision" content="20261228-frontend-density-v1">
+  <meta name="app-script-revision" content="20261229-tiktok-orders-layout-v1">
   <div class="shell app-layout">
     <aside class="sidebar" aria-label="主导航">
       <div class="sidebar-brand">
@@ -1954,7 +1954,7 @@
         <section class="panel">
           <div class="apps-head">
             <h3>按状态</h3>
-            <p>点一个状态，订单管理卡片就只看该状态。金额是该状态自己的金额，取消订单金额不计入营业额。</p>
+            <p>按国家分组，组头是该国家的合计。点一个状态，下方订单明细就只看该状态；金额是该状态自己的金额，取消订单金额不计入营业额。</p>
           </div>
           <div class="apps-table-wrap">
             <table class="apps-table">
@@ -1978,10 +1978,40 @@
                 <th scope="col">日期</th><th scope="col">国家</th><th scope="col">币种</th><th scope="col">订单数</th>
                 <th scope="col">已付款</th><th scope="col">已取消</th><th scope="col">营业额</th><th scope="col">量</th>
               </tr></thead>
-              <tbody id="tiktokOrdersDayTable"><tr><td class="empty" colspan="8">等待加载数据。</td></tr></tbody>
-            </table>
+            <tbody id="tiktokOrdersDayTable"><tr><td class="empty" colspan="8">等待加载数据。</td></tr></tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="panel" id="tiktokOrdersListPanel">
+        <div class="apps-head">
+          <h3>订单明细</h3>
+          <p id="tiktokOrdersListInfo">等待加载数据。</p>
+          <button id="tiktokOrdersListResetBtn" class="ghost filter-reset-btn" type="button" title="清除状态与搜索筛选并回到第 1 页">重置</button>
+        </div>
+        <div class="orders-manage-toolbar tiktok-orders-list-toolbar">
+          <div class="orders-manage-search">
+            <input id="tiktokOrdersListSearch" type="search" placeholder="搜索订单号 / 商品名 / 商品ID" aria-label="搜索 TikTok 订单明细">
+            <select id="tiktokOrdersListStatus" class="apps-brand-filter" aria-label="订单明细状态"><option value="">全部状态</option></select>
+            <button id="tiktokOrdersListQueryBtn" class="primary" type="button">查询</button>
           </div>
-        </section>
+        </div>
+        <div class="apps-table-wrap">
+          <table class="apps-table tiktok-orders-list-table">
+            <thead><tr>
+              <th scope="col">国家</th><th scope="col">订单号</th><th scope="col">店铺</th>
+              <th scope="col">状态</th><th scope="col">下单时间</th><th scope="col">更新时间</th>
+              <th scope="col" class="num">金额</th><th scope="col" class="num">商品数</th><th scope="col" class="num">SKU 数</th>
+            </tr></thead>
+            <tbody id="tiktokOrdersListTable"><tr><td class="empty" colspan="9">等待加载数据。</td></tr></tbody>
+          </table>
+        </div>
+        <div class="panel-actions">
+          <span id="tiktokOrdersListPageSize" class="page-size-host"></span>
+          <button id="tiktokOrdersListPrevBtn" class="ghost" type="button">上一页</button>
+          <button id="tiktokOrdersListNextBtn" class="ghost" type="button">下一页</button>
+        </div>
+      </section>
       </div>
 
       <div id="tiktokOrdersRegionsPanel" class="hidden" data-tiktok-orders-panel="regions">

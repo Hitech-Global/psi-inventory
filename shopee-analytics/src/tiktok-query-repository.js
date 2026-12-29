@@ -134,6 +134,12 @@ function toDateString(value) {
   return String(value).slice(0, 10);
 }
 
+function toIsoFromUnixSeconds(value) {
+  const seconds = Number(value);
+  if (!Number.isFinite(seconds) || seconds <= 0) return null;
+  return new Date(seconds * 1000).toISOString();
+}
+
 /**
  * 把日期区间参数规整成 [startDate, endDate]。
  *
@@ -824,11 +830,14 @@ class TikTokQueryRepository {
     const pagedParams = [...listParams, limit, offset];
     const listResult = await this.pool.query(
       `SELECT order_id AS "orderId",
+              shop_id AS "shopId",
               order_status AS "orderStatus",
               attribution_basis AS "attributionBasis",
               channel,
               currency,
               order_date AS "orderDate",
+              raw_json->>'create_time' AS "createTime",
+              raw_json->>'update_time' AS "updateTime",
               units,
               gmv_order_total AS "gmvOrderTotal",
               gmv_subtotal AS "gmvSubtotal",
@@ -856,6 +865,7 @@ class TikTokQueryRepository {
       });
       return {
         orderId: row.orderId,
+        shopId: row.shopId,
         orderStatus: row.orderStatus,
         attributionBasis: row.attributionBasis,
         attributionLabel: BASIS_LABELS[row.attributionBasis] || BASIS_LABELS.unknown,
@@ -864,6 +874,8 @@ class TikTokQueryRepository {
         countryCode: money.countryCode,
         currencySource: money.source,
         orderDate: toDateString(row.orderDate),
+        createdAt: toIsoFromUnixSeconds(row.createTime),
+        updatedAt: toIsoFromUnixSeconds(row.updateTime),
         units: toNumber(row.units),
         gmvOrderTotal: toNumber(row.gmvOrderTotal),
         gmvSubtotal: toNumber(row.gmvSubtotal),
@@ -913,6 +925,10 @@ class TikTokQueryRepository {
       for (const row of rows) {
         row.items = byOrder.get(row.orderId) || [];
       }
+    }
+    for (const row of rows) {
+      row.itemCount = row.items.length;
+      row.skuCount = new Set(row.items.map(item => item.skuId || item.skuName).filter(Boolean)).size;
     }
 
     // ── 5. 组装汇总 ───────────────────────────────────────────────
@@ -972,6 +988,8 @@ class TikTokQueryRepository {
       total,
       page: currentPage,
       pageSize: limit,
+      q: search,
+      status: statusFilter,
       summary: {
         orders: ordersCount,
         paidOrders,

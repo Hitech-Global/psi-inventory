@@ -3835,6 +3835,15 @@ details.apps-advanced>.apps-note-line{margin:8px 2px 0}
 #view-tiktok-orders #tiktokOrdersSummary .kpi-revenue-row .kpi .value .fx-cny,
 #view-tiktok-orders #tiktokOrdersInsightsSummary .kpi-revenue-row .kpi .value .fx-cny{font-size:12px}
 #view-tiktok-orders #tiktokOrdersStatsPanel .orders-trend-panel{margin-top:10px}
+#tiktokOrdersListPanel{scroll-margin-top:12px}
+#tiktokOrdersListPanel .apps-head{position:relative}
+#tiktokOrdersListPanel .tiktok-orders-list-toolbar{margin:-4px 0 12px;padding:10px 12px;border:1px solid var(--line-soft);border-radius:10px;background:var(--surface-sunk)}
+#tiktokOrdersListPanel .orders-manage-search{flex:1;flex-wrap:wrap}
+#tiktokOrdersListPanel .orders-manage-search input{min-width:240px;flex:1 1 260px}
+#tiktokOrdersListPanel .orders-manage-search select{height:36px}
+#tiktokOrdersListPanel .tiktok-orders-list-table{min-width:1080px}
+#tiktokOrdersListPanel .tiktok-orders-list-table th,#tiktokOrdersListPanel .tiktok-orders-list-table td{white-space:nowrap}
+#tiktokOrdersListPanel .tiktok-orders-list-table td:nth-child(3){max-width:220px;overflow:hidden;text-overflow:ellipsis}
 
 /* ── 联盟营销：达人头像 / 内容封面 / 历史合作记录弹窗 ────────────── */
 .affiliate-avatar{

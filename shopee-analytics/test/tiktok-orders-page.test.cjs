@@ -189,6 +189,11 @@ function testOrderPage() {
     assert.match(html, new RegExp(`data-tiktok-orders-tab="${tab}"`), `缺少 TikTok 订单 ${tab} 页签`);
     assert.match(html, new RegExp(`data-tiktok-orders-panel="${tab}"`), `缺少 TikTok 订单 ${tab} 面板`);
   }
+  // 统计页顺序：KPI → 趋势 → 按状态 → 按天 → 订单明细，之后再是地区分布页签。
+  const listPanelIndex = html.indexOf('id="tiktokOrdersListPanel"');
+  const regionsPanelIndex = html.indexOf('id="tiktokOrdersRegionsPanel"');
+  assert.ok(listPanelIndex > html.indexOf('id="tiktokOrdersDayTable"') && listPanelIndex < regionsPanelIndex,
+    '订单明细表必须位于统计页按天表之后、地区分布页签之前');
   // 全量 KPI 组与 Shopee 共用渲染器，不能只保留有效订单组。
   assert.match(appSource, /ShopeeOrders\?\.renderSummary\?\.\(data, '#tiktokOrdersSummary'\)/);
   // 筛选条。
@@ -200,7 +205,10 @@ function testOrderPage() {
     'tiktokOrdersPrevBtn', 'tiktokOrdersNextBtn', 'tiktokOrdersManageInfo',
     'tiktokOrdersNotice', 'tiktokOrdersSummary', 'tiktokOrdersInsightsSummary',
     'tiktokOrdersTrend', 'tiktokOrdersRegionRankBody', 'tiktokOrdersManageList',
-    'tiktokOrdersManageStatusTabs',
+    'tiktokOrdersManageStatusTabs', 'tiktokOrdersListPanel', 'tiktokOrdersListTable',
+    'tiktokOrdersListInfo', 'tiktokOrdersListSearch', 'tiktokOrdersListStatus',
+    'tiktokOrdersListQueryBtn', 'tiktokOrdersListResetBtn',
+    'tiktokOrdersListPageSize', 'tiktokOrdersListPrevBtn', 'tiktokOrdersListNextBtn',
   ]) {
     assert.ok(html.includes(`id="${id}"`), `the orders view needs #${id}`);
   }
@@ -213,9 +221,17 @@ function testOrderPage() {
   assert.match(appSource, /orders\/stats/, 'TikTok 订单统计接口必须存在');
   assert.match(appSource, /orders\/regions/, 'TikTok 订单地区接口必须存在');
   assert.match(appSource, /renderRegions\([^\n]+'tiktok'/, 'TikTok 地区榜必须复用 Shopee 渲染组件');
+  assert.match(repositorySource, /shop_id AS "shopId"/, '订单明细要返回店铺 ID 以显示店铺名');
+  assert.match(repositorySource, /raw_json->>'create_time' AS "createTime"/, '订单明细要返回下单时间');
+  assert.match(repositorySource, /raw_json->>'update_time' AS "updateTime"/, '订单明细要返回更新时间');
+  assert.match(repositorySource, /row\.itemCount = row\.items\.length/, '订单明细要返回商品数');
+  assert.match(repositorySource, /row\.skuCount = new Set/, '订单明细要返回 SKU 数');
 
   // 渲染层。
   assert.match(uiSource, /function renderOrders\(/);
+  assert.match(uiSource, /function renderOrderListTable\(/);
+  assert.match(uiSource, /orders-status-group-row/, '按状态表要按国家分组');
+  assert.match(uiSource, /tiktokOrdersListTable/, '统计页要渲染订单明细表');
   assert.match(uiSource, /function exportOrdersCsv\(/);
   assert.match(uiSource, /renderOrders,\s*exportOrdersCsv/);
   // 防注入：所有**顶层**插值都要过 escapeHtml。

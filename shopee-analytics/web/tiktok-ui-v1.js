@@ -1830,6 +1830,37 @@
     RETURNED: '已退货',
   };
 
+  const ORDER_COUNTRY_LABELS = {
+    ID: '印度尼西亚', MY: '马来西亚', TH: '泰国', SG: '新加坡',
+    PH: '菲律宾', VN: '越南', CN: '中国', BR: '巴西', MX: '墨西哥',
+    RU: '俄罗斯', TW: '中国台湾',
+  };
+  const ORDER_CURRENCY_COUNTRIES = {
+    IDR: 'ID', MYR: 'MY', THB: 'TH', SGD: 'SG', PHP: 'PH', VND: 'VN',
+    CNY: 'CN', BRL: 'BR', MXN: 'MX', RUB: 'RU', TWD: 'TW',
+  };
+
+  function orderCountryCode(row) {
+    const direct = String(row?.countryCode || row?.shopCountryCode || '').trim().toUpperCase();
+    if (direct) return direct;
+    const currency = String(row?.currency || '').trim().toUpperCase();
+    return ORDER_CURRENCY_COUNTRIES[currency] || currentTikTokShopCountry() || '';
+  }
+
+  function orderCountryTag(row) {
+    const code = orderCountryCode(row);
+    const label = ORDER_COUNTRY_LABELS[code];
+    if (!label) return '<span class="orders-country-tag is-unknown"><b>?</b> 未标注</span>';
+    return `<span class="orders-country-tag" title="${escapeHtml(label)}"><b>${escapeHtml(code)}</b> ${escapeHtml(label)}</span>`;
+  }
+
+  function formatOrderDateTime(value) {
+    if (isMissing(value)) return MISSING;
+    const text = String(value);
+    if (/^\d{4}-\d{2}-\d{2}$/.test(text)) return text;
+    return text.replace('T', ' ').slice(0, 16);
+  }
+
   function orderStatusText(status) {
     if (!status) return MISSING;
     return ORDER_STATUS_TEXT[status] || status;
@@ -1917,7 +1948,7 @@
     host.classList.remove('hidden');
   }
 
-  /** 按状态表 —— 点一行筛选下面的订单明细（和 Shopee 订单页一致）。 */
+  /** 按状态表 —— 按国家分组，点一行筛选下方订单明细（和 Shopee 订单页一致）。 */
   function renderOrderStatusTable(payload) {
     const host = document.querySelector('#tiktokOrdersStatusTable');
     if (!host) return;
@@ -1927,28 +1958,49 @@
       return;
     }
     const active = (payload && payload.status) || '';
-    const country = currentTikTokShopCountry();
     const totalOrders = rows.reduce(function (sum, row) {
       return sum + (Number(row.orders) || 0);
     }, 0);
-    host.innerHTML = rows.map(function (row) {
-      const isActive = active && active === row.status;
-      const share = row.orders && totalOrders
-        ? ((row.orders / totalOrders) * 100).toFixed(1) + '%'
-        : MISSING;
-      return '<tr>'
-        + '<td>' + escapeHtml(country) + '</td>'
-        + '<td><button type="button" class="orders-status-filter'
-        + (isActive ? ' is-active' : '')
-        + '" data-status="' + escapeHtml(row.status) + '">'
-        + escapeHtml(orderStatusText(row.status)) + '</button></td>'
-        // ★ 币种拿不到时显示「—」，**不要把 UNKNOWN 摆到页面上** ——
-        //   那是内部的占位值，用户看不懂；Shopee 订单页也是用「—」表示没有。
-        + '<td>' + escapeHtml(row.currency && row.currency !== 'UNKNOWN' ? row.currency : MISSING) + '</td>'
-        + '<td class="num">' + escapeHtml(formatNumber(row.orders)) + '</td>'
-        + '<td class="num">' + fxMoneyHtml(row.amount, row.currency, row.amountCny) + '</td>'
-        + '<td class="num">' + escapeHtml(share) + '</td>'
-        + '</tr>';
+    const groups = new Map();
+    for (const row of rows) {
+      const code = orderCountryCode(row) || '__unknown__';
+      if (!groups.has(code)) groups.set(code, []);
+      groups.get(code).push(row);
+    }
+    const ordered = [...groups.entries()].sort((a, b) => {
+      const sum = list => list.reduce((value, row) => value + (Number(row.orders) || 0), 0);
+      return sum(b[1]) - sum(a[1]);
+    });
+    host.innerHTML = ordered.map(function ([code, groupRows]) {
+      const groupOrders = groupRows.reduce((sum, row) => sum + (Number(row.orders) || 0), 0);
+      const groupCny = groupRows.reduce((sum, row) => {
+        const value = Number(row.amountCny);
+        return sum + (Number.isFinite(value) ? value : 0);
+      }, 0);
+      const hasCny = groupRows.some(row => row.amountCny !== null && row.amountCny !== undefined && Number.isFinite(Number(row.amountCny)));
+      const head = '<tr class="orders-status-group-row"><td colspan="6"><div class="orders-status-group">'
+        + (code === '__unknown__' ? '—' : orderCountryTag({ countryCode: code }))
+        + '<span class="orders-status-group-meta">合计 ' + escapeHtml(formatNumber(groupOrders)) + ' 单'
+        + (hasCny ? ' · 折人民币 ¥' + escapeHtml(formatNumber(groupCny)) : '')
+        + '</span></div></td></tr>';
+      const body = groupRows.map(function (row) {
+        const isActive = active && active === row.status;
+        const share = row.orders && totalOrders
+          ? ((row.orders / totalOrders) * 100).toFixed(1) + '%'
+          : MISSING;
+        return '<tr>'
+          + '<td>' + orderCountryTag(row) + '</td>'
+          + '<td><button type="button" class="orders-status-filter'
+          + (isActive ? ' is-active' : '')
+          + '" data-status="' + escapeHtml(row.status) + '">'
+          + escapeHtml(orderStatusText(row.status)) + '</button></td>'
+          + '<td>' + escapeHtml(row.currency && row.currency !== 'UNKNOWN' ? row.currency : MISSING) + '</td>'
+          + '<td class="num">' + escapeHtml(formatNumber(row.orders)) + '</td>'
+          + '<td class="num">' + fxMoneyHtml(row.amount, row.currency, row.amountCny) + '</td>'
+          + '<td class="num">' + escapeHtml(share) + '</td>'
+          + '</tr>';
+      }).join('');
+      return head + body;
     }).join('');
   }
 
@@ -2033,33 +2085,81 @@
       + '<div class="order-card-count">共 ' + escapeHtml(formatNumber(items.length)) + ' 种 · ' + escapeHtml(formatNumber(units)) + ' 件</div></aside></div></article>';
   }
 
+  /** 统计页订单明细表 —— 与参考截图 / Shopee 订单统计页一致。 */
+  function renderOrderListTable(payload) {
+    const host = document.querySelector('#tiktokOrdersListTable');
+    if (!host) return;
+    const rows = (payload && payload.rows) || [];
+    host.innerHTML = rows.length ? rows.map(function (row) {
+      const items = Array.isArray(row.items) ? row.items : [];
+      const skuCount = new Set(items.map(item => item.skuId || item.skuName).filter(Boolean)).size;
+      const currency = row.currency && row.currency !== 'UNKNOWN' ? row.currency : '';
+      return '<tr>'
+        + '<td>' + orderCountryTag(row) + '</td>'
+        + '<td class="mono"><button type="button" class="orders-detail-link tiktok-order-link" data-order-id="'
+        + escapeHtml(row.orderId || '') + '" title="查看订单明细">' + escapeHtml(row.orderId || '') + '</button></td>'
+        + '<td>' + escapeHtml(row.shopName || currentTikTokShopName() || MISSING) + '</td>'
+        + '<td class="orders-status-cell"><span class="pill ' + escapeHtml(orderStatusTone(row.orderStatus)) + '">'
+        + escapeHtml(orderStatusText(row.orderStatus)) + '</span></td>'
+        + '<td>' + escapeHtml(formatOrderDateTime(row.createdAt || row.orderDate)) + '</td>'
+        + '<td>' + escapeHtml(formatOrderDateTime(row.updatedAt || row.syncedAt || row.orderDate)) + '</td>'
+        + '<td class="num">' + fxMoneyHtml(row.gmvOrderTotal, currency, row.gmvOrderTotalCny) + '</td>'
+        + '<td class="num">' + escapeHtml(formatNumber(items.length)) + '</td>'
+        + '<td class="num">' + escapeHtml(formatNumber(skuCount)) + '</td>'
+        + '</tr>';
+    }).join('') : '<tr><td class="empty" colspan="9">当前筛选 / 搜索条件下没有订单。</td></tr>';
+
+    const statusSelect = document.querySelector('#tiktokOrdersListStatus');
+    if (statusSelect) {
+      const statuses = Array.isArray(payload?.statuses) ? payload.statuses : [];
+      const active = (payload && payload.status) || '';
+      statusSelect.innerHTML = '<option value="">全部状态</option>' + statuses.map(function (status) {
+        return '<option value="' + escapeHtml(status) + '"' + (status === active ? ' selected' : '') + '>'
+          + escapeHtml(orderStatusText(status)) + '</option>';
+      }).join('');
+    }
+    const search = String(payload?.q || '').trim();
+    const listSearch = document.querySelector('#tiktokOrdersListSearch');
+    const manageSearch = document.querySelector('#tiktokOrdersSearch');
+    if (listSearch && document.activeElement !== listSearch) listSearch.value = search;
+    if (manageSearch && document.activeElement !== manageSearch) manageSearch.value = search;
+  }
+
   /** 订单管理 —— 与 Shopee 相同的卡片式布局。 */
   function renderOrderList(payload) {
     const host = document.querySelector('#tiktokOrdersManageList');
-    if (!host) return;
     const rows = (payload && payload.rows) || [];
     const shopName = currentTikTokShopName();
-    host.innerHTML = rows.length
-      ? rows.map(function (row) { return renderOrderCard(row, shopName); }).join('')
-      : '<div class="orders-manage-empty">当前筛选 / 搜索条件下没有订单。</div>';
+    if (host) {
+      host.innerHTML = rows.length
+        ? rows.map(function (row) { return renderOrderCard(row, row.shopName || shopName); }).join('')
+        : '<div class="orders-manage-empty">当前筛选 / 搜索条件下没有订单。</div>';
+    }
+    renderOrderListTable(payload);
 
     const total = Number(payload && payload.total) || 0;
     const page = Number(payload && payload.page) || 1;
     const pageSize = Number(payload && payload.pageSize) || 50;
     const pages = pageSize > 0 ? Math.max(1, Math.ceil(total / pageSize)) : 1;
     const active = (payload && payload.status) || '';
-    const search = (document.querySelector('#tiktokOrdersSearch')?.value || '').trim();
-    const info = document.querySelector('#tiktokOrdersManageInfo');
-    if (info) {
-      const bits = ['共 ' + formatNumber(total) + ' 笔', '第 ' + page + ' / ' + pages + ' 页'];
-      if (active) bits.push('状态：' + orderStatusText(active));
-      if (search) bits.push('搜索：「' + search + '」');
-      info.textContent = bits.join(' · ');
+    const search = String(payload?.q || '').trim();
+    const bits = ['共 ' + formatNumber(total) + ' 笔', '第 ' + page + ' / ' + pages + ' 页'];
+    if (active) bits.push('状态：' + orderStatusText(active));
+    if (search) bits.push('搜索：「' + search + '」');
+    const infoText = bits.join(' · ');
+    const listInfo = document.querySelector('#tiktokOrdersListInfo');
+    const manageInfo = document.querySelector('#tiktokOrdersManageInfo');
+    if (listInfo) listInfo.textContent = infoText;
+    if (manageInfo) manageInfo.textContent = infoText;
+    for (const [prevId, nextId] of [
+      ['tiktokOrdersListPrevBtn', 'tiktokOrdersListNextBtn'],
+      ['tiktokOrdersPrevBtn', 'tiktokOrdersNextBtn'],
+    ]) {
+      const prev = document.querySelector('#' + prevId);
+      const next = document.querySelector('#' + nextId);
+      if (prev) prev.disabled = page <= 1;
+      if (next) next.disabled = page >= pages;
     }
-    const prev = document.querySelector('#tiktokOrdersPrevBtn');
-    const next = document.querySelector('#tiktokOrdersNextBtn');
-    if (prev) prev.disabled = page <= 1;
-    if (next) next.disabled = page >= pages;
     renderOrderStatusTabs(payload);
   }
 
@@ -2456,8 +2556,10 @@
       // 缺货判定：stockTotal 为 0（或缺失）视为缺货。
       const isOos = !isMissing(row.stockTotal) && Number(row.stockTotal) === 0;
       const skuCount = Number(row.skuCount) || 0;
-      // 类目：TikTok 只有 categoryId，无名称。
-      const categoryLabel = row.categoryId ? `类目 ${escapeHtml(row.categoryId)}` : MISSING;
+      // 类目：优先显示 productDetail 的类目名称（categoryName），无详情时回退「类目 <ID>」。
+      const categoryLabel = row.categoryName
+        ? escapeHtml(row.categoryName)
+        : (row.categoryId ? `类目 ${escapeHtml(row.categoryId)}` : MISSING);
       const statusToneMap = { ACTIVATE: 'normal', DRAFT: 'warn', DELETED: 'muted' };
       const statusToneVal = statusToneMap[String(row.status || '').toUpperCase()] || 'neutral';
       const rowClass = isOos ? 'pm-row pm-row-danger' : 'pm-row';
@@ -2479,7 +2581,7 @@
         <td class="pm-num pm-col-promotion">${MISSING}</td>
         <td class="pm-col-period">${MISSING}</td>
         <td class="pm-num pm-col-stock">${metric('库存合计', formatNumber(row.stockTotal), '同一商品下全部 SKU 的库存合计', isOos ? 'danger' : '')}${isOos ? '<small class="pm-text-danger">缺货</small>' : ''}</td>
-        <td class="pm-col-sales">${metric('销量', MISSING, 'TikTok 商品接口（Product Basic）不返回销量')}${metric('销售额', MISSING, 'TikTok 商品接口（Product Basic）不返回销售额')}${metric('浏览', MISSING, 'TikTok 商品接口（Product Basic）不返回浏览量')}</td>
+        <td class="pm-col-sales">${metric('销量', isMissing(row.unitsSold) ? MISSING : formatNumber(row.unitsSold), '店铺口径销量（自然+付费+达人），来自 SKU 表现')}${metric('销售额', formatMoney(row.gmvAmount, row.gmvCurrency), '店铺口径 GMV，来自 SKU 表现')}${metric('浏览', MISSING, 'TikTok 商品接口（Product Basic）不返回浏览量')}</td>
         <td class="pm-col-ads">${metric('花费', MISSING, 'TikTok 商品接口（Product Basic）不返回广告花费')}${metric('GMV', MISSING, 'TikTok 商品接口（Product Basic）不返回广告 GMV')}${metric('ROAS', MISSING, 'TikTok 商品接口（Product Basic）不返回广告 ROAS')}</td>
         <td class="pm-col-rating">${metric('评分', MISSING, 'TikTok 商品接口（Product Basic）不返回商品评分')}${metric('评价', MISSING, 'TikTok 商品接口（Product Basic）不返回评价数')}</td>
         <td class="pm-updated">${escapeHtml(updated)}</td>
