@@ -6852,3 +6852,143 @@ body[data-view="status"] #view-status .kpi .label{font-size:11px;color:#8e8e93;f
 body[data-view="status"] #view-status .kpi .value{font-size:19px;font-weight:500;color:#1d1d1f}
 body[data-view="status"] #view-status .kpi-sub,
 body[data-view="status"] #view-status .kpi .sub{font-size:10.5px;color:#8e8e93}
+
+/* ============================================================
+   Shopee 官方「我的商品」布局（产品管理页重做）
+   ============================================================ */
+#view-products.pm-workspace{padding:16px 20px}
+
+/* 页标题 + 主操作按钮 */
+.pm-page-head{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-bottom:14px}
+.pm-page-title h1{margin:0;font-size:20px;font-weight:650;color:#101828;letter-spacing:-.01em}
+.pm-page-title .pm-subline{margin:3px 0 0;font-size:12px;color:#8e8e93}
+.pm-page-title .pm-subline b{color:#175cd3;font-weight:650}
+.pm-head-actions{display:flex;align-items:center;gap:10px}
+.pm-head-actions .primary,
+.pm-head-actions .ghost{display:inline-flex;align-items:center;gap:6px;height:34px;padding:0 14px;border-radius:8px;font-size:13px;font-weight:600}
+.pm-head-actions .primary{background:#175cd3;color:#fff;border:1px solid #175cd3}
+.pm-head-actions .primary:hover{background:#1453b8}
+.pm-head-actions .ghost{background:#fff;color:#344054;border:1px solid #d0d5dd}
+.pm-head-actions .ghost:hover{background:#f9fafb}
+
+/* 筛选行 */
+.pm-filterbar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:12px}
+.pm-search{min-width:240px;height:34px}
+.pm-spacer{flex:1 1 auto}
+.pm-status-tabs{display:flex;align-items:center;gap:2px;background:#f2f4f7;border-radius:9px;padding:3px}
+.pm-status-tab{border:none;background:transparent;color:#475467;font-size:13px;font-weight:500;padding:6px 14px;border-radius:7px;cursor:pointer;white-space:nowrap}
+.pm-status-tab:hover{color:#101828}
+.pm-status-tab.active{background:#fff;color:#175cd3;font-weight:650;box-shadow:0 1px 2px rgba(16,24,40,.06)}
+
+/* 视图切换 */
+.pm-view-switch{display:flex;gap:4px;background:#f2f4f7;border-radius:9px;padding:3px}
+.pm-view-btn{border:none;background:transparent;color:#667085;width:32px;height:28px;border-radius:7px;cursor:pointer;display:inline-flex;align-items:center;justify-content:center}
+.pm-view-btn:hover{color:#344054}
+.pm-view-btn.active{background:#fff;color:#175cd3;box-shadow:0 1px 2px rgba(16,24,40,.06)}
+
+/* 批量操作栏 */
+#view-products .pm-bulkbar{display:flex;align-items:center;gap:10px;padding:9px 12px;background:#f9fafb;border:1px solid #eaecf0;border-radius:10px;margin-bottom:12px}
+.pm-check{display:inline-flex;align-items:center;gap:6px;font-size:12.5px;color:#344054;cursor:pointer;user-select:none}
+.pm-check input{accent-color:#175cd3;cursor:pointer}
+.pm-muted{color:#8e8e93;font-size:12px}
+
+/* 列表视图：表格 */
+.pm-shopee-table{width:100%;border-collapse:collapse}
+.pm-shopee-table thead th{position:sticky;top:0;background:#f9fafb;color:#667085;font-size:12px;font-weight:600;text-align:left;padding:9px 12px;border-bottom:1px solid #eaecf0;white-space:nowrap;z-index:1}
+.pm-shopee-table tbody td{padding:10px 12px;border-bottom:1px solid #f2f4f7;font-size:13px;color:#101828;vertical-align:middle}
+.pm-shopee-table tbody tr:hover{background:#f9fafb}
+.pm-check-col{width:36px;text-align:center}
+.pm-num{font-variant-numeric:tabular-nums;white-space:nowrap}
+.pm-actions-col{white-space:nowrap;text-align:right}
+.pm-actions-col .pm-actions,
+.pm-actions{display:inline-flex;gap:6px}
+
+/* 商品单元格 */
+.pm-item-cell .pm-item-link{display:flex;align-items:center;gap:10px;background:none;border:none;cursor:pointer;text-align:left;padding:0;width:100%}
+.pm-thumb{width:44px;height:44px;border-radius:8px;object-fit:cover;background:#f2f4f7;flex:0 0 auto;border:1px solid #eaecf0}
+.pm-thumb--empty{display:inline-flex;align-items:center;justify-content:center;font-size:10px;color:#98a2b3;width:44px;height:44px;border-radius:8px;background:#f6f6f8;flex:0 0 auto;border:1px solid #eaecf0}
+.pm-thumb--broken{visibility:hidden}
+.pm-item-text{display:flex;flex-direction:column;gap:3px;min-width:0}
+.pm-item-name{font-size:13px;font-weight:550;color:#101828;line-height:1.3}
+.pm-item-link:hover .pm-item-name{color:#175cd3}
+.pm-item-meta{font-size:11px;color:#98a2b3}
+
+/* 状态标签 */
+.pm-status{display:inline-block;padding:2px 9px;border-radius:20px;font-size:11.5px;font-weight:600;white-space:nowrap}
+.pm-status--normal{background:#ecfdf3;color:#067647}
+.pm-status--danger{background:#fef3f2;color:#b42318}
+.pm-status--warn{background:#fffaeb;color:#b54708}
+.pm-status--muted{background:#f2f4f7;color:#667085}
+.pm-status--neutral{background:#f2f4f7;color:#344054}
+.pm-stock-out{color:#b42318;font-weight:600}
+
+/* 操作按钮 */
+.pm-action-btn{border:1px solid #d0d5dd;background:#fff;color:#344054;font-size:12px;font-weight:550;padding:3px 9px;border-radius:6px;cursor:pointer;white-space:nowrap}
+.pm-action-btn:hover{background:#f9fafb;color:#175cd3;border-color:#b9c6e6}
+
+/* 卡片视图 */
+.pm-grid-view{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:14px}
+.pm-grid-empty{grid-column:1/-1;text-align:center;color:#98a2b3;padding:40px 0}
+.pm-card{position:relative;background:#fff;border:1px solid #eaecf0;border-radius:12px;overflow:hidden;transition:box-shadow .15s}
+.pm-card:hover{box-shadow:0 4px 16px rgba(16,24,40,.08)}
+.pm-card-check{position:absolute;top:8px;left:8px;z-index:2}
+.pm-card-check input{accent-color:#175cd3;cursor:pointer;width:16px;height:16px}
+.pm-card-thumb{display:block;width:100%;height:0;padding-bottom:100%;position:relative;background:#f6f6f8;border:none;cursor:pointer}
+.pm-card-thumb .pm-thumb{position:absolute;inset:0;width:100%;height:100%;border:none;border-radius:0}
+.pm-card-thumb .pm-thumb--empty{position:absolute;inset:0;width:100%;height:100%;border:none;border-radius:0;font-size:12px}
+.pm-card-body{display:flex;flex-direction:column;gap:6px;padding:10px 12px 12px}
+.pm-card-name{background:none;border:none;text-align:left;font-size:13px;font-weight:550;color:#101828;line-height:1.35;cursor:pointer;padding:0;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.pm-card-name:hover{color:#175cd3}
+.pm-card-meta{font-size:11px;color:#98a2b3}
+.pm-card-price{font-size:14px;font-weight:650;color:#101828;font-variant-numeric:tabular-nums}
+.pm-card-stats{display:flex;justify-content:space-between;font-size:12px;color:#475467;font-variant-numeric:tabular-nums}
+.pm-card-foot{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:2px}
+
+/* 分页 */
+.pm-pager{justify-content:flex-end}
+
+/* ── 数据状态页：收拢为一张店铺主表 ───────────────────────────────
+   顶部一行操作条 + 一张主表；域级新鲜度、导入说明与导入历史默认折叠，
+   避免多张卡片并列造成的视觉混乱，同时完整保留信息。 */
+body[data-view="status"] #view-status .status-quickbar{
+  display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;
+  padding:7px 12px;background:#fafafa;border-radius:8px;
+}
+body[data-view="status"] #view-status .status-quickbar-title{
+  font-size:13px;font-weight:500;color:#1d1d1f;white-space:nowrap;
+}
+body[data-view="status"] #view-status #statusPortfolioPanel .table-wrap{margin:0}
+body[data-view="status"] #view-status #statusPortfolioSummary{
+  display:flex;align-items:baseline;gap:14px;flex-wrap:wrap;padding:6px 12px;
+  background:#fafafa;border-radius:8px;
+}
+body[data-view="status"] #view-status #statusPortfolioSummary .kpi{
+  display:flex;align-items:baseline;gap:5px;background:transparent;padding:0;border-radius:0;
+}
+body[data-view="status"] #view-status #statusPortfolioSummary .kpi .label{font-size:11px}
+body[data-view="status"] #view-status #statusPortfolioSummary .kpi .value{
+  font-size:12px;font-weight:500;color:#1d1d1f;margin:0;
+}
+body[data-view="status"] #view-status #statusPortfolioSummary .kpi-sub,
+body[data-view="status"] #view-status #statusPortfolioSummary .kpi .sub{font-size:10.5px}
+body[data-view="status"] #view-status .status-fold{
+  border:0;box-shadow:none;border-radius:8px;background:#fafafa;overflow:hidden;
+}
+body[data-view="status"] #view-status .status-fold>summary{
+  padding:9px 12px;font-size:11.5px;font-weight:500;color:#6e6e73;cursor:pointer;
+  list-style:none;display:flex;align-items:center;gap:6px;user-select:none;
+}
+body[data-view="status"] #view-status .status-fold>summary::-webkit-details-marker{display:none}
+body[data-view="status"] #view-status .status-fold>summary::before{
+  content:"";width:5px;height:5px;border-right:1.5px solid #8e8e93;border-bottom:1.5px solid #8e8e93;
+  transform:rotate(-45deg);margin-right:2px;transition:transform .15s ease;
+}
+body[data-view="status"] #view-status .status-fold[open]>summary::before{transform:rotate(45deg)}
+body[data-view="status"] #view-status .status-fold>summary:hover{color:#007aff}
+body[data-view="status"] #view-status .status-fold .status-fold-body>.panel,
+body[data-view="status"] #view-status #statusExtraHost>.panel{
+  margin:0;border-radius:0;background:transparent;
+}
+body[data-view="status"] #view-status .status-fold .panel-head{padding:9px 12px}
+body[data-view="status"] #view-status .status-fold .panel-head+.table-wrap{margin:8px 12px 12px}
+body[data-view="status"] #view-status .status-fold .opt-import-grid{padding:10px 12px 12px}
