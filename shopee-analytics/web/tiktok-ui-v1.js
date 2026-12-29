@@ -2449,9 +2449,9 @@
       const rowClass = isOos ? 'pm-row pm-row-danger' : 'pm-row';
       return `<tr class="${rowClass}">
         <td class="pm-check-col"><input type="checkbox" class="tk-pm-row-check" data-tk-item="${escapeHtml(row.productId || '')}"${checked} aria-label="选择商品" /></td>
-        <td class="pm-image-cell">${thumb || '<span class="pm-image-empty">无图</span>'}</td>
+        <td class="pm-image-cell" data-tk-product-detail="${escapeHtml(row.productId || '')}" role="button" tabindex="0" aria-label="查看商品详情">${thumb || '<span class="pm-image-empty">无图</span>'}</td>
         <td class="pm-product-cell">
-          <span class="pm-item-link">
+          <span class="pm-item-link" data-tk-product-detail="${escapeHtml(row.productId || '')}" role="button" tabindex="0" aria-label="查看商品详情" title="点击查看商品详情">
             ${thumb ? '' : ''}
             <span class="pm-item-text">
               <span class="pm-item-name">${name}${tagHtml}</span>
