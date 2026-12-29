@@ -31,8 +31,8 @@ const langs = read('web/i18n-langs-v1.js');
   const views = [...group[1].matchAll(/data-view="(tiktok[^"]*)"/g)].map(m => m[1]);
   assert.deepStrictEqual(views, [
     'tiktok', 'tiktok-products', 'tiktok-orders', 'tiktok-store', 'tiktok-ads',
-    'tiktok-funnel', 'tiktok-health', 'tiktok-creators', 'tiktok-openapi',
-  ], 'TikTok 侧栏顺序：经营 → 产品 → 订单 → 诊断 → 广告 → 漏斗 → 健康/达人，末位为 API 明细');
+    'tiktok-funnel', 'tiktok-health', 'tiktok-creators', 'tiktok-promotions', 'tiktok-openapi',
+  ], 'TikTok 侧栏顺序：经营 → 产品 → 订单 → 诊断 → 广告 → 漏斗 → 健康/达人 → 促销 → API 明细');
 }
 
 // ── 2. 每个页面都有统一页头 ─────────────────────────────────────

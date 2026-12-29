@@ -58,7 +58,9 @@
     return n.toLocaleString('zh-CN', { maximumFractionDigits: 2 });
   }
   function formatCell(raw, column) {
-    const value = deepGet(raw, column.key);
+    const value = column && column.derived && raw && raw._parsed
+      ? raw._parsed[column.key]
+      : deepGet(raw, column && column.key);
     if (value === undefined || value === null || value === '') return '-';
     switch (column.format) {
       case 'ts': return esc(ts(value));
@@ -178,7 +180,8 @@
       return;
     }
     body.innerHTML = state.rows.map(row => {
-      const tds = spec.columns.map(c => `<td>${formatCell(row.raw, c)}</td>`).join('');
+      const source = row.parsed ? { ...(row.raw || {}), _parsed: row.parsed } : row.raw;
+      const tds = spec.columns.map(c => `<td>${formatCell(source, c)}</td>`).join('');
       return `<tr data-oa-key="${esc(row.recordKey)}">${tds}<td><button type="button" class="ghost tk-oa-raw-btn" data-oa-raw="${esc(row.recordKey)}">查看</button></td></tr>`;
     }).join('');
     body.querySelectorAll('[data-oa-raw]').forEach(btn => {

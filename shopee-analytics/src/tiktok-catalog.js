@@ -127,6 +127,14 @@ const ENDPOINTS = Object.freeze({
     scope: 'Promotion Information',
     cursor: true,
   },
+  // 搜索活动只返回概要；商品、SKU 与折扣明细需要按 activity_id 单独拉取。
+  promotionActivityDetail: {
+    method: 'GET',
+    path: '/promotion/202309/activities/{activity_id}',
+    requiresShopCipher: true,
+    regionGroups: [REGION_GROUPS.ROW, REGION_GROUPS.US],
+    scope: 'Promotion Information',
+  },
 
   // ---- 退货 ----
   returnSearch: {

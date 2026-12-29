@@ -57,6 +57,7 @@
           <button class="side-item" data-view="tiktok-funnel" type="button">流量漏斗</button>
           <button class="side-item" data-view="tiktok-health" type="button">店铺健康</button>
           <button class="side-item" data-view="tiktok-creators" type="button">达人概览</button>
+          <button class="side-item" data-view="tiktok-promotions" type="button">店铺活动</button>
           <button class="side-item" data-view="tiktok-openapi" type="button">API 明细</button>
         </div>
 
@@ -2388,6 +2389,54 @@
           </table>
         </div>
       </section>
+    </section>
+
+    <section id="view-tiktok-promotions" class="view-section hidden">
+      <div class="tk-page-head">
+        <div>
+          <h2>TikTok 店铺活动</h2>
+          <p>汇总店铺自建促销活动与优惠券：状态、类型、折扣、门槛、适用范围与起止时间；列表未返回的商品 / SKU 折扣可按需向官方补全。</p>
+        </div>
+      </div>
+      <div class="tk-toolbar tk-promo-toolbar">
+        <label>TikTok 店铺<select id="tiktokPromotionsSelect"></select></label>
+        <div class="view-tabs tk-promo-tabs" id="tiktokPromotionsTabs" role="tablist" aria-label="店铺活动页签">
+          <button class="view-tab active" type="button" role="tab" aria-selected="true" data-promo-tab="activities">促销活动</button>
+          <button class="view-tab" type="button" role="tab" aria-selected="false" data-promo-tab="coupons">优惠券</button>
+        </div>
+        <select id="tiktokPromotionsStatus" aria-label="状态筛选"><option value="">全部状态</option></select>
+        <select id="tiktokPromotionsType" aria-label="类型筛选"><option value="">全部类型</option></select>
+        <input id="tiktokPromotionsSearch" type="search" placeholder="搜索标题 / ID / 促销码" autocomplete="off" />
+        <button id="tiktokPromotionsSyncBtn" class="primary" type="button">同步活动与优惠券</button>
+        <button id="tiktokPromotionsRefreshBtn" class="ghost" type="button">刷新</button>
+        <button id="tiktokPromotionsExportBtn" class="ghost" type="button">导出 CSV</button>
+      </div>
+      <div id="tiktokPromotionsNotice" class="tiktok-notice-wrap hidden"></div>
+      <section id="tiktokPromotionsSummary" class="kpi-grid"></section>
+      <section class="panel tk-promo-panel">
+        <div class="tk-promo-panel-head">
+          <h3 id="tiktokPromotionsTableTitle">促销活动</h3>
+          <span id="tiktokPromotionsTableMeta" class="tk-promo-meta"></span>
+        </div>
+        <div class="table-wrap tk-promo-table-wrap">
+          <table class="tiktok-table">
+            <thead id="tiktokPromotionsHead"></thead>
+            <tbody id="tiktokPromotionsBody"><tr><td class="empty">等待加载数据。</td></tr></tbody>
+          </table>
+        </div>
+      </section>
+      <div id="tiktokPromotionDetailModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="tiktokPromotionDetailTitle">
+        <section class="ad-group-modal tk-promo-detail-modal">
+          <div class="panel-head">
+            <div>
+              <h2 id="tiktokPromotionDetailTitle">活动详情</h2>
+              <p id="tiktokPromotionDetailSub"></p>
+            </div>
+            <button id="closeTiktokPromotionDetailBtn" class="ghost" type="button">关闭</button>
+          </div>
+          <div id="tiktokPromotionDetailBody" class="tk-promo-detail-body"></div>
+        </section>
+      </div>
     </section>
 
     <section id="view-tiktok-openapi" class="view-section hidden">

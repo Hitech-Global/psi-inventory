@@ -111,29 +111,40 @@ const DATASET_CATALOG = Object.freeze([
   {
     dataset: 'promotionActivities', endpointKey: 'promotionActivities', name: '促销活动',
     domain: '促销', availability: 'live', source: 'details', scope: 'Promotion Information',
-    note: '活动 ID、标题、类型、状态、起止时间、商品层级',
+    note: '活动 ID、标题、类型、状态、折扣摘要、商品层级、参与限制与起止时间；商品/SKU 折扣可用「店铺活动」页按需补全',
     columns: [
       { key: 'id', label: '活动 ID' },
       { key: 'title', label: '活动标题' },
-      { key: 'activity_type', label: '活动类型' },
-      { key: 'status', label: '状态' },
-      { key: 'product_level', label: '商品层级' },
+      { key: 'activityTypeLabel', label: '活动类型', derived: 'activityTypeLabel' },
+      { key: 'statusLabel', label: '状态', derived: 'activityStatusLabel' },
+      { key: 'productLevelLabel', label: '商品层级', derived: 'productLevelLabel' },
+      { key: 'discountSummary', label: '折扣摘要', derived: 'activityDiscount' },
       { key: 'begin_time', label: '开始时间', format: 'ts' },
       { key: 'end_time', label: '结束时间', format: 'ts' },
+      { key: 'durationText', label: '持续', derived: 'durationText' },
+      { key: 'participationLimit', label: '参与限制', derived: 'participationLimit' },
+      { key: 'create_time', label: '创建时间', format: 'ts' },
+      { key: 'update_time', label: '更新时间', format: 'ts' },
     ],
   },
   {
     dataset: 'promotionCoupons', endpointKey: 'promotionCoupons', name: '优惠券',
     domain: '促销', availability: 'live', source: 'details', scope: 'Promotion Information',
-    note: '优惠券 ID、标题、折扣/门槛、适用范围、状态与领取规则',
+    note: '券 ID、标题、类型、状态、折扣/门槛、适用范围、用量限制、领取与兑换规则',
     columns: [
       { key: 'id', label: '券 ID' },
       { key: 'title', label: '券标题' },
-      { key: 'status', label: '状态' },
-      { key: 'discount', label: '优惠', format: 'object' },
-      { key: 'threshold', label: '门槛', format: 'object' },
-      { key: 'product_scope', label: '适用范围' },
-      { key: 'usage_limits', label: '用量限制', format: 'object' },
+      { key: 'displayTypeLabel', label: '券类型', derived: 'couponDisplayType' },
+      { key: 'statusLabel', label: '状态', derived: 'couponStatusLabel' },
+      { key: 'discountSummary', label: '优惠', derived: 'couponDiscount' },
+      { key: 'thresholdSummary', label: '门槛', derived: 'couponThreshold' },
+      { key: 'productScopeLabel', label: '适用范围', derived: 'couponProductScope' },
+      { key: 'usageSummary', label: '用量限制', derived: 'couponUsage' },
+      { key: 'claimRange', label: '领取时间', derived: 'couponClaimRange' },
+      { key: 'redemptionSummary', label: '兑换有效期', derived: 'couponRedemption' },
+      { key: 'targetSegmentLabel', label: '目标人群', derived: 'couponSegment' },
+      { key: 'promo_code', label: '促销码' },
+      { key: 'creation_source', label: '创建来源' },
     ],
   },
   {
@@ -266,6 +277,222 @@ const PLATFORM_ONLY_CAPABILITIES = Object.freeze([
   { name: '订单/逆向单事件订阅', scope: 'Webhooks (Event)', note: '目前靠定时或手动同步，未做事件订阅' },
   { name: '直播间逐分钟表现 / 观众画像 / 热销榜', scope: 'Analytics 细粒度', note: '目录未收录细粒度分析端点' },
 ]);
+
+const ACTIVITY_TYPE_LABELS = {
+  FIXED_PRICE: '固定价折扣', DIRECT_DISCOUNT: '百分比折扣', FLASHSALE: '商家秒杀',
+  LIVE_FLASHSALE: '直播秒杀', CREATOR_LIVE_FLASHSALE: '达人直播秒杀',
+  SHIPPING_DISCOUNT: '运费折扣', BUY_MORE_SAVE_MORE: '多买多优惠',
+  BUY_X_GET_Y: '买 X 赠 Y', GIFT_WITH_PURCHASE: '购物赠礼',
+};
+const ACTIVITY_STATUS_LABELS = {
+  DRAFT: '草稿', NOT_START: '未开始', ONGOING: '进行中',
+  EXPIRED: '已过期', DEACTIVATED: '已停用', NOT_EFFECTIVE: '平台终止',
+};
+const PRODUCT_LEVEL_LABELS = { PRODUCT: '商品级 (SPU)', VARIATION: '规格级 (SKU)', SHOP: '全店级' };
+const COUPON_DISPLAY_LABELS = {
+  REGULAR: '普通券', PROMO_CODE: '促销码', CHAT: '聊天券', LIVE: '直播券',
+  REVIEW: '评价券', CREATOR_EXCLUSIVE: '达人专属券',
+};
+const COUPON_STATUS_LABELS = {
+  NOT_START: '未开始', ONGOING: '进行中', ACTIVE: '生效中', EXPIRED: '已过期',
+  DEACTIVATED: '已停用', NOT_EFFECTIVE: '平台终止',
+};
+const PRODUCT_SCOPE_LABELS = { FULL_SHOP: '全店通用', SPECIFIC_PRODUCTS: '指定商品' };
+const COUPON_SEGMENT_LABELS = { ALL: '全部买家', NEW: '新客', REPEAT_CUSTOMERS: '复购客户' };
+const PARTICIPATION_LABELS = { BUYER_NO_LIMIT: '不限购', BUYER_LIMIT_ONLY_ONE: '每人限 1 单' };
+const DISCOUNT_TYPE_LABELS = { PERCENTAGE_OFF: '折扣', PERCENT_OFF: '折扣', AMOUNT_OFF: '直减', FIXED_PRICE: '固定价' };
+
+function tsString(value) {
+  const n = Number(value);
+  if (!Number.isFinite(n) || n <= 0) return '-';
+  const d = new Date(n > 1e12 ? n : n * 1000);
+  if (Number.isNaN(d.getTime())) return '-';
+  return d.toISOString().replace('T', ' ').slice(0, 19);
+}
+function tsSeconds(value) {
+  const n = Number(value);
+  if (!Number.isFinite(n) || n <= 0) return null;
+  return n > 1e12 ? Math.floor(n / 1000) : Math.floor(n);
+}
+function durationText(begin, end) {
+  const b = tsSeconds(begin);
+  const e = tsSeconds(end);
+  if (!b || !e || e <= b) return '-';
+  const hours = Math.round((e - b) / 3600);
+  if (hours < 24) return `${hours} 小时`;
+  return `${(hours / 24).toFixed(1)} 天`;
+}
+function labelOf(map, value) {
+  return (value && map[value]) || (value ? String(value) : '-');
+}
+function collectDiscountHints(node, out = []) {
+  if (!node || typeof node !== 'object') return out;
+  if (Array.isArray(node)) {
+    for (const item of node) collectDiscountHints(item, out);
+    return out;
+  }
+  for (const [key, value] of Object.entries(node)) {
+    if (value === null || value === undefined || value === '') continue;
+    if (/^(percentage|percent|value|amount|discount_value|price|off)$/i.test(key)
+      && (typeof value === 'number' || typeof value === 'string')) {
+      const currency = node.currency ? ` ${node.currency}` : '';
+      const suffix = /percent|percentage/i.test(key) ? '%' : currency;
+      out.push(`${key === 'amount' ? '减' : ''}${value}${suffix}`);
+    } else if (key === 'type' && typeof value === 'string' && DISCOUNT_TYPE_LABELS[value]) {
+      out.push(DISCOUNT_TYPE_LABELS[value]);
+    } else if (typeof value === 'object') {
+      collectDiscountHints(value, out);
+    }
+  }
+  return out;
+}
+function activityDiscountSummary(raw) {
+  const d = raw && raw.discount;
+  if (!d || typeof d !== 'object') return '搜索接口未返回（点「补全详情」获取）';
+  const parts = [];
+  if (d.bmsm_discount && Array.isArray(d.bmsm_discount.details)) {
+    for (const tier of d.bmsm_discount.details) {
+      const need = tier.threshold_type === 'MINIMAL_ITEM_QUANTITY' ? `满 ${tier.threshold_value} 件` : '';
+      parts.push(`阶梯${tier.tier || ''} ${need} ${tier.value}${tier.type === 'PERCENTAGE_OFF' ? '% OFF' : ''}`.trim());
+    }
+    return parts.join('；') || '-';
+  }
+  if (d.gift_discount && Array.isArray(d.gift_discount.gift_infos)) {
+    for (const info of d.gift_discount.gift_infos) {
+      const gifts = Array.isArray(info.gift_details) ? info.gift_details.length : 0;
+      parts.push(`满 ${info.threshold_value || '?'} 赠 ${gifts} 件`);
+    }
+    return parts.join('；') || '购物赠礼';
+  }
+  const hints = [...new Set(collectDiscountHints(d))];
+  return hints.length ? hints.slice(0, 5).join(' · ') : JSON.stringify(d).slice(0, 100);
+}
+function couponDiscountSummary(raw) {
+  const d = raw && raw.discount;
+  if (!d || typeof d !== 'object') return '-';
+  if (d.type === 'PERCENT_OFF') {
+    const cap = d.max_discount && d.max_discount.amount
+      ? `（封顶 ${d.max_discount.amount}${d.max_discount.currency ? ' ' + d.max_discount.currency : ''}）` : '';
+    return `${d.percentage || '?'}% OFF${cap}`;
+  }
+  if (d.type === 'AMOUNT_OFF') {
+    return `减 ${d.amount || d.value || '?'}${d.currency ? ' ' + d.currency : ''}`;
+  }
+  return collectDiscountHints(d).join(' · ') || '-';
+}
+function couponThresholdSummary(raw) {
+  const t = raw && raw.threshold;
+  if (!t || typeof t !== 'object') return '-';
+  if (t.type === 'NONE') return '无门槛';
+  const amount = t.amount || t.value || t.threshold_value;
+  return `${t.type}${amount ? ' ' + amount : ''}`;
+}
+function usageSummary(limits) {
+  if (!limits || typeof limits !== 'object') return '-';
+  const parts = [];
+  if (limits.total_claim_limit) parts.push(`总领取 ${limits.total_claim_limit}`);
+  if (limits.redemption_limit) parts.push(`总核销 ${limits.redemption_limit}`);
+  if (limits.single_buyer_claim_limit) parts.push(`每人领 ${limits.single_buyer_claim_limit}`);
+  return parts.join(' · ') || '-';
+}
+function claimRange(duration) {
+  if (!duration || !duration.start_time) return '-';
+  return `${tsString(duration.start_time).slice(0, 10)} ~ ${duration.end_time ? tsString(duration.end_time).slice(0, 10) : '长期'}`;
+}
+function redemptionSummary(duration) {
+  if (!duration || typeof duration !== 'object') return '-';
+  if (duration.type === 'RELATIVE') return `领取后 ${duration.relative_time} 天`;
+  if (duration.start_time || duration.end_time) return claimRange(duration);
+  return duration.type || '-';
+}
+function normalizePromotionActivity(raw) {
+  const r = raw || {};
+  const now = Date.now() / 1000;
+  const begin = tsSeconds(r.begin_time);
+  const end = tsSeconds(r.end_time);
+  let timeHint = '';
+  if (r.status === 'ONGOING' && end) {
+    const days = Math.max(0, Math.round((end - now) / 86400));
+    timeHint = days ? ` · 剩约 ${days} 天` : ' · 即将结束';
+  }
+  const participation = Array.isArray(r.participation_limit) && r.participation_limit.length
+    ? r.participation_limit.map(p => labelOf(PARTICIPATION_LABELS, p && p.type)).join('；') : '-';
+  return {
+    id: String(r.id || ''),
+    title: r.title || '-',
+    activityType: r.activity_type || '',
+    activityTypeLabel: labelOf(ACTIVITY_TYPE_LABELS, r.activity_type),
+    status: r.status || '',
+    statusLabel: labelOf(ACTIVITY_STATUS_LABELS, r.status) + timeHint,
+    productLevel: r.product_level || '',
+    productLevelLabel: labelOf(PRODUCT_LEVEL_LABELS, r.product_level),
+    discountSummary: activityDiscountSummary(r),
+    beginTime: tsString(r.begin_time),
+    endTime: tsString(r.end_time),
+    durationText: durationText(r.begin_time, r.end_time),
+    participationLimit: participation,
+    activityCommands: Array.isArray(r.activity_commands) ? r.activity_commands.join('、') : '',
+    createTime: tsString(r.create_time),
+    updateTime: tsString(r.update_time),
+    raw: r,
+  };
+}
+function normalizePromotionCoupon(raw) {
+  const r = raw || {};
+  return {
+    id: String(r.id || ''),
+    title: r.title || '-',
+    displayType: r.display_type || '',
+    displayTypeLabel: labelOf(COUPON_DISPLAY_LABELS, r.display_type),
+    status: r.status || '',
+    statusLabel: labelOf(COUPON_STATUS_LABELS, r.status),
+    discountSummary: couponDiscountSummary(r),
+    thresholdSummary: couponThresholdSummary(r),
+    productScope: r.product_scope || '',
+    productScopeLabel: labelOf(PRODUCT_SCOPE_LABELS, r.product_scope),
+    usageSummary: usageSummary(r.usage_limits),
+    claimRange: claimRange(r.claim_duration),
+    redemptionSummary: redemptionSummary(r.redemption_duration),
+    targetSegment: r.target_buyer_segment || '',
+    targetSegmentLabel: labelOf(COUPON_SEGMENT_LABELS, r.target_buyer_segment),
+    promoCode: r.promo_code || '',
+    creationSource: r.creation_source || '',
+    createTime: tsString(r.create_time),
+    updateTime: tsString(r.update_time),
+    raw: r,
+  };
+}
+const PROMOTION_DERIVED = {
+  activityTypeLabel: normalizePromotionActivity,
+  statusLabel: raw => normalizePromotionActivity(raw).statusLabel,
+  productLevelLabel: raw => normalizePromotionActivity(raw).productLevelLabel,
+  discountSummary: raw => normalizePromotionActivity(raw).discountSummary,
+  durationText: raw => normalizePromotionActivity(raw).durationText,
+  participationLimit: raw => normalizePromotionActivity(raw).participationLimit,
+  couponDisplayType: normalizePromotionCoupon,
+  couponStatusLabel: raw => normalizePromotionCoupon(raw).statusLabel,
+  couponDiscount: raw => normalizePromotionCoupon(raw).discountSummary,
+  couponThreshold: raw => normalizePromotionCoupon(raw).thresholdSummary,
+  couponProductScope: raw => normalizePromotionCoupon(raw).productScopeLabel,
+  couponUsage: raw => normalizePromotionCoupon(raw).usageSummary,
+  couponClaimRange: raw => normalizePromotionCoupon(raw).claimRange,
+  couponRedemption: raw => normalizePromotionCoupon(raw).redemptionSummary,
+  couponSegment: raw => normalizePromotionCoupon(raw).targetSegmentLabel,
+};
+function cellValue(raw, column) {
+  if (column && column.derived && PROMOTION_DERIVED[column.derived]) {
+    const normalized = PROMOTION_DERIVED[column.derived](raw);
+    return column.derived === 'activityTypeLabel' || column.derived === 'couponDisplayType'
+      ? normalized[column.key]
+      : normalized;
+  }
+  return deepGet(raw, column && column.key);
+}
+
+function deepGet(obj, path) {
+  if (!path) return obj;
+  return String(path).split('.').reduce((cur, key) => (cur == null ? undefined : cur[key]), obj);
+}
 
 /** 按 availability 汇总统计 */
 function catalogSummary() {
@@ -436,8 +663,101 @@ class TikTokOpenApiDetailsService {
         eventDate: row.event_date,
         syncedAt: row.synced_at,
         raw: row.raw_json,
+        parsed: dataset === 'promotionActivities' ? normalizePromotionActivity(row.raw_json)
+          : dataset === 'promotionCoupons' ? normalizePromotionCoupon(row.raw_json) : null,
       })),
     };
+  }
+
+  /**
+   * 「店铺活动」页聚合数据：直接读取已落库的促销活动与优惠券明细，
+   * 补全中文标签、折扣摘要、门槛、适用范围和同步状态，无需额外请求平台。
+   */
+  async loadPromotions({ shopId, limit = 500 }) {
+    await this.ensureTables();
+    const id = String(shopId || '').trim();
+    if (!id) throw new Error('shopId is required');
+    const cap = Math.min(Math.max(Number(limit) || 500, 1), 1000);
+    const readDataset = async dataset => {
+      const res = await this.pool.query(
+        `SELECT record_key, raw_json, synced_at
+         FROM tiktok_openapi_details
+         WHERE region_group=$1 AND shop_id=$2 AND dataset=$3
+         ORDER BY synced_at DESC, record_key
+         LIMIT $4`,
+        [this.regionGroup, id, dataset, cap],
+      );
+      return res.rows;
+    };
+    const [activityRows, couponRows, stateRows] = await Promise.all([
+      readDataset('promotionActivities'),
+      readDataset('promotionCoupons'),
+      this.pool.query(
+        `SELECT dataset, last_count, last_code, last_error, synced_at
+         FROM tiktok_openapi_sync_state
+         WHERE region_group=$1 AND shop_id=$2 AND dataset IN ('promotionActivities','promotionCoupons')`,
+        [this.regionGroup, id],
+      ),
+    ]);
+    const activities = activityRows
+      .map(row => normalizePromotionActivity(row.raw_json))
+      .sort((a, b) => {
+        const rank = x => ({ ONGOING: 0, NOT_START: 1, EXPIRED: 2, DEACTIVATED: 3 }[x.status] ?? 4);
+        return rank(a) - rank(b) || String(b.beginTime).localeCompare(String(a.beginTime));
+      });
+    const coupons = couponRows
+      .map(row => normalizePromotionCoupon(row.raw_json))
+      .sort((a, b) => {
+        const rank = x => ({ ONGOING: 0, ACTIVE: 0, NOT_START: 1, EXPIRED: 2, DEACTIVATED: 3 }[x.status] ?? 4);
+        return rank(a) - rank(b) || String(b.createTime).localeCompare(String(a.createTime));
+      });
+    const stateByDataset = new Map(stateRows.rows.map(row => [row.dataset, row]));
+    const meta = ['promotionActivities', 'promotionCoupons'].map(dataset => {
+      const s = stateByDataset.get(dataset);
+      return {
+        dataset,
+        count: (dataset === 'promotionActivities' ? activities : coupons).length,
+        lastCount: s ? s.last_count : null,
+        lastCode: s ? s.last_code : null,
+        lastError: s ? s.last_error : null,
+        syncedAt: s ? s.synced_at : null,
+      };
+    });
+    const syncedAt = meta.map(m => m.syncedAt).filter(Boolean).sort().pop() || null;
+    return {
+      shopId: id,
+      activities,
+      coupons,
+      summary: {
+        activityCount: activities.length,
+        couponCount: coupons.length,
+        ongoingActivities: activities.filter(a => a.status === 'ONGOING').length,
+        upcomingActivities: activities.filter(a => a.status === 'NOT_START').length,
+        ongoingCoupons: coupons.filter(c => c.status === 'ONGOING' || c.status === 'ACTIVE').length,
+        syncedAt,
+      },
+      meta,
+    };
+  }
+
+  /**
+   * 按 activity_id 拉取官方活动详情，补全搜索接口未返回的商品/SKU 与折扣明细。
+   */
+  async fetchActivityDetail({ shopId, activityId }) {
+    const id = String(shopId || '').trim();
+    const activity = String(activityId || '').trim();
+    if (!id || !activity) throw new Error('shopId and activityId are required');
+    const credentials = await this.tokenManager.getAccessToken({
+      appKey: this.appKey,
+      regionGroup: this.regionGroup,
+      shopId: id,
+    });
+    const { data, request } = await this.request({
+      endpointKey: 'promotionActivityDetail',
+      params: { activity_id: activity },
+      credentials,
+    });
+    return { shopId: id, activityId: activity, data, request };
   }
 
   /**
@@ -741,5 +1061,8 @@ module.exports = {
   catalogSummary,
   classifyError,
   windowsOf,
+  cellValue,
+  normalizePromotionActivity,
+  normalizePromotionCoupon,
   ENDPOINTS,
 };

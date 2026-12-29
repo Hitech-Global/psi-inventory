@@ -2297,6 +2297,41 @@ function createShopeeAnalyticsRouter({
     } catch (error) { next(error); }
   });
 
+  /**
+   * TikTok「店铺活动」页：已落库促销活动与优惠券的补全聚合。
+   */
+  router.get('/tiktok/shops/:shopId/promotions', async (req, res, next) => {
+    try {
+      if (!tiktokOpenApiDetailsService) throw scopeError('TIKTOK_OPENAPI_UNAVAILABLE', 'TikTok Open API details service is unavailable', 503);
+      const shopId = String(req.params.shopId || '').trim();
+      if (!shopId) throw scopeError('TIKTOK_SHOP_ID_REQUIRED', 'shopId is required', 400);
+      if (!canSeeTikTokShop(req, shopId)) {
+        throw scopeError('TIKTOK_SHOP_FORBIDDEN', 'This TikTok shop is not assigned to you', 403);
+      }
+      res.json(await tiktokOpenApiDetailsService.loadPromotions({ shopId }));
+    } catch (error) { next(error); }
+  });
+
+  /**
+   * 按 activity_id 拉取官方活动详情（商品/SKU 与折扣明细），仅超管可触发外部 API 调用。
+   */
+  router.get('/tiktok/shops/:shopId/promotions/:activityId/detail', async (req, res, next) => {
+    try {
+      if (!req.auth || req.auth.role !== ROLE_SUPER_ADMIN) {
+        res.status(403).json({ error: 'SUPER_ADMIN_REQUIRED', message: 'Only super admins can fetch live activity details.' });
+        return;
+      }
+      if (!tiktokOpenApiDetailsService) throw scopeError('TIKTOK_OPENAPI_UNAVAILABLE', 'TikTok Open API details service is unavailable', 503);
+      const shopId = String(req.params.shopId || '').trim();
+      const activityId = String(req.params.activityId || '').trim();
+      if (!shopId || !activityId) throw scopeError('TIKTOK_SHOP_ID_REQUIRED', 'shopId and activityId are required', 400);
+      if (!canSeeTikTokShop(req, shopId)) {
+        throw scopeError('TIKTOK_SHOP_FORBIDDEN', 'This TikTok shop is not assigned to you', 403);
+      }
+      res.json(await tiktokOpenApiDetailsService.fetchActivityDetail({ shopId, activityId }));
+    } catch (error) { next(error); }
+  });
+
   router.get('/tiktok/shops/:shopId/diagnosis', async (req, res, next) => {
     try {
       if (!tiktokQueryRepository) throw scopeError('TIKTOK_DATA_UNAVAILABLE', 'TikTok data registry is unavailable', 503);
