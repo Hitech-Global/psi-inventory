@@ -33,6 +33,13 @@ const test = () => {
   assert(ui.includes('openStatusImportBtn'), 'general import wired to existing modal');
   assert(ui.includes('Brand Ads') && ui.includes('Live Ads'), 'no-endpoint ad channels explained');
   assert(ui.includes('无接口'), 'explains why export/import is the only way');
+  assert(ui.includes('openShopLivestreamImportBtn'), 'livestream report import wired to existing modal');
+  // 新鲜度监控：覆盖店铺数、原因与操作、分级配色、独立刷新
+  assert(ui.includes('覆盖店铺'), 'freshness shows per-domain shop coverage');
+  assert(ui.includes('原因与操作'), 'freshness explains why a domain is stale and what to do');
+  assert(ui.includes('optFreshnessRefresh'), 'freshness panel has its own refresh button');
+  assert(ui.includes("tone-${tone}"), 'freshness state tones applied');
+  assert(css.includes('.tone-bad'), 'expired/never states use a distinct danger tone');
   assert(ui.includes('href="#platformShopeeApps"'), 'Brand Portal guide links to the authorization table above');
   // 数据健康矩阵已合并到「系统设置 → 平台接入 → Shopee」子页签，不再挂在数据状态页顶部。
   assert(ui.includes("document.getElementById('platformPanelShopee')"), 'health matrix mounts inside the platform Shopee tab');

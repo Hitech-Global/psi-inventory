@@ -473,35 +473,76 @@ async function buildLivestreamLayers({ pool }) {
 }
 
 /**
- * P3-② 数据新鲜度监控：每个数据域距最近一次同步多久。
+ * P3-② 数据新鲜度监控：每个数据域距最近一次同步多久、覆盖了多少店铺、数据截至哪天。
  * 阈值：≤36h 新鲜、36–96h 陈旧、>96h 过期、无记录=从未同步。
+ * 只取全库 max(synced_at) 会掩盖「部分店铺漏抓」，因此同时给出覆盖店铺数。
  */
+function freshnessGuidance(item) {
+  if (item.state === 'fresh') return { reason: '', action: null };
+  if (item.needs === 'brand_portal') {
+    return {
+      reason: 'Brand Portal 授权域：未授权时不能自动更新，需完成品牌授权或从卖家中心导出导入',
+      action: item.key === 'livestream' ? 'import_livestream' : 'import_traffic',
+    };
+  }
+  if (item.state === 'never') {
+    return { reason: '尚无同步记录：检查该域的应用授权与同步任务配置', action: null };
+  }
+  return { reason: '自动同步中断或令牌过期：同步恢复后会自动回补缺口日期', action: null };
+}
+
 async function buildFreshness({ pool }) {
   const now = Date.now();
   const checks = DATA_DOMAINS.filter(d => d.syncCol).map(async (domain) => {
+    const selects = [
+      `max(${domain.syncCol}) AS last_sync`,
+      `count(DISTINCT shop_id) FILTER (WHERE ${domain.syncCol} IS NOT NULL)::int AS shops_covered`,
+    ];
+    if (domain.dateCol) selects.push(`max(${domain.dateCol}) AS last_date`);
+    const base = {
+      key: domain.key, label: domain.label, source: domain.source,
+      needs: domain.needs, shopsCovered: 0, shopsTotal: 0, lastDate: null,
+    };
     try {
-      const result = await pool.query(
-        `SELECT max(${domain.syncCol}) AS last_sync FROM ${domain.table}`);
-      const raw = result.rows && result.rows[0] ? result.rows[0].last_sync : null;
-      if (!raw) {
-        return { key: domain.key, label: domain.label, lastSyncAt: null, hoursAgo: null, state: 'never' };
-      }
+      const result = await pool.query(`SELECT ${selects.join(', ')} FROM ${domain.table}`);
+      const row = result.rows && result.rows[0] ? result.rows[0] : {};
+      const raw = row.last_sync || null;
+      const item = {
+        ...base,
+        shopsCovered: Number(row.shops_covered) || 0,
+        lastDate: isoDay(row.last_date),
+      };
+      if (!raw) return { ...item, lastSyncAt: null, hoursAgo: null, state: 'never' };
       const last = new Date(raw).getTime();
       const hoursAgo = Number.isFinite(last) ? Math.round((now - last) / 3600000) : null;
       let state = 'stale';
       if (hoursAgo !== null) state = hoursAgo <= 36 ? 'fresh' : hoursAgo <= 96 ? 'stale' : 'old';
-      return { key: domain.key, label: domain.label, lastSyncAt: new Date(raw).toISOString(), hoursAgo, state };
+      return { ...item, lastSyncAt: new Date(raw).toISOString(), hoursAgo, state };
     } catch (_) {
-      return { key: domain.key, label: domain.label, lastSyncAt: null, hoursAgo: null, state: 'unavailable' };
+      return { ...base, lastSyncAt: null, hoursAgo: null, state: 'unavailable' };
     }
   });
-  const items = await Promise.all(checks);
+  const [rawItems, activeShops] = await Promise.all([
+    Promise.all(checks),
+    pool.query('SELECT count(*)::int AS cnt FROM shopee_shop_profiles WHERE active=true')
+      .catch(() => ({ rows: [{ cnt: 0 }] })),
+  ]);
+  const shopsTotal = Number(activeShops && activeShops.rows && activeShops.rows[0]
+    ? activeShops.rows[0].cnt : 0) || 0;
+  const items = rawItems.map(item => {
+    const withTotal = { ...item, shopsTotal };
+    return { ...withTotal, ...freshnessGuidance(withTotal) };
+  });
   return {
     grade: 'A',
-    source: '各数据域 max(synced_at)',
+    source: '各数据域 max(synced_at) + 覆盖店铺数',
     thresholds: { fresh: '≤36 小时', stale: '36–96 小时', old: '>96 小时' },
+    shopsTotal,
     items,
     staleCount: items.filter(i => i.state === 'stale' || i.state === 'old').length,
+    oldCount: items.filter(i => i.state === 'old').length,
+    neverCount: items.filter(i => i.state === 'never').length,
+    attentionCount: items.filter(i => i.state !== 'fresh').length,
   };
 }
 

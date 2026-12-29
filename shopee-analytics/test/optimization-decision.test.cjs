@@ -93,10 +93,11 @@ const test = async () => {
   const hoursAgo = h => new Date(now - h * 3600000).toISOString();
   const freshPool = {
     async query(sql) {
-      if (sql.includes('shopee_orders')) return { rows: [{ last_sync: hoursAgo(5) }] };
-      if (sql.includes('shopee_ad_campaign_daily')) return { rows: [{ last_sync: hoursAgo(50) }] };
-      if (sql.includes('shopee_ad_item_daily')) return { rows: [{ last_sync: hoursAgo(150) }] };
-      return { rows: [{ last_sync: null }] };
+      if (sql.includes('shopee_shop_profiles')) return { rows: [{ cnt: 10 }] };
+      if (sql.includes('shopee_orders')) return { rows: [{ last_sync: hoursAgo(5), shops_covered: 8, last_date: '2026-09-18' }] };
+      if (sql.includes('shopee_ad_campaign_daily')) return { rows: [{ last_sync: hoursAgo(50), shops_covered: 10 }] };
+      if (sql.includes('shopee_ad_item_daily')) return { rows: [{ last_sync: hoursAgo(150), shops_covered: 9 }] };
+      return { rows: [{ last_sync: null, shops_covered: 0 }] };
     },
   };
   const freshness = await buildFreshness({ pool: freshPool });
@@ -105,6 +106,18 @@ const test = async () => {
   assert.strictEqual(byKey.gms.state, 'stale', '50h = stale');
   assert.strictEqual(byKey.productAds.state, 'old', '150h = old');
   assert(freshness.staleCount >= 2, 'stale/old counted');
+  assert.strictEqual(freshness.shopsTotal, 10, 'active shop total reported');
+  assert.strictEqual(byKey.orders.shopsCovered, 8, 'per-domain shop coverage reported');
+  assert.strictEqual(byKey.orders.lastDate, '2026-09-18', 'data cutoff date reported');
+  assert(freshness.neverCount >= 1, 'never-synced domains counted');
+  assert.strictEqual(
+    freshness.attentionCount,
+    freshness.staleCount + freshness.neverCount + freshness.items.filter(i => i.state === 'unavailable').length,
+    'attentionCount includes never-synced and unavailable domains',
+  );
+  assert.strictEqual(byKey.shopBi.action, 'import_traffic', 'Brand Portal BI domain points to visitor import');
+  assert.strictEqual(byKey.livestream.action, 'import_livestream', 'Brand Portal livestream domain points to livestream import');
+  assert(byKey.productAds.reason.includes('自动'), 'stale API domain explains auto backfill');
 
   // ── 所有接口都能被真的叫到 ─────────────────────────────────
   const allPool = {

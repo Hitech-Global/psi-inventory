@@ -105,11 +105,14 @@ function buildSystemWarnings(status, now = new Date()) {
     }
     const remainingHours = (expiresAt.getTime() - now.getTime()) / 3600000;
     if (remainingHours <= 0) {
+      // ★ 令牌过期是常规状态：同步前 TokenManager 会自动刷新，只有真正刷新失败
+      //   （TOKEN_REFRESH_ERROR）才算店铺异常。否则长期留库的历史角色令牌会把
+      //   所有店铺永久标成「异常」，让「正常店铺 0 / 异常店铺 10」失去意义。
       warnings.push({
         code: 'TOKEN_EXPIRED',
-        severity: 'error',
+        severity: 'warning',
         source: token.appRole,
-        message: `${token.appRole} Token 已过期，下一次同步需要自动刷新。`,
+        message: `${token.appRole} Token 已过期，将在下一次同步前自动刷新；若刷新失败会单独告警。`,
       });
     } else if (remainingHours <= 1) {
       warnings.push({

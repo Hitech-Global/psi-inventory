@@ -401,16 +401,56 @@
   }
 
   // ── P3-② 数据新鲜度（status 视图）──────────────────────────
+  function bindImportButtons(root) {
+    root.querySelectorAll('[data-import-btn]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const target = document.getElementById(btn.dataset.importBtn);
+        if (target) target.click();
+        else btn.textContent = '入口在下方状态面板';
+      });
+    });
+  }
   function freshnessHtml(data) {
     const rows = (data.items || []).map(i => {
-      const tone = i.state === 'fresh' ? 'good' : (i.state === 'never' || i.state === 'unavailable' ? 'warn' : 'warn');
+      const tone = i.state === 'fresh' ? 'good' : (i.state === 'stale' ? 'warn' : 'bad');
       const label = { fresh: '新鲜', stale: '陈旧', old: '过期', never: '从未同步', unavailable: '不可查' }[i.state] || i.state;
-      return `<tr><td>${esc(i.label)}</td><td>${i.hoursAgo === null ? '—' : i.hoursAgo + ' 小时前'}</td><td><span class="matrix-pill tone-${tone}">${label}</span></td></tr>`;
+      const syncText = i.hoursAgo === null ? '—' : `${i.hoursAgo} 小时前`;
+      const dateLine = i.lastDate ? `<small class="opt-fresh-sub">截至 ${esc(i.lastDate)}</small>` : '';
+      const coverage = data.shopsTotal ? `${i.shopsCovered}/${data.shopsTotal}` : (i.shopsCovered || '—');
+      const actionBtn = i.action === 'import_traffic'
+        ? '<button class="opt-import-btn" type="button" data-import-btn="openShopTrafficImportBtn">导入访客数据</button>'
+        : i.action === 'import_livestream'
+          ? '<button class="opt-import-btn" type="button" data-import-btn="openShopLivestreamImportBtn">导入直播报表</button>'
+          : '';
+      const authLink = i.needs === 'brand_portal'
+        ? '<a class="opt-fresh-link" href="/connections.html" target="_blank" rel="noopener">去授权 →</a>'
+        : '';
+      const reason = i.reason
+        ? `<div class="opt-fresh-reason">${esc(i.reason)}</div>${actionBtn}${authLink}`
+        : '';
+      return `<tr>
+        <td>${esc(i.label)}</td>
+        <td><strong>${syncText}</strong>${dateLine}</td>
+        <td class="opt-fresh-coverage">${coverage}</td>
+        <td><span class="matrix-pill tone-${tone}">${label}</span></td>
+        <td>${reason}</td>
+      </tr>`;
     }).join('');
+    const attention = Number(data.attentionCount) || 0;
+    const stale = Number(data.staleCount) || 0;
+    const never = Number(data.neverCount) || 0;
+    const summary = attention
+      ? `${attention} 个域需关注（${stale} 陈旧/过期${never ? ` · ${never} 从未同步` : ''}）`
+      : '全部数据域新鲜';
     return `<section class="panel opt-panel" id="optFreshnessPanel">
-      <div class="panel-head"><div><h2>数据新鲜度监控</h2><p>每个数据域距最近一次同步多久。阈值：≤36h 新鲜、36–96h 陈旧、>96h 过期。</p></div>
-      <span class="opt-grade">来源等级 <b>A</b> · ${data.staleCount} 个域陈旧/过期</span></div>
-      <div class="table-wrap"><table><thead><tr><th>数据域</th><th>最近同步</th><th>状态</th></tr></thead><tbody>${rows}</tbody></table></div>
+      <div class="panel-head">
+        <div><h2>数据新鲜度监控</h2><p>每个数据域距最近一次同步多久、覆盖几家店。阈值：≤36h 新鲜、36–96h 陈旧、>96h 过期。</p></div>
+        <div class="panel-head-actions">
+          <span class="opt-grade">来源等级 <b>A</b> · ${summary}</span>
+          <button class="ghost" type="button" id="optFreshnessRefresh">刷新</button>
+        </div>
+      </div>
+      <div class="table-wrap"><table><thead><tr><th>数据域</th><th>最近同步</th><th>覆盖店铺</th><th>状态</th><th>原因与操作</th></tr></thead><tbody>${rows}</tbody></table></div>
     </section>`;
   }
   async function loadFreshness(force) {
@@ -420,6 +460,9 @@
     try {
       host.innerHTML = freshnessHtml(await getJson(`${BASE}/optimization/freshness`));
       host.dataset.loaded = '1';
+      const refresh = host.querySelector('#optFreshnessRefresh');
+      if (refresh) refresh.addEventListener('click', () => loadFreshness(true));
+      bindImportButtons(host);
     } catch (error) {
       host.innerHTML = `<div class="opt-notice warn">新鲜度读取失败：${esc(error.message)}</div>`;
     }
@@ -463,6 +506,8 @@
           <h4>品牌 / 直播广告（Brand Ads · Live Ads）</h4>
           <p>平台没有投放数据端点（不是权限没勾）。只能卖家中心导出；Live 单场表现需已知 session_id 才可查。</p>
           <span class="opt-import-note">无接口 · 走导出导入</span>
+          <button class="opt-import-btn" type="button" data-import-btn="openShopLivestreamImportBtn">导入直播报表</button>
+          <a class="opt-fresh-link" href="/connections.html" target="_blank" rel="noopener">去 Brand Portal 授权 →</a>
         </div>
         <div class="opt-import-card">
           <h4>通用数据导入</h4>
@@ -481,13 +526,7 @@
     const freshness = document.getElementById('optFreshnessHost');
     if (freshness && freshness.nextSibling) view.insertBefore(host, freshness.nextSibling);
     else view.appendChild(host);
-    host.querySelectorAll('[data-import-btn]').forEach(btn => {
-      btn.addEventListener('click', () => {
-        const target = document.getElementById(btn.dataset.importBtn);
-        if (target) target.click();
-        else btn.textContent = '入口在下方状态面板';
-      });
-    });
+    bindImportButtons(host);
   }
 
   function onViewChanged(event) {
