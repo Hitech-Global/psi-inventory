@@ -176,10 +176,10 @@
 .od-ad-prev { display: block; font-size: 10px; font-weight: 400; color: #94a3b8; margin-top: 1px; white-space: nowrap; }
 
 /* 订单分布 */
-.od-dist-body { display: grid; grid-template-columns: minmax(200px, .78fr) minmax(0, 1.22fr); gap: 10px; align-items: stretch; }
-.od-map-box { position: relative; min-height: 196px; height: 100%; max-height: 214px; align-self: center; border-radius: 8px; background: #f8fbff; overflow: hidden; }
+.od-dist-body { display: grid; grid-template-columns: minmax(220px, .92fr) minmax(0, 1.08fr); gap: 10px; align-items: stretch; }
+.od-map-box { position: relative; min-height: 220px; height: 100%; border-radius: 8px; background: #f8fbff; overflow: hidden; }
 .od-map-fallback, .od-map-host { position: absolute; inset: 0; }
-.od-map-fallback .od-map-svg { width: 100%; height: 100%; min-height: 196px; display: block; }
+.od-map-fallback .od-map-svg { width: 100%; height: 100%; min-height: 220px; display: block; }
 .od-map-host { opacity: 0; pointer-events: none; transition: opacity .2s ease; }
 .od-map-box.is-amap .od-map-host { opacity: 1; pointer-events: auto; }
 .od-map-box.is-amap .od-map-fallback { visibility: hidden; }
@@ -262,9 +262,9 @@ body[data-density="comfortable"] .od-rank-table tbody td { padding-left: 10px; p
   .od-todo-groups { gap: 6px 10px; }
   .od-todo-pill { padding: 4px 6px; font-size: 10px; }
   .od-row-mid { grid-template-columns: 216px minmax(0, 1fr); }
-  .od-dist-body { grid-template-columns: minmax(160px, .72fr) minmax(0, 1.28fr); gap: 6px; }
+  .od-dist-body { grid-template-columns: minmax(180px, .85fr) minmax(0, 1.15fr); gap: 6px; }
   .od-dist-table th, .od-dist-table td { padding: 4px 4px; font-size: 10px; }
-  .od-map-box, .od-map-fallback .od-map-svg { min-height: 180px; }
+  .od-map-box, .od-map-fallback .od-map-svg { min-height: 200px; }
 }
 @media (max-width: 980px) {
   .od-row-top, .od-row-mid, .od-dist-body { grid-template-columns: minmax(0, 1fr); }

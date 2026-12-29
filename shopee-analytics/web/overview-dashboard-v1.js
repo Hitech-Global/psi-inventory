@@ -231,19 +231,20 @@
     else if (window.AMap && typeof window.AMap.plugin === 'function') window.AMap.plugin(['AMap.DistrictLayer.World'], draw);
   }
   /**
-   * 按容器宽高自动取景：保证印尼全境（东经 94°~142°）与泰马新菲越都在视野内。
+   * 按容器宽高自动取景：收紧留边，让东南亚有数据国家铺满地图区域，避免大片灰白空白。
+   * 覆盖 95°~141°E、-12°~20°N（印尼主要群岛、泰马新菲越均在内）。
    * AMap 2.0 每缩放级瓦片 256px，经度跨度 = 360 / 2^zoom 度。
    */
   function fitSeaView() {
     const host = document.getElementById('odMapHost');
     if (!mapInstance || !host || typeof mapInstance.setZoomAndCenter !== 'function') return;
     const width = host.clientWidth || 300;
-    const height = host.clientHeight || 200;
-    const lonSpan = 50; // 94~144°E 留边
-    const latSpan = 36; // -12~24°N 留边
+    const height = host.clientHeight || 220;
+    const lonSpan = 46; // 95~141°E
+    const latSpan = 28; // -10~18°N
     const degPerPx = Math.max(lonSpan / width, latSpan / height);
-    const zoom = Math.max(2.6, Math.min(5, Math.log2(360 / (256 * degPerPx))));
-    try { mapInstance.setZoomAndCenter(zoom, [117, 1], true); } catch (error) { /* ignore */ }
+    const zoom = Math.max(3.4, Math.min(4.2, Math.log2(360 / (256 * degPerPx))));
+    try { mapInstance.setZoomAndCenter(zoom, [118, 4], true); } catch (error) { /* ignore */ }
   }
   function initAmap() {
     const host = document.getElementById('odMapHost');
@@ -259,8 +260,8 @@
       try {
         liveHost.innerHTML = '';
         mapInstance = new window.AMap.Map(liveHost, {
-          zoom: 3.1,
-          center: [117, 1],
+          zoom: 3.4,
+          center: [118, 4],
           viewMode: '2D',
           mapStyle: 'amap://styles/whitesmoke',
           showLabel: false,
