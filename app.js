@@ -12174,7 +12174,7 @@ async function openRpReviewReport(){
       stockoutEvidence:stockoutEvidence
     });
     const scope=['rp-platform','rp-platform-store'].map(id=>document.getElementById(id)).filter(el=>el&&el.value&&tab!=='offline').map(el=>el.selectedOptions?.[0]?.textContent||el.value).join(' · ');
-    report.decisions=reviewDecisions(report,data,typeof getLang==='function'?getLang():'zh',scope);
+    report.decisions=reviewDecisions(report,await rpReviewCostRows(data),typeof getLang==='function'?getLang():'zh',scope);
     window.__rpReviewReport=report;
     rpReviewRenderModal(report);
   }catch(e){ showFlash((e&&e.message)?e.message:String(e),'danger'); }
@@ -12209,6 +12209,17 @@ function rpReviewPriCls(p){ return p==='P0'?'rp-rv-p0':(p==='P1'?'rp-rv-p1':'rp-
 
 // ---------- 报告 Modal ----------
   // Report-only replenishment decisions. Never write back forecast or order fields.
+async function rpReviewCostRows(data){
+  if(!data.length||!hasPermission('cost_view'))return data.map(r=>({...r,weighted_avg_cost:null}));
+  try{
+    const f=rpReviewCurrentFilters(),url='/api/inventory?country='+encodeURIComponent(f.country)+'&warehouse='+encodeURIComponent(f.warehouse)+'&brand='+encodeURIComponent(f.brand);
+    const [inventory,rates]=await Promise.all([api(url),api('/api/inventory/currency-rates')]);
+    const currencies=new Map(rates.countries.map(c=>[c.country,c.default_currency]));
+    const costs=new Map(),key=(r,w)=>JSON.stringify([r.country,w,r.sku_code]);
+    inventory.forEach(r=>{const k=key(r,r.warehouse); costs.set(k,costs.has(k)?null:Number(r.weighted_avg_cost));});
+    return data.map(r=>({...r,weighted_avg_cost:costs.get(key(r,r.target_warehouse||r.warehouse)),local_currency:currencies.get(r.country),currency:''}));
+  }catch(err){return data.map(r=>({...r,weighted_avg_cost:null}));}
+}
   function reviewDecisions(rep, rows, language, scope) {
     const nz=v=>Number(v)||0, round1=v=>Math.round(v*10)/10;
     var ix = ({en:1,id:2})[String(language||'zh').slice(0,2)] || 0;
@@ -12239,7 +12250,8 @@ function rpReviewPriCls(p){ return p==='P0'?'rp-rv-p0':(p==='P1'?'rp-rv-p1':'rp-
       var days=avg>0&&!bad?stock*30/avg:null;
       var risk=days!==null&&days<=30;
       var stale=d.lifecycleOutOfSync, stopped=d.isClearance||d.isStopped;
-      var protectedSku=d.blocked||d.lifecycleStatus==='new_test'||d.salesStatus==='新品/销售数据不足';
+      const idle=!bad&&stock>0&&avg===0,slow=!bad&&stock>0&&avg>0&&["慢销","呆滞","滞销","销售偏慢"].includes(d.salesStatus);
+      var protectedSku=slow||d.blocked||d.lifecycleStatus==='new_test'||d.salesStatus==='新品/销售数据不足';
       var ev=d.stockoutEvidence, evidence=ev?.recentMajorRestock||d.category==='stockoutReview' || (ev&&ev.salesRecoveryObserved&&!ev.multiWarehouse&&!ev.hasZeroDaySalesConflict);
       var gap=bad||!target||avg<=0?null:Math.max(0,Math.ceil(target-planned));
       var qty=gap===null||stopped||protectedSku||stale||evidence?0:Math.min(gap,Math.max(0,d.suggestedQty));
@@ -12263,9 +12275,10 @@ function rpReviewPriCls(p){ return p==='P0'?'rp-rv-p0':(p==='P1'?'rp-rv-p1':'rp-
         else if(excess&&key!=='limit'&&key!=='reduce'&&!evidence)secondary='limit';
         else if(target>firm&&po>0&&key!=='po')secondary='po';
       }
+      if(slow&&!risk&&!stopped&&!stale&&!evidence){key=high?'reduce':'check';priority='P2';}
       var cost=Number(r.weighted_avg_cost),currency=r.local_currency||r.currency;
       var amount=!bad&&cost>0&&currency?currency+' '+(stock*cost).toFixed(2):dash;
-      return {d,key,priority,secondary,qty,days,risk,high,excess,bad,amount,
+      return {d,key,priority,secondary,qty,days,risk,high,excess,bad,amount,slow,idle,unit:amount===dash?null:currency,overValue:amount===dash?0:Math.max(0,stock-target)*cost,
         stock,transit,pi,po,firm,planned,target,gap,avg,
         action:labels[key]+(secondary?' · '+labels[secondary]:''),
         note:bad?L('供应数据不完整','Incomplete supply data','Data pasokan tidak lengkap'):
@@ -12277,40 +12290,121 @@ function rpReviewPriCls(p){ return p==='P0'?'rp-rv-p0':(p==='P1'?'rp-rv-p1':'rp-
           gap>qty?L('缺口待核','Verify gap','Cek kekurangan'):dash};
     });
     out.sort((a,b)=>(a.priority||'Z').localeCompare(b.priority||'Z')||((a.days??Infinity)-(b.days??Infinity))||b.qty-a.qty||a.d.sku.localeCompare(b.d.sku));
-    var actions=out.filter(x=>x.priority), buy=out.filter(x=>x.qty>0), supply=out.filter(x=>x.risk&&['urgent','track','po'].includes(x.key));
-    var groups=[
+    const slowLabel=L('滞销库存','Slow stock','Stok lambat'),idleLabel=L('无动销','No sales','Tanpa penjualan');
+    const money=(x)=>x.amount===dash?0:Number(x.amount.split(' ')[1]);
+    const costSort=(a,b)=>String(a.unit||'~').localeCompare(String(b.unit||'~'))||money(b)-money(a)||b.stock-a.stock;
+    const slow=out.filter(x=>x.slow).sort(costSort),idle=out.filter(x=>x.idle).sort(costSort);
+    const urgent=out.filter(x=>x.priority==='P0');
+    const review=out.filter(x=>x.gap>0&&!x.qty&&!x.d.isStopped&&!x.d.isClearance);
+    const actions=out.filter(x=>x.priority&&(x.risk||x.qty>0||x.bad||x.d.lifecycleOutOfSync||x.key==='po'||x.secondary==='po'||(x.high&&x.d.salesStatus==="呆滞")||(x.excess&&x.po>0&&x.firm>=x.target)||x.idle||x.gap>0&&!x.d.isStopped&&!x.d.isClearance));
+    const groups=[
       [L('管理行动','Actions','Tindakan'),actions],
-      [labels.buy,buy],
-      [L('供应跟进','Supply follow-up','Pantau pasokan'),out.filter(x=>supply.includes(x)||x.key==='po'||x.secondary==='po')],
-      [L('现货与计划超额','Excess supply','Kelebihan pasokan'),out.filter(x=>x.excess)],
-      [L('特殊情况与数据质量','Exceptions','Pengecualian'),out.filter(x=>x.note!==dash||x.d.stockoutEvidence)],
-      [L('全部明细','All items','Semua produk'),out]
+      [labels.buy,out.filter(x=>x.qty>0)],
+      [L('供应跟进','Supply','Pasokan'),out.filter(x=>['urgent','track','po'].includes(x.key)||x.secondary==='po')],
+      [L('高库存','High stock','Stok tinggi'),out.filter(x=>x.high).sort((a,b)=>String(a.unit||'~').localeCompare(String(b.unit||'~'))||b.overValue-a.overValue||b.stock-a.stock)],
+      [slowLabel,slow],[idleLabel,idle],
+      [L('计划超额','Planned excess','Rencana berlebih'),out.filter(x=>x.excess&&!x.high)],
+      [L('缺口复核','Review gaps','Cek kekurangan'),review],
+      [L('全部','All','Semua'),out]
     ];
-    var heads=[L('优先级','Priority','Prioritas'),'SKU',L('行动','Action','Tindakan'),L('现货天数','Days left','Sisa hari'),L('现货','On hand','Stok'),L('在途','Transit','Transit'),L('已确认 PI','Open PI','PI dikonfirmasi'),L('待确认 PO','Pending PO','PO tertunda'),L('目标量','Target','Target'),L('建议追加','Add','Tambahan')];
-    var more=[L('月均销量','Monthly sales','Penjualan bulanan'),L('含 PI 月数','Months incl. PI','Bulan dgn PI'),L('含 PO 月数','Months incl. PO','Bulan dgn PO'),L('原预测量','Forecast qty','Prediksi'),L('计划后缺口','Net gap','Kekurangan'),L('现货成本','Stock cost','Biaya stok'),L('说明','Notes','Catatan'),L('仓库','Warehouse','Gudang'),L('国家','Country','Negara'),L('品牌','Brand','Merek'),L('快照天数','Snapshot days','Hari data'),L('零库存天数','Zero-stock days','Hari stok kosong'),L('近期补货','Recent receipt','Stok masuk'),L('超额现货成本','Excess stock cost','Biaya stok berlebih')];
+    const cover=L('现货周转（月）','On hand (mo)','Stok (bln)'),goal=L('目标（月）','Target (mo)','Target (bln)');
+    const status=L('库存状态','Status','Status'),onhand=L('现货','On hand','Stok'),sales=L('月均销量','Avg sales','Rata-rata bulanan');
+    const heads=['SKU',status,onhand,sales,cover,goal,L('行动','Action','Tindakan'),L('建议追加','Add','Tambah')];
+    const more=[L('现货天数','Days left','Sisa hari'),L('在途','Transit','Transit'),L('已确认 PI','Open PI','PI dikonfirmasi'),L('待确认 PO','Pending PO','PO tertunda'),L('含 PI 月数','Incl. PI (mo)','Dengan PI (bln)'),L('含 PO 月数','Incl. PO (mo)','Dengan PO (bln)'),L('目标量','Target units','Target unit'),L('原预测量','Forecast qty','Prediksi'),L('计划后缺口','Gap','Kekurangan'),L('现货成本','Stock cost','Biaya stok'),L('超额现货成本','Excess cost','Biaya berlebih'),L('说明','Notes','Catatan'),L('仓库','Warehouse','Gudang'),L('国家','Country','Negara'),L('品牌','Brand','Merek'),L('近三月销量（含本月）','Sales incl. MTD','Penjualan hingga kini'),L('优先级','Priority','Prioritas'),L('库存快照天数','Snapshot days','Hari data'),L('零库存天数','Zero-stock days','Hari stok kosong')];
     function line(x){
-      var d=x.d;
-      return [x.priority||dash,d.sku,x.action,x.days===null?dash:round1(x.days),...([x.stock,x.transit,x.pi,x.po].map(n=>x.bad?dash:n)),x.target||dash,x.bad?dash:x.qty,round1(x.avg),...([x.firm,x.planned].map(n=>x.avg>0&&!x.bad?round1(n/x.avg):dash)),d.suggestedQty,x.gap??dash,x.amount,x.note,d.warehouse,countryLabel(d.country),d.brand,d.stockoutEvidence?.observedDays??dash,d.stockoutEvidence?.observedZeroDays??dash,d.stockoutEvidence?.recentRestockDate||dash,x.amount!==dash&&x.target>0&&x.stock>0?x.amount.split(' ')[0]+' '+(Number(x.amount.split(' ')[1])*Math.max(0,x.stock-x.target)/x.stock).toFixed(2):dash];
+      const d=x.d,st=x.bad?labels.check:x.idle?idleLabel:x.slow?(d.salesStatus==='呆滞'?L('呆滞','Stagnant','Tidak laku'):L('慢销','Slow','Lambat')):x.risk?(x.stock?L('即将缺货','Low stock','Stok rendah'):L('缺货','Out of stock','Stok habis')):x.high?groups[3][0]:x.excess?groups[6][0]:!x.avg?labels.observe:x.gap>0?L('供应不足','Shortfall','Kurang'):labels.ok;
+      return [d.sku,st,x.bad?dash:x.stock,Math.round(x.avg*100)/100,x.bad?dash:x.avg>0?round1(x.stock/x.avg):x.idle?idleLabel:dash,
+        d.targetTurnSplit?d.onlineTargetTurn+' / '+d.offlineTargetTurn:d.targetTurn||dash,x.action,x.bad?dash:x.qty,
+        x.days===null?dash:round1(x.days),...[x.transit,x.pi,x.po].map(n=>x.bad?dash:n),...[x.firm,x.planned].map(n=>x.avg>0&&!x.bad?round1(n/x.avg):dash),
+        x.target||dash,d.suggestedQty,x.gap??dash,x.amount,x.unit&&x.target>0?x.unit+' '+x.overValue.toFixed(2):dash,x.note,d.warehouse,countryLabel(d.country),d.brand,[d.m3,d.m2,d.m1].join(' → '),x.priority||dash,d.stockoutEvidence?.observedDays??dash,d.stockoutEvidence?.observedZeroDays??dash];
     }
     var info=[rep.meta.tabLabel,rep.meta.country ? countryLabel(rep.meta.country) : "",rep.meta.warehouse,rep.meta.brand,rep.meta.keyword,rep.meta.salesStatus,rep.meta.lifecycleStatus,scope,rep.meta.generatedAtText].filter(Boolean).join(' · ');
-    var rule=L('现货天数按月均销量折算，≤7 天优先核实，未推定到货日期。待确认 PO 仅用于避免重复下单。','Days use monthly sales. Check ≤7 days first. ETA not assumed. Pending PO prevents duplicate orders.','Sisa hari berdasarkan penjualan bulanan. Cek ≤7 hari dahulu. ETA belum diasumsikan. PO tertunda mencegah pesanan ganda.');
-    var sheets=groups.map(([name,list])=>({name,headers:heads.concat(more),rows:list.map(line)}));
-    var metrics=[[L('优先处理','Urgent','Mendesak'),actions.filter(x=>x.priority==='P0').length,0],[labels.buy,buy.length,1],[groups[2][0],groups[2][1].length,2],[groups[3][0],groups[3][1].length,3]];
-    sheets.unshift({name:L('概览','Overview','Ringkasan'),headers:['SKU',out.length],rows:[[info,rule],...metrics.map(m=>m.slice(0,2)),[heads[9],buy.reduce((n,x)=>n+x.qty,0)]]});
-    return {info,rule,metrics,sheets,groups,heads,more,line};
+    const usable=out.filter(x=>!x.bad),sum=(xs,fn)=>xs.reduce((n,x)=>n+fn(x),0);
+    const stockSum=sum(usable,x=>x.stock),monthly=sum(usable,x=>x.avg);
+    function totals(xs){
+      const m=new Map();
+      if(!xs.length)return '0';
+      if(xs.some(x=>x.bad||x.stock>0&&!x.unit))return dash;
+      xs.forEach(x=>{if(x.unit)m.set(x.unit,(m.get(x.unit)||0)+money(x));});
+      return Array.from(m,([k,v])=>k+' '+v.toLocaleString('en-US',{maximumFractionDigits:2})).join(' · ')||'0';
+    }
+    const metrics=[[cover,monthly&&usable.length===out.length?round1(stockSum/monthly):dash,8],[onhand,usable.length===out.length?stockSum:dash,8],[more[9],totals(out),8],[slowLabel+' · '+more[9],totals(slow),4],[L('优先处理','Urgent','Mendesak'),urgent.length,0]];
+    var rule=L('现货周转 = 可用库存 ÷ 月均销量。目标双值按线上 / 线下排列。≤7 天优先核实，未推定到货日期。','On hand ÷ average monthly sales. Split targets: online / offline. Check ≤7 days first. ETA not assumed.','Stok ÷ rata-rata penjualan bulanan. Target ganda: online / offline. Cek ≤7 hari. ETA belum dipastikan.');
+    const sheets=groups.map(([name,list])=>({name,headers:heads.concat(more),rows:list.map(line)}));
+    sheets.unshift({name:L('概览','Overview','Ringkasan'),headers:['SKU',out.length],rows:[[info,rule],...metrics.map(m=>m.slice(0,2)),...groups.map(g=>[g[0],g[1].length]),[heads[7],sum(groups[1][1],x=>x.qty)]]});
+    return {info,rule,metrics,sheets,groups,heads,more,line,L};
   }
-function rpDecisionBody(model){
-  const {info,rule,metrics,groups,heads,more,line}=model;
-  const E=v=>esc(String(v??''));
-  const style='<style>#rp-review-root .rv-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(138px,1fr));gap:10px;margin:16px 0}#rp-review-root .rv-cards button{background:var(--surface-secondary,#f5f6f8);border:1px solid var(--border,#ddd);color:inherit;border-radius:12px;text-align:left;padding:14px;cursor:pointer}#rp-review-root .rv-cards strong{display:block;font-size:24px;margin-top:6px;font-variant-numeric:tabular-nums}#rp-review-root summary{cursor:pointer;font-weight:600;padding:14px 0}#rp-review-root details{border-top:1px solid var(--border,#ddd)}#rp-review-root .rv-scroll{overflow:auto;max-height:46vh;margin-bottom:16px}#rp-review-root table{width:100%;font-size:13px;font-variant-numeric:tabular-nums;white-space:nowrap}#rp-review-root th{position:sticky;top:0;z-index:1;background:var(--surface-secondary,#f5f6f8)}#rp-review-root td,#rp-review-root th{padding:9px;text-align:right}#rp-review-root tr>*:nth-child(-n+3){text-align:left}#rp-review-root .rv-more td{white-space:normal;text-align:left;line-height:2;background:var(--surface-secondary,#f5f6f8)}#rp-review-root .rv-more span{display:inline-block;margin-right:20px}#rp-review-root .rv-item{cursor:pointer}#rp-review-root .rv-item:hover{background:#37876012}#rp-review-root .rv-item button{background:none;border:0;color:inherit;font:inherit;cursor:pointer;padding:0}@media print{#rp-review-root .rv-scroll{overflow:visible;max-height:none}#rp-review-root table{white-space:normal;font-size:9px}#rp-review-root td,#rp-review-root th{padding:3px}#rp-review-root .rv-more[hidden]{display:table-row!important}#rp-review-root tr{break-inside:avoid}}</style>';
-  return '<div id="rp-review-root">'+style+'<div class="rp-rv-meta">'+E(info)+' · '+groups[5][1].length+' SKU</div><div class="rv-cards">'+
-    metrics.map(([label,n,i])=>'<button type="button" onclick="var d=document.getElementById(\'rv-group-'+i+'\');d.open=true;d.scrollIntoView({block:\'nearest\'});d.querySelector(\'.rv-scroll\').scrollTop=0">'+E(label)+'<strong>'+n+'</strong></button>').join('')+
-    '</div><p style="font-size:12px;opacity:.76">'+E(rule)+'</p>'+
-    groups.map(([name,list],i)=>'<details id="rv-group-'+i+'" '+(i===0||i===1&&list.length?'open':'')+'><summary>'+E(name)+' · '+list.length+'</summary><div class="rv-scroll">'+
-      (list.length?'<table><thead><tr>'+heads.map(h=>'<th>'+E(h)+'</th>').join('')+'</tr></thead><tbody>'+
-      list.map(x=>{const cells=line(x);return '<tr class="rv-item" onclick="var r=this.nextElementSibling;r.hidden=!r.hidden;this.querySelector(\'button\').setAttribute(\'aria-expanded\',String(!r.hidden))">'+
-      cells.slice(0,heads.length).map((v,k)=>'<td'+(k===0?' class="'+rpReviewPriCls(x.priority)+'"':'')+'>'+(k===1?'<button type="button" aria-expanded="false">› '+E(v)+'</button>':E(v))+'</td>').join('')+
-      '</tr><tr class="rv-more" hidden><td colspan="'+heads.length+'">'+more.map((h,k)=>'<span>'+E(h)+' <b>'+E(cells[heads.length+k])+'</b></span>').join('')+'</td></tr>'}).join('')+'</tbody></table>':'—')+'</div></details>').join('')+'</div>';
+function rpDecisionBody(m){
+ const E=x=>esc(String(x)),{groups,metrics,L}=m;
+ return `<div id="rp-review-root"><style>
+ #rp-review-root{font-variant-numeric:tabular-nums;font-size:13px}
+ #rp-review-root button{border:0;background:transparent;color:inherit;cursor:pointer;font:inherit}
+ #rp-review-root .rvbar{display:flex;overflow:auto;gap:4px;padding:4px;background:var(--surface-secondary,#f2f3f5);border-radius:10px;margin:12px 0}
+ #rp-review-root .rvbar button{white-space:nowrap;padding:7px 10px;border-radius:7px}
+ #rp-review-root .rvbar [aria-pressed=true]{background:var(--surface,#fff);box-shadow:0 1px 4px #0002;font-weight:600}
+ #rp-review-root .rvstats{display:grid;grid-template-columns:repeat(auto-fit,minmax(142px,1fr));gap:8px;margin:12px 0}
+ #rp-review-root .rvstats button{text-align:left;border:1px solid var(--border,#ddd);border-radius:10px;padding:12px;font-size:12px}
+ #rp-review-root strong{display:block;margin-top:6px;font-size:17px;overflow-wrap:anywhere}
+ #rp-review-root .rvlist{overflow:auto;max-height:46vh}
+ #rp-review-root table{width:100%;white-space:nowrap;font-size:13px;border-spacing:0}
+ #rp-review-root :is(th,td){padding:10px 8px;text-align:right}
+ #rp-review-root th{position:sticky;top:0;background:var(--surface-secondary,#f5f5f7);z-index:1}
+ #rp-review-root tr>:is(:first-child,:nth-child(2),.rvact){text-align:left}
+ #rp-review-root tbody tr{cursor:pointer}
+ #rp-review-root tbody tr:hover{background:#48845610}
+ #rp-review-root .rvlist tr>:first-child{position:sticky;left:0;background:var(--surface,#fff);font-weight:600}
+ #rp-review-root th:first-child{z-index:2}
+ #rp-review-root dialog{margin:auto 0 auto auto;width:min(420px,95vw);height:100dvh;max-height:100dvh;box-sizing:border-box;border:none;padding:22px;color:inherit;background:var(--surface,#fff);box-shadow:-8px 0 30px #0001}
+ #rp-review-root dialog::backdrop{background:#10162233}
+ #rp-review-root dialog p{display:flex;justify-content:space-between;gap:16px;border-bottom:1px solid #8882;padding:9px 0;margin:0}
+ #rp-review-root dialog b{text-align:right}
+ #rp-review-root .rvprint{display:none}
+ @media print{#rp-review-root :is(.rvlist,.rvbar,dialog){display:none!important}#rp-review-root .rvprint{display:block}#rp-review-root table{white-space:normal;font-size:9px}#rp-review-root :is(th,td){position:static;padding:3px}}
+ </style><div>${E(m.info)} · ${groups[8][1].length} SKU</div><div class="rvstats">${metrics.map(([h,n,i])=>'<button data-view="'+i+'">'+E(h)+'<strong>'+E(n)+'</strong></button>').join('')}</div>
+ <div style="opacity:.74;font-size:12px">${E(m.rule)}</div><div class="rvbar">${groups.map(([h,list],i)=>'<button data-view="'+i+'">'+E(h)+' '+list.length+'</button>').join('')}</div>
+ <div class="rvlist"></div><div class="rvprint"></div><dialog aria-label="SKU"></dialog></div>`;
+}
+function rpReviewBind(m){
+ const root=document.getElementById('rp-review-root'),E=x=>esc(String(x)),{groups,heads,more,line,L}=m;
+ if(!root)return;
+ const list=root.querySelector('.rvlist'),drawer=root.querySelector('dialog'),names=heads.concat(more),state=groups.map(()=>({top:0,left:0,col:-1,asc:true}));
+ let current=-1,pos=0,items=[];
+ const fmt=v=>typeof v==='number'?v.toLocaleString('en-US',{maximumFractionDigits:2}):E(v);
+ function table(i,print=false){
+   const cols=[0,1,2,3,4,5,...([[8,6,7],[9,10,11,6,7],[8,9,10,12,6],[18,13,6],[23,17,6],[17,6],[12,13,11,6],[14,15,16,6],[12,13,6,7]][i])];
+   const st=state[i],rows=groups[i][1].map(x=>({x,v:line(x)}));
+   if(st.col>=0)rows.sort((a,b)=>{const p=a.v[st.col],q=b.v[st.col];return (typeof p==='number'&&typeof q==='number'?p-q:String(p).localeCompare(String(q),undefined,{numeric:true}))*(st.asc?1:-1);});
+   if(!print)items=rows;
+   if(!rows.length)return '<p style="text-align:center;padding:24px">'+L('当前筛选范围内没有此类 SKU','No matching SKUs','Tidak ada SKU yang sesuai')+'</p>';
+   return '<table><thead><tr>'+cols.map(c=>'<th><button data-col="'+c+'">'+E(names[c])+(st.col===c?(st.asc?' ↑':' ↓'):'')+'</button></th>').join('')+'</tr></thead><tbody>'+rows.map(({x,v},j)=>'<tr data-row="'+j+'">'+cols.map(c=>'<td class="'+(c===6?'rvact':'')+'">'+(c===0?'<button><span style="color:'+(x.priority==='P0'?'#c13930':x.priority==='P1'?'#b87311':'#92969c')+'">'+(x.priority||'')+'</span> '+E(v[0])+'</button>':c===4?'<b style="color:'+(x.risk?'#c13930':x.high?'#aa6912':'inherit')+'">'+fmt(v[c])+'</b>':fmt(v[c]))+'</td>').join('')+'</tr>').join('')+'</tbody></table>';
+ }
+ function view(i,reset){
+   if(current>=0)Object.assign(state[current],{top:list.scrollTop,left:list.scrollLeft});
+   current=i;list.innerHTML=table(i);list.scrollTop=reset?0:state[i].top;list.scrollLeft=state[i].left;
+   root.querySelectorAll('.rvbar button').forEach(b=>b.setAttribute('aria-pressed',String(+b.dataset.view===i)));
+   root.querySelector('.rvbar [aria-pressed=true]').scrollIntoView({block:'nearest',inline:'nearest'});
+ }
+ function detail(j){
+   if(!items[j])return;
+   pos=j;const {v,x}=items[j];
+   drawer.innerHTML='<button data-close style="float:right;font-size:22px" aria-label="'+L('关闭','Close','Tutup')+'">×</button><h3>'+E(v[0])+'</h3>'+E(v[6])+
+    '<div style="margin:12px 0"><button data-step="-1" '+(j?'':'disabled')+'>↑</button> '+(j+1)+' / '+items.length+' <button data-step="1" '+(j+1===items.length?'disabled':'')+'>↓</button></div>'+
+    [1,2,3,4,5,8,23,9,10,11,12,13,14,15,16,7,17,18,19,20,21,22,25,26].map(c=>'<p><span>'+E(names[c])+'</span><b>'+fmt(v[c])+'</b></p>').join('')+
+    (x.avg>0&&!x.bad?'<details><summary style="cursor:pointer;padding:12px 0">'+L('计算明细','Calculation','Perhitungan')+'</summary>'+[x.stock,x.firm,x.planned].map((n,k)=>E(names[[4,12,13][k]])+'<br>'+fmt(n)+' ÷ '+fmt(x.avg)+' ≈ '+fmt(v[[4,12,13][k]])).join('<br>')+'</details>':'');
+   drawer.scrollTop=0;if(!drawer.open)drawer.showModal();
+ }
+ root.onclick=e=>{
+   const b=e.target.closest('button'),r=e.target.closest('[data-row]');
+   if(e.target===drawer&&e.clientX<drawer.getBoundingClientRect().left)drawer.close();
+   else if(b?.hasAttribute('data-close'))drawer.close();
+   else if(b?.dataset.step)detail(pos+Number(b.dataset.step));
+   else if(b?.dataset.view!==undefined)view(+b.dataset.view,b.closest('.rvstats')!==null);
+   else if(b?.dataset.col!==undefined){const st=state[current],c=+b.dataset.col;st.asc=st.col===c?!st.asc:c<2;st.col=c;view(current,true);}
+   else if(r)detail(+r.dataset.row);
+ };
+ drawer.onkeydown=e=>{if(e.key==='Escape'){e.stopPropagation();e.preventDefault();drawer.close();}else if(['ArrowDown','ArrowUp'].includes(e.key)){e.preventDefault();detail(pos+(e.key==='ArrowDown'?1:-1));}};
+ m.printView=()=>{const p=root.querySelector('.rvprint');p.innerHTML=groups.map(([name,g],i)=>g.length?'<h3>'+E(name)+'</h3>'+table(i,true):'').join('');try{window.print();}finally{p.innerHTML='';}};
+ view(0,true);
 }
 function rpReviewRenderModal(rep){
   var body=rpDecisionBody(rep.decisions);
@@ -12319,6 +12413,7 @@ function rpReviewRenderModal(rep){
     + '<button class="btn btn-default" onclick="rpReviewExportExcel()">⬇ '+esc(t('rp.review.export','导出 Excel'))+'</button>'
     + '<button class="btn btn-primary" onclick="rpReviewCopy()">📋 '+esc(t('rp.review.copy','复制报告'))+'</button>';
   openModal(t('rp.review.title','库存周转复盘报告'), body, footer, 'rp-review-modal');
+  rpReviewBind(rep.decisions);
 }
 
 // ---------- 复制报告（纯文本，适合直接发飞书/聊天）----------
@@ -12361,8 +12456,8 @@ function rpReviewExportExcel(){
 // ---------- 打印 / PDF（复用浏览器打印，不引入重量级 PDF 依赖）----------
 function rpReviewPrint(){
   if(!window.__rpReviewReport){ showToast(t('rp.review.no_report','请先生成复盘报告'),'warning'); return; }
-  const closed=Array.from(document.querySelectorAll('#rp-review-root details:not([open])'));
-  try{closed.forEach(d=>d.open=true);window.print();}catch(e){showFlash(e.message,'danger');}finally{closed.forEach(d=>d.open=false);}
+  if(window.__rpReviewReport.decisions?.printView)return window.__rpReviewReport.decisions.printView();
+  window.print();
 }
 
 // ============ 订单预测 Excel 导出（前端生成，复用页面视图模型）============
