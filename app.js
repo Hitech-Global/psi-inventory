@@ -17311,11 +17311,24 @@ function organizeBatchEditor(l){
   const head=document.createElement('div');
   head.style.cssText='position:sticky;top:0;z-index:4;display:flex;gap:12px;align-items:center;background:white;padding:10px 0;border-bottom:1px solid #e1e5eb;flex-wrap:wrap';
   const name=document.createElement('strong');
-  name.textContent=[l.related_ci_no,l.target_country,l.target_warehouse].filter(Boolean).join(' · ');
+  name.textContent=[l.related_ci_no,l.target_country&&countryLabel(l.target_country),l.target_warehouse].filter(Boolean).join(' · ');
   head.append(name);form.prepend(head);
   const style=document.createElement('style');
   style.textContent='.shipment-editor .form-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(205px,100%),1fr));gap:12px}.shipment-editor .detail-section{scroll-margin-top:85px;padding:14px 0;margin:0}.shipment-editor .cc-list{max-height:156px;overflow:auto}.shipment-editor summary{cursor:pointer;color:#1465bd;padding:8px 0}.shipment-editor .cc-check[hidden]{display:none!important}.shipment-editor .fee-line{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin:10px 0}.shipment-editor .fee-line :is(input,select){width:auto;max-width:165px;padding:7px;border:1px solid #ccd3dc;border-radius:7px}';
+  style.textContent+='.shipment-editor .batch-date{position:relative;display:block;width:100%}.shipment-editor .batch-date input{width:100%}.shipment-editor .batch-date input.empty-date:not(:focus){color:transparent!important}.shipment-editor .batch-date input.empty-date:not(:focus)::-webkit-datetime-edit{opacity:0}.shipment-editor .batch-date input.empty-date:not(:focus)::-webkit-calendar-picker-indicator{color:#333}.shipment-editor .batch-date input.empty-date:not(:focus)+span{position:absolute;inset-inline-start:12px;top:50%;transform:translateY(-50%);color:#747880;pointer-events:none}.shipment-editor .batch-date input:not(.empty-date)+span,.shipment-editor .batch-date input:focus+span{display:none}';
   form.prepend(style);
+  // The browser's native empty date hint follows the OS, independent of PSI.
+  form.querySelectorAll('input[type="date"]').forEach(input=>{
+    const wrap=document.createElement('div'),hint=document.createElement('span');
+    wrap.className='batch-date';input.lang=getLang();
+    hint.textContent=T('选择日期','Select date','Pilih tanggal');
+    hint.setAttribute('aria-hidden','true');
+    input.setAttribute('aria-label',input.previousElementSibling.textContent.trim());
+    input.before(wrap);wrap.append(input,hint);
+    const sync=()=>input.classList.toggle('empty-date',!input.value&&!input.validity.badInput);
+    for(const event of ['input','change','blur'])input.addEventListener(event,sync);
+    sync();
+  });
   for(const section of [sections[0],pl,fee,listing]){
     const h=section.querySelector('h3'),btn=document.createElement('button');
     btn.className='btn btn-secondary btn-sm';btn.type='button';btn.textContent=h.childNodes[0].textContent.trim()||h.textContent;
@@ -17336,7 +17349,7 @@ function organizeBatchEditor(l){
   const cur=get('el-cur'),local=get('el-local').previousElementSibling,original=local.textContent;
   const currencyLabel=()=>local.textContent=original+' ('+cur.value+')';
   cur.addEventListener('change',currencyLabel);currencyLabel();
-  const eta=get('el-eta'),hint=document.createElement('small');eta.after(hint);
+  const eta=get('el-eta'),hint=document.createElement('small');eta.parentElement.after(hint);
   eta.onchange=()=>{hint.textContent=eta.value!==(l.eta_date||'')&&l.listing_status!=='listed'?T('保存后通知到港日期变更','Saving notifies the team of the ETA change','Simpan untuk memberi tahu perubahan ETA'):''};
   if(l.related_ci_id&&hasPermission('ci_view')&&hasPermission('ci_amount_view'))renderBatchCharges(l,fee);
 }
@@ -17349,7 +17362,7 @@ async function renderBatchCharges(l,fee){
     for(const f of data.fees||[]){
       const part=f.allocations.find(x=>x.batch_id===l.id);if(!part)continue;
       const row=document.createElement('div');row.className='fee-line';
-      row.textContent=[f.allocations.length===1?T('单票派送','Delivery','Pengiriman'):T('合并派送分摊','Shared delivery','Pengiriman gabungan'),f.currency+' '+Number(part.amount_minor/100).toLocaleString(),f.payee_name_snapshot||f.payee_name,f.approval_status,f.payment_status,f.remark].filter(Boolean).join(' · ');
+      row.textContent=[f.allocations.length===1?T('单票派送','Delivery','Pengiriman'):T('合并派送分摊','Shared delivery','Pengiriman gabungan'),f.currency+' '+Number(part.amount_minor/100).toLocaleString(),f.payee_name_snapshot||f.payee_name,f.approval_status==='pending'?T('待审批','Pending approval','Menunggu persetujuan'):ciPaymentStatusLabel(f.approval_status),ciPaymentStatusLabel(f.payment_status),f.remark].filter(Boolean).join(' · ');
       host.append(row);
     }
     if(!hasPermission('ci_edit')||!hasPermission('payment_create')||!['air','sea'].includes(l.transport_mode))return;
@@ -17404,7 +17417,7 @@ async function editLog(id){
       '<div class="form-group"><label>'+t('logistics.edit.pl_no','PL单号')+'</label><input type="text" id="el-plno" value="'+esc(plData?plData.pl_no:'')+'"></div>'+
       '<div class="form-group"><label>'+t('logistics.edit.forwarder','货代')+'</label><select id="el-ff"><option value="">'+t('logistics.edit.select_forwarder','选择货代')+'</option>'+ffOpts+'</select></div>'+
       '<div class="form-group"><label>'+t('logistics.edit.transport_mode','运输方式')+'</label><select id="el-mode"><option value="sea"'+(l.transport_mode==='sea'?' selected':'')+'>'+t('logistics.mode.sea','海运')+'</option><option value="air"'+(l.transport_mode==='air'?' selected':'')+'>'+t('logistics.mode.air','空运')+'</option><option value="land"'+(l.transport_mode==='land'?' selected':'')+'>'+t('logistics.mode.land','陆运')+'</option><option value="express"'+(l.transport_mode==='express'?' selected':'')+'>'+t('logistics.mode.express','快递')+'</option></select></div>'+
-      '<div class="form-group"><label>'+t('logistics.edit.target_country','目标国家')+'</label><input type="text" id="el-country" value="'+esc(countryLabel(l.target_country))+'" data-raw="'+esc(l.target_country)+'" onfocus="if(this.dataset.raw){this.value=this.dataset.raw;}" onblur="if(this.value===this.dataset.raw){this.value=this.dataset.display;}" data-display="'+esc(countryLabel(l.target_country))+'"></div>'+
+      '<div class="form-group"><label>'+t('logistics.edit.target_country','目标国家')+'</label><input type="text" id="el-country" value="'+esc(countryLabel(l.target_country))+'" data-raw="'+esc(l.target_country)+'" data-display="'+esc(countryLabel(l.target_country))+'"></div>'+
       '<div class="form-group"><label>'+t('logistics.edit.target_warehouse','目标仓库')+'</label><input type="text" id="el-wh" value="'+esc(l.target_warehouse)+'"></div>'+
       '<div class="form-group"><label>'+t('logistics.edit.pickup_date','提货日期')+'</label><input type="date" id="el-pickup" value="'+(l.pickup_date||'')+'"></div>'+
       '<div class="form-group"><label>'+t('logistics.edit.depart_date','出发日期')+'</label><input type="date" id="el-depart" value="'+(l.depart_date||'')+'"></div>'+
