@@ -30,6 +30,15 @@ function referenceRate(from,to,date,reads) {
   }
   return null;
 }
+function deductionDate(row,rows){
+  if(row.paid_date)return String(row.paid_date).slice(0,10);
+  const dates=[...new Set(rows.filter(p=>p.event_type==='payment'&&row.created_at&&p.created_at===row.created_at&&p.paid_date).map(p=>String(p.paid_date).slice(0,10)))];
+  if(dates.length)return dates.length===1?dates[0]:'';
+  const stamp=String(row.created_at||'');
+  if(!/([+-]\d\d(:?\d\d)?|Z)$/.test(stamp)||!stamp.includes(':'))return stamp.slice(0,10);
+  const ms=Date.parse(stamp);
+  return Number.isFinite(ms)?new Date(ms+28800000).toISOString().slice(0,10):'';
+}
 function settledConversion(requestId,amountMinor,sourceCurrency,targetCurrency,requirePayment=false,referenceOnly=false,reads){
   sourceCurrency=normalize(sourceCurrency);targetCurrency=normalize(targetCurrency);
   if(!validCurrency(sourceCurrency)||!validCurrency(targetCurrency))return {error:'币种代码无效'};
@@ -41,11 +50,25 @@ function settledConversion(requestId,amountMinor,sourceCurrency,targetCurrency,r
     return {error:'付款申请未审批通过、已撤销或已冲销，禁止确认成本'};
   if(payment.payment_status!=='paid')
     return {error:'付款申请尚未全部付款，禁止确认成本'};
-  const rows=reads?reads.settlements(requestId):query("SELECT amount,original_currency,local_amount,local_currency,local_rate,local_rate_date,local_rate_type,local_rate_direction,paid_date,rmb_rate,rmb_rate_date,rmb_rate_type,rmb_rate_direction,rmb_amount FROM payment_settlement_logs WHERE payment_request_id=? AND event_type='payment' AND status='applied' AND COALESCE(reversed_at,'')='' ORDER BY paid_date,id",[requestId]).rows;
+  const rows=reads?reads.settlements(requestId):query("SELECT event_type,created_at,amount,original_currency,local_amount,local_currency,local_rate,local_rate_date,local_rate_type,local_rate_direction,paid_date,rmb_rate,rmb_rate_date,rmb_rate_type,rmb_rate_direction,rmb_amount FROM payment_settlement_logs WHERE payment_request_id=? AND event_type IN ('payment','deduction') AND status='applied' AND COALESCE(reversed_at,'')='' ORDER BY paid_date,id",[requestId]).rows;
   if(!rows.length)return {error:'跨币种费用尚未实际结算'};
   if(Math.abs(rows.reduce((a,r)=>a+minor(r.amount||0),0)-amountMinor)>1)return {error:'实付金额尚未结清或存在超付'};
   let total=0,fx=[];
   for(const log of rows) {
+    if(log.event_type==='deduction'){
+      const day=deductionDate(log,rows),amount=Number(log.amount);
+      if(!/^\d{4}-\d{2}-\d{2}$/.test(day)||normalize(log.original_currency)!==sourceCurrency||!(amount>0&&Number.isFinite(amount)))return {error:'抵扣结算日期、金额或币种异常'};
+      const rates=[...new Set(rows.filter(p=>p.event_type==='payment'&&normalize(p.original_currency)===sourceCurrency&&
+        String(p.paid_date).slice(0,10)===day&&String(p.rmb_rate_date).slice(0,10)===day&&Number(p.rmb_rate)>0).map(p=>Number(p.rmb_rate)))];
+      const snap=targetCurrency==='RMB'&&sourceCurrency!=='RMB'&&rates.length===1?
+        {rate:rates[0],source:'locked_payment'}:exactRate(sourceCurrency,targetCurrency,day,reads);
+      if(!snap||!Number.isFinite(snap.rate))return {error:day+' 抵扣缺少同日汇率 '+sourceCurrency+'→'+targetCurrency};
+      const converted=minor(amount*snap.rate)/100;
+      total+=converted;
+      fx.push({event_type:'deduction',from:sourceCurrency,to:targetCurrency,rate:snap.rate,rate_date:day,
+        rate_id:snap.rate_id,source:snap.source,original_amount:amount,converted_amount:converted});
+      continue;
+    }
     // Confirmed RMB cost comes from the IMMUTABLE snapshot written together
     // with the actual payment, not from exchange_rates (which can change).
     // The referenceOnly path intentionally retains the legacy auto-quote preview.
@@ -83,7 +106,7 @@ function settledConversion(requestId,amountMinor,sourceCurrency,targetCurrency,r
     // Preserve immutable applied settlement snapshots for WAC's CI product-FX
     // anchor. Shared freight bills are not ci_cost_items, so their payment
     // events must travel with the batch allocation facts.
-    payment_events:rows.map(log=>({
+    payment_events:rows.filter(r=>r.event_type!=='deduction').map(log=>({
       amount:Number(log.amount)||0,
       original_currency:normalize(log.original_currency),
       local_amount:Number(log.local_amount)||0,
@@ -191,12 +214,12 @@ async function readFreightSummaryContext(aq,ids){
   const paymentRows=requestIds.length?await aq('SELECT id,approval_status,payment_status FROM payment_requests WHERE id IN ('+ph(requestIds)+')',requestIds):[];
   const payments=first(paymentRows,'id');
   const paidIds=paymentRows.filter(x=>x.approval_status==='approved'&&x.payment_status==='paid').map(x=>x.id);
-  const settlementRows=paidIds.length?await aq("SELECT payment_request_id,amount,original_currency,local_amount,local_currency,local_rate,local_rate_date,local_rate_type,local_rate_direction,paid_date,rmb_rate,rmb_rate_date,rmb_rate_type,rmb_rate_direction,rmb_amount FROM payment_settlement_logs WHERE payment_request_id IN ("+ph(paidIds)+") AND event_type='payment' AND status='applied' AND COALESCE(reversed_at,'')='' ORDER BY paid_date,id",paidIds):[];
+  const settlementRows=paidIds.length?await aq("SELECT payment_request_id,event_type,created_at,amount,original_currency,local_amount,local_currency,local_rate,local_rate_date,local_rate_type,local_rate_direction,paid_date,rmb_rate,rmb_rate_date,rmb_rate_type,rmb_rate_direction,rmb_amount FROM payment_settlement_logs WHERE payment_request_id IN ("+ph(paidIds)+") AND event_type IN ('payment','deduction') AND status='applied' AND COALESCE(reversed_at,'')='' ORDER BY paid_date,id",paidIds):[];
   const byRequest=group(settlementRows,'payment_request_id');
   // Only reference estimates can need exchange_rates. Confirmed RMB still
   // uses the immutable settlement snapshot in settledConversion.
-  const dates=unique(settlementRows.map(x=>String(x.local_rate_date||'').slice(0,10)).filter(x=>/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(x)));
-  const currencies=unique(settlementRows.map(x=>normalize(x.local_currency)).filter(validCurrency));
+  const dates=unique(settlementRows.map(x=>x.event_type==='deduction'?deductionDate(x,byRequest.get(x.payment_request_id)||[]):String(x.local_rate_date||'').slice(0,10)).filter(x=>/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(x)));
+  const currencies=unique(settlementRows.map(x=>normalize(x.event_type==='deduction'?x.original_currency:x.local_currency)).filter(validCurrency));
   const rates=dates.length&&currencies.length?await aq("SELECT from_currency,to_currency,rate,rate_date,id,CASE WHEN id LIKE 'fxauto_%' THEN 1 ELSE 0 END AS auto_quote FROM exchange_rates WHERE rate_type='realtime' AND rate_date IN ("+ph(dates)+") AND ((from_currency='RMB' AND to_currency IN ("+ph(currencies)+")) OR (to_currency='RMB' AND from_currency IN ("+ph(currencies)+"))) ORDER BY created_at DESC,id DESC",dates.concat(currencies,currencies)):[];
   const rateKey=(from,to,date,auto)=>JSON.stringify([from,to,date,auto?1:0]);
   const rateMap=new Map();
