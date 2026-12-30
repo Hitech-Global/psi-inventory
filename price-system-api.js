@@ -1828,7 +1828,9 @@ function registerPriceSystemRoutes(app, deps) {
       if (!schemeAccess(req, res, sourceScheme)) throw new Error('没有权限读取引用来源价格方案：' + sourceScheme.id);
       const sourceCacheHit = cache.has(sourceSchemeId);
       const sourceBuildStartedAt = Date.now();
-      const sourceData = buildSchemeData(req, res, sourceScheme, referenceStack.concat(String(scheme.id)), cache, fxRates, detailSku, sharedReads, scenario);
+      const sourceData = scenario
+        ? buildSchemeData(req, res, sourceScheme, referenceStack.concat(String(scheme.id)), cache, fxRates, detailSku, sharedReads, scenario)
+        : buildSchemeData(req, res, sourceScheme, referenceStack.concat(String(scheme.id)), cache, fxRates, detailSku, sharedReads);
       const sourceBuildMs = Date.now() - sourceBuildStartedAt;
       const sourceFieldKey = String(field.source_field_key || '').trim();
       const sourceField = sourceData.fields.find(item => item.field_key === sourceFieldKey);
