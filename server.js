@@ -14146,8 +14146,10 @@ app.put('/api/logistics-batches/:id', requireApiPermission('logistics_edit'), as
     }
     const nextStage=d.logistics_status===undefined?existing.logistics_status:d.logistics_status;
     const etaMoved=d.eta_date!==undefined&&String(d.eta_date||'')!==String(existing.eta_date||'');
-    if(etaMoved||deriveLogisticsDisplayStatus(existing.logistics_status)!==deriveLogisticsDisplayStatus(nextStage)){
-      notifyListingStatusChanged(id,existing.logistics_status,nextStage,'logistics',etaMoved?String(existing.eta_date||''):undefined).catch(()=>{});
+    if(etaMoved){
+      notifyListingStatusChanged(id,existing.logistics_status,nextStage,'logistics',String(existing.eta_date||'')).catch(()=>{});
+    }else if(d.logistics_status!==undefined&&deriveLogisticsDisplayStatus(existing.logistics_status)!==deriveLogisticsDisplayStatus(nextStage)){
+      notifyListingStatusChanged(id, existing.logistics_status, d.logistics_status, 'logistics').catch(() => {});
     }
     res.json({ success: true, cost_sync: (syncResult && syncResult.synced) || [] });
   } catch (e) {
