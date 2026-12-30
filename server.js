@@ -11764,6 +11764,44 @@ app.get('/api/commercial-invoices', requireApiPermission('ci_view'), asyncHandle
 // 查询条件：CI 未取消。返回 CI 总数量、已生成 PL 数量、剩余可生成 PL 数量。
 // 默认只返回 available_to_create_pl_qty > 0 的 CI（?all=true 返回全部）。
 // 注意：SKU 级剩余数量以 GET /api/commercial-invoices/:id 的 pl_check 为最终依据。
+// Read-only PI comparison. Never use PO prices or inventory costs as substitutes.
+function piCiBenchmarks(rows) {
+  const bySku=new Map();
+  for(const x of rows){
+    const sku=String(x.sku_code||'').trim().toUpperCase(),date=String(x.ci_date||'').slice(0,10);
+    if(!sku||!/^\d{4}-\d{2}-\d{2}$/.test(date)||!(+x.shipped_qty>0))continue;
+    if(!bySku.has(sku))bySku.set(sku,new Map());
+    const days=bySku.get(sku);
+    if(!days.has(date))days.set(date,{date,nos:new Set(),prices:new Set(),review:false});
+    const d=days.get(date),price=Number(x.unit_price)*(1-Number(x.discount||0));
+    d.nos.add(x.ci_no);
+    if(!Number.isFinite(price)||price<=0||+x.discount<0||x.ci_amount==null||
+      !(Math.abs(price*x.shipped_qty-Number(x.ci_amount))<=0.010001+0.00005*x.shipped_qty)||
+      (+x.net_unit_price!==0&&Math.abs(price-Number(x.net_unit_price))>0.000051)) d.review=true;
+    else d.prices.add(Number(price.toFixed(6)));
+  }
+  return Array.from(bySku,([sku,days])=>({sku,history:[...days.values()].sort((a,b)=>b.date.localeCompare(a.date)).slice(0,3).map(d=>({
+    date:d.date,no:[...d.nos].join(' / '),price:!d.review&&d.prices.size===1&&[...d.prices][0]>0?[...d.prices][0]:null
+  }))}));
+}
+app.post('/api/commercial-invoices/pi-price-review',requireApiPermission('ci_view'),requireCIAmountView,asyncHandler((req,res)=>{
+  const b=req.body||{},supplier=String(b.supplier||'').trim(),brand=String(b.brand||'').trim(),country=String(b.country||'').trim(),currency=String(b.currency||'').trim().toUpperCase();
+  const codes=[...new Set((Array.isArray(b.skus)?b.skus:[]).map(k=>String(k).trim().toUpperCase()).filter(Boolean))];
+  if(!supplier||!brand||!country||!currency||!codes.length||codes.length>400)return res.status(400).json({error:'Invalid PI comparison scope'});
+  const currencies=['CNY','RMB'].includes(currency)?['RMB','CNY']:[currency,currency];
+  const params=[supplier,brand,country,...currencies,...codes];
+  function fetchLines(historical){
+    const fields=historical?'c.historical_ci_no':'c.ci_no';
+    const source=historical?'historical_commercial_invoices c JOIN historical_commercial_invoice_items i ON i.hci_id=c.id':'commercial_invoices c JOIN commercial_invoice_items i ON i.ci_id=c.id';
+    return query(`SELECT ${fields} AS ci_no,c.ci_date,i.sku_code,i.unit_price,i.discount,i.net_unit_price,i.shipped_qty,i.ci_amount
+      FROM ${source} WHERE c.supplier_id=? AND LOWER(TRIM(${historical?'c.brand_name':'c.brand'}))=LOWER(?)
+      AND c.country=? AND UPPER(TRIM(c.currency)) IN (?,?) AND UPPER(TRIM(i.sku_code)) IN (${codes.map(()=>'?').join(',')})
+      AND i.shipped_qty>0 AND c.ci_date IS NOT NULL ${historical?'':"AND c.ci_status NOT IN ('cancelled','reversed','draft','void','rejected')"}`,params.slice()).rows||[];
+  }
+  res.set('Cache-Control','private, no-store');
+  res.json(piCiBenchmarks(fetchLines(false).concat(fetchLines(true))));
+}));
+
 app.get('/api/commercial-invoices/available-for-pl', requireApiPermission('ci_view'), asyncHandler((req, res) => {
   const showAll = req.query.all === 'true';
   const sql = `SELECT ci.id, ci.ci_no, ci.supplier_name, ci.ci_date, ci.actual_ship_date, ci.country, ci.target_warehouse,
