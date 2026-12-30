@@ -13068,6 +13068,11 @@ async function confirmSubmitApproval(id){
   }catch(e){showToast(e.message,'danger')}
 }
 async function sendFactory(id){if(!confirm(t("app.889", "\u786e\u8ba4\u5df2\u53d1\u5de5\u5382\uff1f")))return;try{await api('/api/purchase-orders/'+id+'/send-to-factory','POST');showToast(t('gen.L5378.1','已标记发工厂'),'success');loadPO()}catch(e){showToast(e.message,'danger')}}
+function poExportFilename(po){
+  const clean=value=>String(value??'').trim().replace(/[\\/:*?"<>|\u0000-\u001f]+/g,'-');
+  const number=clean(po.po_no).replace(/^(?:PO[-_ ]+)+/i,'');
+  return ['PO',clean(po.brand),number].filter(Boolean).join('-')+'.xlsx';
+}
 async function exportPO(id){
   try{
     const po=await api('/api/purchase-orders/'+id);
@@ -13088,7 +13093,7 @@ async function exportPO(id){
     const ws=autoFitSheet(infoRows),ws2=autoFitSheet(detailRows),wb=XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb,ws,t('app.894','PO信息'));
     XLSX.utils.book_append_sheet(wb,ws2,t('app.895','SKU明细'));
-    XLSX.writeFile(wb,'PO_'+po.po_no+'.xlsx');
+    XLSX.writeFile(wb,poExportFilename(po));
   }catch(e){showToast(e.message,'danger')}
 }
 // ==================== 单据作废 / 删除（前端入口，调用后端 void / DELETE 端点） ====================

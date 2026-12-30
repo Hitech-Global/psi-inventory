@@ -21,3 +21,11 @@ for(const [name,source] of [['PO management',appExport],['PO plan',planExport]])
 assert.match(appExport,/t\('app\.891','PO编号'\)/);
 assert.match(planExport,/L\('export\.field\.po_no','PO编号'\)/);
 console.log('po-export-layout: PASS (shared two-column layout and bilingual auto-fit widths)');
+
+const filename=require('node:vm').runInNewContext(extract(app,'function poExportFilename(po){','async function exportPO(id){')+';poExportFilename');
+for(const source of [appExport,planExport])assert.ok(source.includes('XLSX.writeFile(wb,poExportFilename(po))'));
+for(const brand of ['Netac','Redragon','GoPro','']){
+  const po=Object.freeze({brand,po_no:'PO-20261230-ID-04638934'});
+  assert.equal(filename(po),brand?'PO-'+brand+'-20261230-ID-04638934.xlsx':'PO-20261230-ID-04638934.xlsx');
+}
+assert.equal(filename({brand:'A/B',po_no:'123'}),'PO-A-B-123.xlsx');

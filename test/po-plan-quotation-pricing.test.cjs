@@ -222,7 +222,7 @@ test('PO creation UI exports one PO in the original factory Excel format',()=>{
   assert.match(exportFn,/XLSX\.utils\.book_append_sheet\(wb,autoFitSheet\(detailRows\)/);
   assert.match(exportFn,/XLSX\.writeFile\(wb,'PO_'\+po\.po_no\+'\.xlsx'\)/);
   assert.doesNotMatch(exportFn,/报价FOB|最终FOB|po_amount|换算汇率/);
-  assert.match(boot,/ASSET_VERSION='20261217-po-currency-1'/);
+  assert.match(boot,/ASSET_VERSION='20261230-po-name-1'/);
 });
 
 test('IDR quote keeps native price and rate 1 instead of RMB SKU master',async()=>{

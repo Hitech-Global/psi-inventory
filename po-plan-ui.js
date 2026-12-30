@@ -112,7 +112,7 @@ async function exportPOPlan(id,button){
     const wb=XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb,autoFitSheet(infoRows),L('export.sheet.info','PO信息'));
     XLSX.utils.book_append_sheet(wb,autoFitSheet(detailRows),L('export.sheet.items','SKU明细'));
-    XLSX.writeFile(wb,'PO_'+po.po_no+'.xlsx');global.showToast(L('toast.export_success','{poNo} 导出成功',{poNo:po.po_no||'PO'}),'success');
+    XLSX.writeFile(wb,poExportFilename(po));global.showToast(L('toast.export_success','{poNo} 导出成功',{poNo:po.po_no||'PO'}),'success');
   }catch(error){global.showToast(error&&error.message?error.message:L('toast.export_failed','PO导出失败'),'danger')}
   finally{if(button){button.disabled=false;button.title=L('export.button_title','导出这张PO的Excel');button.textContent='📥';}}
 }
