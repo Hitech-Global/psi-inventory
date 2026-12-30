@@ -220,7 +220,7 @@ test('PO creation UI exports one PO in the original factory Excel format',()=>{
   assert.match(exportFn,/XLSX\.utils\.aoa_to_sheet\(rows\)/);
   assert.match(exportFn,/XLSX\.utils\.book_append_sheet\(wb,autoFitSheet\(infoRows\)/);
   assert.match(exportFn,/XLSX\.utils\.book_append_sheet\(wb,autoFitSheet\(detailRows\)/);
-  assert.match(exportFn,/XLSX\.writeFile\(wb,'PO_'\+po\.po_no\+'\.xlsx'\)/);
+  assert.ok(exportFn.includes('XLSX.writeFile(wb,poExportFilename(po))'));
   assert.doesNotMatch(exportFn,/报价FOB|最终FOB|po_amount|换算汇率/);
   assert.match(boot,/ASSET_VERSION='20261230-po-name-1'/);
 });
