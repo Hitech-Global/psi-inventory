@@ -13553,7 +13553,7 @@ function mountNewPiReview(){
   const L=(zh,en,id)=>lang==='en'?en:lang==='id'?id:zh;
   const val=k=>el('npi-'+k)?.value||'',sku=r=>String(r.sku||'').trim().toUpperCase();
   const fmt=n=>Number(n).toLocaleString('en-US',{maximumFractionDigits:6}),signed=n=>(n>0?'+':'')+fmtMoney(n);
-  const review=L('待复核','Review','Periksa'),none=L('暂无历史','No history','Tanpa riwayat'),unavailable=L('比价不可用','Unavailable','Tidak tersedia');
+  const review=L('待复核','Review','Periksa'),none=L('无同币种历史','No same-currency CI','Tidak ada CI bermata uang sama'),unavailable=L('比价不可用','Unavailable','Tidak tersedia');
   const grid=card.querySelector('.form-grid'),shell=el('pi-multi-po-shell'),scroll=table.parentElement;
   card.classList.add('pi-bench');
   card.insertAdjacentHTML('afterbegin',`<style>
@@ -13576,6 +13576,8 @@ function mountNewPiReview(){
   .pi-bench .pb-price{text-decoration:underline dotted;text-underline-offset:4px}
   .pb-total{display:flex;flex:1;flex-wrap:wrap;gap:5px 16px;align-items:center;text-align:left;font-size:12px;font-variant-numeric:tabular-nums}
   .pi-bench .pb-panel{margin:6px 0;padding:10px 14px;border:1px solid var(--border,#ddd);border-radius:10px;font-variant-numeric:tabular-nums}
+  .pi-bench #pi-items-table th[data-unit]::after{content:attr(data-unit);display:block;font-size:11px;line-height:15px;letter-spacing:.04em;color:inherit;font-weight:600}
+  .pi-bench .pb-unit{font-size:12px;color:var(--text-secondary,#63676d);padding:0 6px}
   </style>`);
   if(grid){
     ['sup','brand','country','wh','no','date','del','cur','trade-mode','terms','need-dep','dep','vat-amount'].forEach(k=>{
@@ -13598,6 +13600,7 @@ function mountNewPiReview(){
   if(save)save.parentElement.prepend(total);else scroll.after(total);
   const filters=[L('全部','All','Semua'),L('涨价','Price up','Naik'),L('降价','Price down','Turun'),L('数量差异','Qty variance','Selisih jumlah'),none,review];
   bar.innerHTML=filters.map((_,i)=>'<button type="button" data-filter="'+i+'"></button>').join('')+'<span role="status"></span><input type="search" placeholder="'+L('搜索 SKU','Search SKU','Cari SKU')+'">';
+  const unitNote=document.createElement('span');unitNote.className='pb-unit';bar.querySelector('input').before(unitNote);
   let filter=0,selected=null,cache=new Map(),last='',timer,seq=0,state='',queued=false;
   const search=bar.querySelector('input'),status=bar.querySelector('span');
   bar.onclick=e=>{if(e.target.dataset.filter!=null){filter=+e.target.dataset.filter;selected=null;paint();}else if(state===unavailable){last='';refresh();}};
@@ -13638,6 +13641,12 @@ function mountNewPiReview(){
   function paint(){
     if(!tb.isConnected)return;
     const rows=window._piRows||[],counts=filters.map(()=>0),cur=val('cur'),keys=new Set();
+    const unit=cur.trim().toUpperCase(),prefix=unit?esc(unit)+' ':'';
+    if(header.cells.length===11)for(const index of [4,5,7]){
+      const th=header.cells[index];
+      if(unit)th.dataset.unit=unit;else delete th.dataset.unit;
+    }
+    unitNote.textContent=unit?L('仅比较同币种净价','Same-currency net prices only','Hanya harga neto dalam mata uang yang sama')+' · '+unit:'';
     let up=0,down=0,n=0,qty=0,amt=0,visible=0;
     panel.hidden=true;
     if(!rows.length&&table.tFoot?.rows.length)table.tFoot.innerHTML='';
@@ -13668,8 +13677,8 @@ function mountNewPiReview(){
       if(diff.innerHTML!==nextDiff)diff.innerHTML=nextDiff;
       if(selected===r&&ref&&!tr.hidden){
         panel.hidden=false;
-        panel.innerHTML='<button type="button" style="float:right;cursor:pointer">×</button><b>'+esc(code)+' · '+esc(cur)+'</b>　'+L('PI 净价','PI net','Neto PI')+' '+(invalid?'—':fmt(net))+'　'+L('单价差','Unit delta','Selisih unit')+' '+(comparable?fmt(delta):'—')+'　'+L('本行影响','Line impact','Dampak baris')+' '+(comparable?signed(impact):'—')+
-          history.map(x=>'<div style="margin-top:6px">'+esc(x.date)+'　'+esc(x.no)+'　<b>'+(x.price==null?review:fmt(x.price))+'</b></div>').join('');
+        panel.innerHTML='<button type="button" style="float:right;cursor:pointer">×</button><b>'+esc(code)+'</b>　'+L('PI 净价','PI net','Neto PI')+' '+(invalid?'—':prefix+fmt(net))+'　'+L('单价差','Unit delta','Selisih unit')+' '+(comparable?prefix+fmt(delta):'—')+'　'+L('本行影响','Line impact','Dampak baris')+' '+(comparable?prefix+signed(impact):'—')+
+          history.map(x=>'<div style="margin-top:6px">'+esc(x.date)+'　'+esc(x.no)+'　<b>'+(x.price==null?review:'CI '+prefix+fmt(x.price))+'</b></div>').join('');
       }
     });
     bar.querySelectorAll('button').forEach((b,i)=>{b.textContent=filters[i]+' '+counts[i];b.setAttribute('aria-pressed',String(i===filter));});
@@ -13678,11 +13687,11 @@ function mountNewPiReview(){
     const vat=val('trade-mode')==='domestic'?Number(val('vat-amount'))||0:0;
     const sum=amt+vat,dep=val('need-dep')==='1'?sum*Number(val('dep'))/100:0;
     const label=L('较最新 CI','vs latest CI','vs CI terakhir');
-    total.innerHTML='<b>'+keys.size+' SKU · '+qty+' pcs</b><b>'+L('PI 总额','PI total','Total PI')+' '+esc(cur)+' '+fmtMoney(sum)+'</b><span>'+L('定金','Deposit','Uang muka')+' '+fmtMoney(dep)+'</span><span>'+L('余款','Balance','Sisa')+' '+fmtMoney(sum-dep)+'</span>';
+    total.innerHTML='<b>'+keys.size+' SKU · '+qty+' pcs</b><b>'+L('PI 总额','PI total','Total PI')+' '+esc(cur)+' '+fmtMoney(sum)+'</b><span>'+L('定金','Deposit','Uang muka')+' '+prefix+fmtMoney(dep)+'</span><span>'+L('余款','Balance','Sisa')+' '+prefix+fmtMoney(sum-dep)+'</span>';
     const foot=table.tFoot?.rows[0];if(foot&&foot.cells.length>=10){
-      const cell=foot.cells[foot.cells.length-1];cell.textContent=n?label+' '+signed(up+down):'—';
+      const cell=foot.cells[foot.cells.length-1];cell.textContent=n?label+' '+unit+' '+signed(up+down):'—';
     }
-    if(rows.length)total.innerHTML+='<span style="flex-basis:100%">'+label+' · '+n+'/'+rows.length+' '+L('行可比','comparable','baris sebanding')+(n?'　↑ '+signed(up)+'　↓ '+signed(down)+'　'+L('净变化','Net','Neto')+' '+signed(up+down):'')+'</span>';
+    if(rows.length)total.innerHTML+='<span style="flex-basis:100%">'+label+' '+esc(unit)+' · '+n+'/'+rows.length+' '+L('行可比','comparable','baris sebanding')+(n?'　↑ '+signed(up)+'　↓ '+signed(down)+'　'+L('净变化','Net','Neto')+' '+signed(up+down):'')+'</span>';
   }
   tb.addEventListener('focusout',()=>{if(filter||search.value)setTimeout(schedule,0);});
   refresh();
