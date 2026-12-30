@@ -1643,7 +1643,7 @@ function registerPriceSystemRoutes(app, deps) {
     return data;
   }
 
-  function buildSchemeData(req, res, scheme, referenceStack, cache, fxRates, detailSku, sharedReads = new Map()) {
+  function buildSchemeData(req, res, scheme, referenceStack, cache, fxRates, detailSku, sharedReads = new Map(), scenario = null) {
     const perfStartedAt = Date.now();
     const perf = {};
     if (!scheme) throw new Error('引用的来源价格方案不存在');
@@ -1828,7 +1828,7 @@ function registerPriceSystemRoutes(app, deps) {
       if (!schemeAccess(req, res, sourceScheme)) throw new Error('没有权限读取引用来源价格方案：' + sourceScheme.id);
       const sourceCacheHit = cache.has(sourceSchemeId);
       const sourceBuildStartedAt = Date.now();
-      const sourceData = buildSchemeData(req, res, sourceScheme, referenceStack.concat(String(scheme.id)), cache, fxRates, detailSku, sharedReads);
+      const sourceData = buildSchemeData(req, res, sourceScheme, referenceStack.concat(String(scheme.id)), cache, fxRates, detailSku, sharedReads, scenario);
       const sourceBuildMs = Date.now() - sourceBuildStartedAt;
       const sourceFieldKey = String(field.source_field_key || '').trim();
       const sourceField = sourceData.fields.find(item => item.field_key === sourceFieldKey);
@@ -1929,7 +1929,9 @@ function registerPriceSystemRoutes(app, deps) {
         if (!Number.isNaN(parsedInboundDate.getTime())) daysSinceLastInbound = Math.floor((today - parsedInboundDate) / 86400000);
       }
       const stored = storedBySku.get(sku.sku_code) || {};
-      const landingCost = landingCostBySku.get(sku.sku_code) || null;
+      const landingCost = scenario&&scenario.sku===sku.sku_code&&scheme.brand===scenario.brand&&scheme.currency===scenario.currency&&wacCountryAliases(scheme,sharedReads).includes(String(scenario.country).trim().toLowerCase())
+        ? {value:scenario.value,currency:scenario.currency}
+        : landingCostBySku.get(sku.sku_code) || null;
       const base = {
         purchase_price_rmb: Number(sku.purchase_price_rmb || 0),
         purchase_price_usd: Number(sku.purchase_price_usd || 0),
@@ -2281,6 +2283,28 @@ function registerPriceSystemRoutes(app, deps) {
     cache.set(String(scheme.id), result);
     return result;
   }
+
+  // Read-only cost scenarios. Never invoke quotation sync or persist scenario results.
+  app.post('/api/price-system/wac-impact',canRead,canViewWac,asyncHandler(async(req,res)=>{
+    const {brand,country,currency,schemeId,sku,prior,next}=req.body||{};
+    res.set('Cache-Control','private, no-store');
+    const schemes=listSchemesForUser(req).filter(s=>s.brand===brand&&s.currency===currency&&wacCountryAliases(s).includes(String(country||'').trim().toLowerCase()));
+    if(!schemeId)return res.json({choices:schemes.map(s=>({id:s.id,label:[s.platform,s.shop_name].filter(Boolean).join(' · ')}))});
+    const scheme=schemes.find(s=>s.id===schemeId);
+    if(!scheme)return res.status(403).json({error:'Scheme unavailable'});
+    if(!schemeAccess(req,res,scheme))return;
+    if(typeof sku!=='string'||!sku||sku.length>180||![prior,next].every(v=>Number.isFinite(v)&&v>0))return res.status(400).json({error:'Missing WAC'});
+    const reads=new Map();
+    const raw=readSharedSchemeRows(reads,'SELECT * FROM price_system_fields WHERE scheme_id = ? AND is_active = 1 ORDER BY sort_order, field_name',[scheme.id]);
+    const sources=new Map();
+    const fx=schemeRequiresLiveExchangeRate(scheme,raw,undefined,sources)?await resolveSchemeInventoryRates(scheme,raw,sources):null;
+    const runScenario=value=>buildSchemeData(req,res,scheme,[],new Map(),fx,sku,reads,{sku,value,currency,brand,country});
+    const before=runScenario(prior),after=runScenario(next);
+    const read=(d,k)=>{const r=d.rows.find(x=>x.sku_code===sku);return r&&!r.formula_errors?.[k]&&Number.isFinite(r.values[k])?r.values[k]:null};
+    const changes=before.fields.filter(f=>f.field_type==='formula'&&/wac/i.test(f.field_name)&&/profit rate/i.test(f.field_name)&&!/forecast/i.test(f.field_name))
+      .map(f=>({name:f.field_name,before:read(before,f.field_key),after:read(after,f.field_key)})).filter(x=>x.before!=null&&x.after!=null);
+    res.json({changes});
+  }));
 
   app.get('/api/price-system/schemes', canRead, asyncHandler((req, res) => {
     res.json(listSchemesForUser(req));

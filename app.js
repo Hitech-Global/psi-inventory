@@ -19514,6 +19514,7 @@ function recalcWacRow(i){
   const tips=wacCalcBuildTips(it,p.meta||{},oldQty,oldWac,oldValue,newWac);
   const contextCostHint=typeof getLang==='function'&&String(getLang()).toLowerCase().startsWith('en')?'Target cost record required':typeof getLang==='function'&&String(getLang()).toLowerCase().startsWith('id')?'Catatan biaya gudang target diperlukan':'需先补录目标仓库原成本';
   if(oldValueCell)oldValueCell.innerHTML=contextCostMissing?contextCostHint:(oldValue===null?t("wac.detail.await_input","待填写"):wacCalcHover(wacCalcFmtMoney(oldValue),tips.oldValue));
+  if(newCell)newCell.dataset.previewValue=newWac==null?'':String(newWac);
   if(newCell)newCell.innerHTML=contextCostMissing?contextCostHint:(newWac===null?t("wac.detail.await_input","待填写"):wacCalcHover(wacCalcFmtMoney(newWac),tips.newWac));
   if(changeCell){
     if(newWac===null||oldWac<=0){changeCell.textContent='—';changeCell.style.color='';}

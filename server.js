@@ -13829,9 +13829,16 @@ app.get('/api/logistics-batches/:id', requireApiPermission('logistics_view'), as
   }
 
   // 品牌：直接读取关联 CI 的 brand 字段（不另建品牌来源）
-  let detailCiBrand = '';
+  let detailCiBrand = '', detailClearance='', batchReview=null;
   if (batch.related_ci_id) {
-    const ciRow = queryOne('SELECT brand FROM commercial_invoices WHERE id = ?', [batch.related_ci_id]);
+    const ciRow = queryOne('SELECT brand,clearance_type FROM commercial_invoices WHERE id = ?', [batch.related_ci_id]);
+    detailClearance=ciRow?.clearance_type||'';
+    if(req.query?.wac_review==='1'&&ciCanViewAmounts(req)&&(req.currentUserPermissions||[]).includes('ci_view')&&!needsDataScopeFilter(req)){
+      try{
+        batchReview=require('./wac-batch-review')(batch,resolveWacHistoryCurrency(batch.target_country),query,
+          require('./shared-logistics-fee-server').sharedWacParts,require('./wac-calculator').allocateByWeight);
+      }catch(err){console.warn('[wac-review]',err.message);batchReview={unavailable:true}}
+    }
     detailCiBrand = ciRow ? (ciRow.brand || '') : '';
   }
   // 批次总数量：本批次关联 PL 的 packing_list_items.total_qty 之和（无关联 PL 时为 NULL，表示数据缺失而非 0）
@@ -13870,6 +13877,8 @@ app.get('/api/logistics-batches/:id', requireApiPermission('logistics_view'), as
     ...batch,
     ...wacDutyDisplay,
     brand: detailCiBrand,
+    clearance_type: detailClearance||batch.clearance_type||'',
+    wac_review: batchReview,
     batch_total_quantity: detailBatchTotalQty,
     related_ci_total_quantity: detailCiTotalQty,
     pl_id: pl ? pl.id : '',

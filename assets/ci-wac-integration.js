@@ -43,6 +43,7 @@
   }
   function openLocalizedCiWacModal() {
     global.openModal.apply(global,arguments);
+    wireReview();
     localizeCiWacModal();
   }
 
@@ -96,18 +97,6 @@
     ].join('');
 
     var items = plData && Array.isArray(plData.items) ? plData.items : [];
-    var plRows = items.length
-      ? items.map(function (item) {
-          return '<tr><td class="cell-id">' + esc(item.sku_code) + '</td>' +
-            '<td>' + Number(item.cartons || 0).toLocaleString() + '</td>' +
-            '<td>' + Number(item.total_qty || 0).toLocaleString() + '</td>' +
-            '<td>' + Number(item.gross_weight || 0).toFixed(3) + '</td>' +
-            '<td>' + Number(item.net_weight || 0).toFixed(3) + '</td>' +
-            '<td>' + Number(item.cbm || 0).toFixed(3) + '</td></tr>';
-        }).join('')
-      : '<tr><td colspan="6" style="color:var(--text-secondary);text-align:center;padding:16px">' +
-          esc(tr('logistics.detail.no_pl_items', '无PL明细')) + '</td></tr>';
-
     var dutyAmount = log.wac_display_customs_duty == null
       ? log.customs_duty : log.wac_display_customs_duty;
     var dutyCurrency = log.wac_display_customs_duty_currency || log.freight_currency;
@@ -115,15 +104,13 @@
       ? tr('logistics.detail.customs_duty_ci_source', '关税（关联CI）')
       : tr('logistics.detail.customs_duty', '关税');
     var feeFields = [
-      field(tr('logistics.detail.freight_currency', '运费币种'), log.freight_currency),
-      field(tr('logistics.detail.freight', '国际运费'), money(log.international_freight, log.freight_currency)),
-      field(tr('logistics.detail.local_charges', '本地费用'), money(log.local_charges, log.freight_currency)),
-      field(tr('logistics.detail.customs_service_fee', '报关服务费'), money(log.customs_service_fee, log.freight_currency)),
-      field(tr('logistics.detail.delivery_fee', '派送费'), money(log.delivery_fee, log.freight_currency)),
-      field(tr('logistics.detail.total_freight', '综合运费'), money(log.total_freight, log.freight_currency)),
-      field(dutyLabel, money(dutyAmount, dutyCurrency)),
-      field(tr('logistics.detail.other_fees', '其他费用'), money(log.other_fees, log.freight_currency))
-    ].join('');
+      ['freight','国际运费',log.international_freight],
+      ['local_charges','本地费用',log.local_charges],
+      ['customs_service_fee','报关服务费',log.customs_service_fee],
+      ['delivery_fee','派送费',log.delivery_fee],
+      ['other_fees','其他费用',log.other_fees]
+    ].filter(x=>Number(x[2])).map(x=>field(tr('logistics.detail.'+x[0],x[1]),money(x[2],log.freight_currency))).join('');
+    if(Number(dutyAmount))feeFields+=field(dutyLabel,money(dutyAmount,dutyCurrency));
     if (Number(log.wac_unallocated_ci_customs_duty) > 0) {
       feeFields += field(
         tr('logistics.detail.ci_duty_unallocated', 'CI关税未分配'),
@@ -134,7 +121,7 @@
     var sharedFees = wacMeta && Array.isArray(wacMeta.shared_freight_breakdown)
       ? wacMeta.shared_freight_breakdown : [];
     var sharedFreightSection = '';
-    if (sharedFees.length) {
+    if (sharedFees.length && !log.wac_review?.fees) {
       var localCurrency = wacMeta.local_currency || '';
       var sharedTotal = sharedFees.reduce(function (sum, fee) {
         return sum + (Number(fee.freight_cost_local) || 0);
@@ -188,17 +175,187 @@
         '</div>';
     }
 
-    return '<div class="detail-section ci-wac-logistics-section">' +
-      '<h3>物流批次详情</h3><div class="detail-grid">' + fields + '</div></div>' +
-      '<div class="detail-section ci-wac-logistics-section"><h3>PL装箱明细</h3>' +
-      '<div class="table-container" style="box-shadow:none;border-radius:0;overflow:auto">' +
-      '<table class="data-table" style="font-size:12px;min-width:620px"><thead><tr>' +
-      '<th>SKU</th><th>CTN数量</th><th>总数量</th><th>总毛重(KG)</th><th>总净重(KG)</th><th>总体积(CBM)</th>' +
-      '</tr></thead><tbody>' + plRows + '</tbody></table></div></div>' +
-      '<div class="detail-section ci-wac-logistics-section"><h3>物流费用概览</h3>' +
-      '<div class="detail-grid">' + feeFields + '</div></div>' + sharedFreightSection;
+    const T=(zh,en,id)=>({en,id})[global.getLang?.()]||zh;
+    const review=log.wac_review, r=review&&!review.unavailable?review:null;
+    const fmt=(v,n=2)=>v==null||v===''||!Number.isFinite(Number(v))?'—':Number(v).toLocaleString('en-US',{maximumFractionDigits:n,minimumFractionDigits:n===2?2:0});
+    const cash=(v,c)=>v==null?'—':esc(c||'')+' '+fmt(v);
+    const row=a=>'<tr>'+a.map(x=>'<td>'+x+'</td>').join('')+'</tr>';
+    const head=a=>'<thead><tr>'+a.map(x=>'<th>'+esc(x)+'</th>').join('')+'</tr></thead>';
+    const table=(cols,rows)=>'<div class="wr-scroll"><table>'+head(cols)+'<tbody>'+rows+'</tbody></table></div>';
+    const refs=(bills,events,shared)=>'<details><summary>'+esc(bills.filter(Boolean).join(', ')||T('结算记录','Settlement','Pelunasan'))+'</summary>'+
+      (shared?'<small>'+T('以下为整张账单付款','Whole bill payments','Pembayaran seluruh tagihan')+'</small>':'')+
+      (events||[]).map(e=>'<div>'+esc(date(e.paid_date))+' · '+cash(e.amount,e.original_currency)+' × '+fmt(e.local_rate,8)+' → '+cash(e.local_amount,e.local_currency)+'</div>').join('')+'</details>';
+    const paid=T('已付','Paid','Lunas'),pending=T('待结算','Unsettled','Belum lunas');
+    const base=T('批次运费','Batch freight','Ongkir batch'),delivery=T('独立派送费','Delivery fee','Biaya pengiriman'),split=T('合并派送分摊','Shared delivery','Alokasi pengiriman');
+    const local=r?.currency||wacMeta?.local_currency;
+    const lines=[];
+    if(r){
+      if(+log.total_freight>0)lines.push(row([base,cash(log.total_freight,log.freight_currency),cash(r.local,local),r.local!=null?paid:pending,refs(r.own.map(o=>o.request_no),r.logs)]));
+      for(const f of r.fees){
+        const state=f.approval_status==='pending'?T('待审批','Pending approval','Menunggu persetujuan'):f.approval_status==='rejected'?T('已拒绝','Rejected','Ditolak'):f.payment_status==='paid'?paid:global.ciPaymentStatusLabel?.(f.payment_status)||pending;
+        lines.push(row([+f.batches===1?delivery:split,cash(f.amount_minor/100,f.currency),cash(f.local,local),esc(state),refs([f.request_no],f.events,+f.batches>1)]));
+      }
+    }
+    const feeTitle=T('运输费用','Transport charges','Biaya transportasi');
+    const gap=T('结算或分摊信息不完整，请核对付款及装箱数据。','Check settlement and packing data before using totals.','Periksa pelunasan dan data kemasan.');
+    const amount=lines.length?table([T('费用','Charge','Biaya'),T('本批原币','Batch share','Porsi batch'),T('实付折合','Settled','Terlunasi')+' '+(local||''),T('付款','Payment','Pembayaran'),T('付款单与汇率','Payment & FX','Pembayaran dan kurs')],lines.join('')):'';
+    const matched=wacMeta&&global._wacPreview?.meta===wacMeta?global._wacPreview:null;
+    const blocked=matched?.blockers?.length||0;
+    const preview=matched&&!blocked?matched:null;
+    const bySku=new Map((preview?.items||[]).map((x,i)=>[x.sku_code,{x,i}]));
+    const skuMap=new Map();
+    for(const item of items){
+      const k=item.sku_code;
+      if(!skuMap.has(k))skuMap.set(k,{});
+      const agg=skuMap.get(k);
+      for(const key of ['total_qty','cartons','gross_weight','net_weight','cbm'])agg[key]=(agg[key]||0)+Number(item[key]||0);
+    }
+    const keys=[...new Set([...skuMap.keys(),...bySku.keys()])];
+    const dataRows=keys.map(k=>{
+      const pl=skuMap.get(k)||{},entry=bySku.get(k),x=entry?.x,q=x?.batch_qty??pl.total_qty;
+      const fees=x?.allocation_details?.freight;
+      const share=Array.isArray(fees)?fees.filter(e=>e.source_type==='shared_freight').reduce((s,e)=>s+Number(e.allocated_amount),0):r?.estimate?.[k];
+      const prior=wacMeta?.already_confirmed?x?.original_avg_cost:x?.current_wac;
+      const pct=prior>0&&x?.new_wac!=null?((x.new_wac/prior-1)*100).toFixed(2)+'%':'—';
+      const pull=(key,fallback)=>entry&&!wacMeta.already_confirmed?'<span data-wr-read="wac-'+key+'-'+entry.i+'">'+fallback+'</span>':fallback;
+      const unit=(v,title)=>v==null||!q?'—':'<button type="button" data-wr-calc="'+esc(title+' · '+fmt(v,4)+' ÷ '+fmt(q,0)+' = '+fmt(v/q,4))+'">'+fmt(v/q,4)+'</button>';
+      return row([esc(k),fmt(q,0),fmt(pl.cartons,0),fmt(pl.gross_weight,3),fmt(pl.net_weight,3),fmt(pl.cbm,7),
+        unit(share,k),unit(x?.freight_cost_local,k),fmt(x?.unit_landing_cost,4),fmt(prior,4),pull('new',fmt(x?.new_wac,4)),pull('change',pct)]);
+    }).join('');
+    const cost=T('成本','Cost','Biaya'),plLabel=T('装箱','Packing','Kemasan'),full=T('完整','All','Semua');
+    const cols=['SKU',T('件数','Qty','Jumlah'),'CTN',T('毛重 KG','Gross kg','Bruto kg'),T('净重 KG','Net kg','Neto kg'),'CBM',
+      (preview?'':T('预估','Est. ','Est. '))+T('派送/件','Delivery/unit','Kirim/unit'),T('运费/件（含派送）','Freight incl. delivery/unit','Ongkir termasuk kirim/unit'),T('到仓/件','Landed/unit','Biaya/unit'),T('原 WAC','Old WAC','WAC lama'),T('新 WAC','New WAC','WAC baru'),'Δ %'];
+    const compact=T('运输与单据信息','Shipment details','Rincian pengiriman');
+    const state=blocked?T('确认受阻','Blocked','Terhambat')+' · '+blocked:wacMeta?.already_confirmed?T('已确认','Confirmed','Dikonfirmasi'):preview?T('核算预览','Preview','Pratinjau'):'';
+    const asset=!!(global.XLSX&&keys.length);
+    const summary=[log.brand,country(log.target_country),log.target_warehouse,mode,clearance,logisticsStatus(log.logistics_display_status),log.related_ci_no,fmt(log.batch_total_quantity,0)+' pcs',fmt(log.total_cartons,0)+' CTN',fmt(log.total_cbm,3)+' CBM'].filter(Boolean);
+    return `<section class="detail-section ci-wac-logistics-section wr" data-batch="${esc(log.id)}" data-number="${esc(log.batch_no)}" data-brand="${esc(log.brand)}" data-pending="${!preview}">
+    <style>
+    .wr{font-variant-numeric:tabular-nums;line-height:1.5}.wr .wr-bar{display:flex;align-items:center;flex-wrap:wrap;gap:8px 16px;margin:8px 0 12px}
+    .wr .wr-bar strong{font-size:16px}.wr small{font-size:12px;color:var(--text-secondary,#636973)}
+    .wr details>summary{cursor:pointer;color:#1366b8}.wr details[open]>summary{margin-bottom:9px}
+    .wr .wr-scroll{overflow:auto;max-height:36vh;border-radius:9px;border:1px solid var(--border,#e4e6ea);margin:6px 0 12px}
+    .wr table{width:100%;border-spacing:0;border-collapse:separate;font-size:12px}
+    .wr table :is(td,th){text-align:right!important;white-space:nowrap;padding:9px 12px;border:0;border-bottom:1px solid var(--border,#e9ebef)}
+    .wr table :is(td,th):first-child{text-align:left!important;font-weight:600;position:sticky;left:0;background:var(--bg-primary,white);z-index:1}
+    .wr table th,.wr table th:first-child{position:sticky;top:0;background:var(--bg-secondary,#f6f7fa);z-index:2}.wr table th:first-child{z-index:3}
+    .wr[data-pending=true] [data-view] tr>:nth-child(n+8),.wr [data-view=cost] tr>:nth-child(n+3):nth-child(-n+6),.wr [data-view=pl] tr>:nth-child(n+7){display:none}
+    .wr button{background:transparent;color:#1264b2;font:inherit;border:none;cursor:pointer;padding:3px 6px;border-radius:6px}
+    .wr button[aria-pressed=true]{background:#e1efff;color:#094e9b;font-weight:600}.wr button:hover{background:#edf4fc}
+    .wr .wr-note{font-size:12px;color:#975500;padding:6px 0}.wr .detail-grid{margin:10px 0}
+    </style>
+    <div class="wr-bar"><strong>${esc(state)}</strong>${summary.map(v=>'<span>'+esc(v)+'</span>').join('')}</div>
+    <details><summary>${compact}</summary><div class="detail-grid">${fields}</div></details>
+    ${blocked?'<div class="wr-note">'+(matched.blockers||[]).map(b=>esc(tr('blocker.'+b.code,b.message||b.code))).join(' · ')+'</div>':''}
+    <div class="wr-bar"><strong>${feeTitle}</strong>${r?.settled!=null&&lines.length?'<b>'+T('已结算合计','Total settled','Total lunas')+' '+cash(r.settled,local)+'</b>':''}
+    ${preview?.meta.freight_local_amount!=null?'<small>WAC · '+cash(preview.meta.freight_local_amount,wacMeta.local_currency)+'</small>':''}</div>
+    ${amount}${review?.unavailable||r&&(!r.valid||r.settled==null)?'<div class="wr-note">'+gap+'</div>':''}
+    ${!r?'<small>'+T('仅显示可用批次数据，独立费用未核实。','Additional charges not verified.','Biaya tambahan belum diverifikasi.')+'</small>':''}
+    ${feeFields?'<details '+(!amount||Number(log.wac_unallocated_ci_customs_duty)>0?'open':'')+'><summary>'+T('原始运费与其他费用','Original charges & duty','Rincian biaya dan bea')+'</summary><div class="detail-grid">'+feeFields+'</div></details>':''}
+    ${sharedFreightSection}
+    ${keys.length?`<div class="wr-bar"><strong>SKU · ${keys.length}</strong><small>${esc(local||'')}</small>
+    ${(preview?[['cost',cost],['pl',plLabel],['all',full]]:[['pl',plLabel],['all',full]]).map(([key,label])=>'<button type="button" data-wr-mode="'+key+'" aria-pressed="'+(key===(preview?'cost':'all'))+'">'+label+'</button>').join('')}
+    ${asset?'<button type="button" data-wr-export style="margin-left:auto">'+T('导出明细','Export','Ekspor')+'</button>':''}</div>
+    <div data-view="${preview?'cost':'all'}">${table(cols,dataRows)}</div>
+    <small data-wr-output aria-live="polite">${T('点击单位费用查看计算过程。派送费已包含在对应运费中，请勿重复相加。','Select a unit charge for its calculation. Delivery is part of freight.','Klik biaya satuan untuk rinciannya. Ongkir termasuk pengiriman.')}</small>`:'<small>'+esc(tr('logistics.detail.no_pl_items','无PL明细'))+'</small>'}
+    ${preview&&preview.items?.length&&['inbound_view','sku_view','inventory_view','ci_amount_view'].every(k=>global.hasPermission?.(k))?`<details data-impact><summary>${T('利润影响 · 按当前价格方案试算','Margin impact · current prices','Dampak margin · harga saat ini')}</summary>
+    <div class="wr-bar"><select aria-label="Scheme"></select><select aria-label="SKU">${preview.items.map((x,i)=>'<option value="'+i+'">'+esc(x.sku_code)+'</option>').join('')}</select>
+    <button type="button">${T('重新测算','Recalculate','Hitung ulang')}</button><output></output></div></details>`:''}
+    </section>`;
   }
-
+  function wireReview(){
+    const modal=document.getElementById('modal-content');
+    const root=modal?.querySelector('.wr');
+    if(!root||root.dataset.bound)return;
+    root.dataset.bound='1';
+    const status=root.nextElementSibling;
+    if(root.dataset.pending==='true'&&status?.classList.contains('detail-section')&&status.querySelector('h3')?.textContent==='WAC处理状态')root.before(status);
+    const grid=root.querySelector('[data-view]');
+    const sync=()=>root.querySelectorAll('[data-wr-read]').forEach(el=>{
+      const src=document.getElementById(el.dataset.wrRead);
+      if(src&&modal.contains(src))el.textContent=src.textContent;
+    });
+    sync();
+    if(grid){
+      // Observe only the canonical result cells. No independent WAC formula.
+      const obs=new MutationObserver(sync);
+      root.querySelectorAll('[data-wr-read]').forEach(el=>{
+        const src=document.getElementById(el.dataset.wrRead);
+        if(src)obs.observe(src,{childList:true,characterData:true,subtree:true});
+      });
+    }
+    const impact=root.querySelector('[data-impact]');
+    if(impact){
+      const preview=global._wacPreview,m=preview.meta;
+      const T=(zh,en,id)=>({en,id})[global.getLang?.()]||zh;
+      const scheme=impact.querySelector('select'),sku=impact.querySelector('select:last-of-type'),result=impact.querySelector('output');
+      const request=payload=>global.api('/api/price-system/wac-impact','POST',{brand:root.dataset.brand,country:m.country,currency:m.local_currency,...payload});
+      let seq=0;
+      const hint=T('请先填写原库存，确保新旧 WAC 均有效。','Valid old and new WAC required.','WAC lama dan baru harus valid.');
+      const missing=T('无可比 WAC 毛利率','No comparable WAC margins','Margin WAC tidak tersedia');
+      const refresh=async()=>{
+        const token=++seq;
+        const item=preview.items[sku.value];
+        if(!scheme.value||!item){result.textContent=missing;return}
+        const prior=Number(m.already_confirmed?item.original_avg_cost:item.current_wac);
+        const next=Number(m.already_confirmed?item.new_wac:document.getElementById('wac-new-'+sku.value)?.dataset.previewValue);
+        if(!(prior>0&&next>0)){result.textContent=hint;return}
+        result.textContent='…';
+        try{
+          const resp=await request({schemeId:scheme.value,sku:item.sku_code,prior,next});
+          if(token!==seq||!root.isConnected)return;
+          result.textContent=resp.changes.map(x=>x.name+'   '+(100*x.before).toFixed(2)+'% → '+(100*x.after).toFixed(2)+'%').join('   ·   ')||missing;
+        }catch(err){if(token===seq)result.textContent=err.message}
+      };
+      impact.ontoggle=async()=>{
+        if(!impact.open||scheme.options.length)return;
+        result.textContent='…';
+        try{
+          const data=await request({});
+          data.choices.forEach(s=>scheme.add(new Option(s.label,s.id)));
+          refresh();
+        }catch(err){result.textContent=err.message}
+      };
+      scheme.onchange=sku.onchange=refresh;
+      const stale=new MutationObserver(()=>{if(scheme.options.length){++seq;result.textContent=T('成本已变更，请重新测算','Costs changed. Recalculate.','Biaya berubah. Hitung ulang.')}});
+      for(const cell of modal.querySelectorAll('[id^="wac-new-"]'))stale.observe(cell,{attributes:true,attributeFilter:['data-preview-value']});
+      impact.querySelector('button').onclick=refresh;
+    }
+    root.onclick=e=>{
+      const btn=e.target.closest('button');
+      if(!btn)return;
+      if(btn.dataset.wrMode){
+        grid.dataset.view=btn.dataset.wrMode;
+        root.querySelectorAll('[data-wr-mode]').forEach(b=>b.setAttribute('aria-pressed',String(b===btn)));
+      }
+      if(btn.dataset.wrCalc)root.querySelector('[data-wr-output]').textContent=btn.dataset.wrCalc;
+      if(btn.hasAttribute('data-wr-export')){
+        sync();
+        const XLSX=global.XLSX,wb=XLSX.utils.book_new();
+        const rows=[...grid.querySelectorAll('tr')].map((tr,idx)=>[...tr.cells].map((cell,i)=>{
+          const v=cell.textContent.trim(),n=v.replace(/,/g,'');
+          return idx&&i&&/^-?\d+(\.\d+)?$/.test(n)?Number(n):v;
+        }));
+        if(root.dataset.pending==='true')rows.forEach(r=>r.splice(7));
+        const sheet=XLSX.utils.aoa_to_sheet(rows);
+        sheet['!cols']=rows[0].map((name,i)=>({wch:Math.min(46,Math.max(14,name.length*2,...rows.slice(1).map(x=>String(x[i]).length+2)))}));
+        XLSX.utils.book_append_sheet(wb,sheet,'SKU');
+        const info=[...root.querySelectorAll('.wr-bar')].slice(0,2).map(x=>[x.textContent.trim()]);
+        for(const tr of root.querySelectorAll('.wr-scroll:not([data-view] *) tr'))info.push([...tr.cells].map(c=>c.textContent));
+        XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(info),'WAC');
+        XLSX.writeFile(wb,'WAC-'+root.dataset.number+'.xlsx');
+      }
+    };
+    if(typeof global.editLog==='function'&&global.hasPermission?.('logistics_edit')&&!modal.querySelector('#wac-old-0')&&root.dataset.pending==='true'&&!modal.querySelector('[onclick*="submitWacConfirm"]')){
+      const footer=modal.querySelector('.modal-footer');
+      if(footer){
+        const button=document.createElement('button');button.className='btn btn-secondary';
+        button.textContent=tr('common.edit','编辑');
+        button.onclick=()=>{global.closeModal();global.editLog(root.dataset.batch)};
+        footer.prepend(button);
+      }
+    }
+  }
   function openExcludedDetail(log, plData, reason) {
     var body = '<div class="form-card" style="box-shadow:none;padding:0">' +
       renderLogisticsDetail(log, plData) +
@@ -226,7 +383,7 @@
 
   function fetchWacLogisticsDetail(id) {
     return withWacApiTimeout(
-      global.api('/api/logistics-batches/' + encodeURIComponent(id)),
+      global.api('/api/logistics-batches/' + encodeURIComponent(id) + '?wac_review=1'),
       15000,
       tr('wac.logistics_timeout', '物流批次详情加载超时，请检查网络后重试。')
     ).then(function (log) {
@@ -272,6 +429,7 @@
           String(preview.meta.batch_no || '') === String(log.batch_no || '')
           ? preview.meta : null;
         card.insertAdjacentHTML('afterbegin', renderLogisticsDetail(log, plData, wacMeta));
+        wireReview();
       }
       var title = modal.querySelector('.modal-title');
       var hasPreview = !!(global._wacPreview && global._wacPreview.meta);
