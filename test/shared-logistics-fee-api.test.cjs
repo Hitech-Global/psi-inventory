@@ -112,5 +112,16 @@ test('shared IDR bill → single approval request → 3 sea batches → RMB/IDR 
     a.equal(missing.status,400);
     a.match(missing.body.error,/缺少货代/);
 
+    const one={...automatic,batch_ids:['b1'],request_key:'delivery-test-20261230'};
+    a.equal((await create(one)).status,400);
+    one.scope='single_delivery';
+    a.equal((await create(one)).status,409);
+    one.confirm_payee='丰年';
+    const delivery=await create(one);
+    a.equal(delivery.status,200,JSON.stringify(delivery.body));
+    a.equal(delivery.body.allocations.length,1);
+    a.equal(delivery.body.allocations[0].amount_minor,2100000);
+    a.equal((await create(one)).status,409);
+    a.equal(db.queryOne('SELECT COUNT(*) AS n FROM payment_requests').n,3);
   }finally{await new Promise(resolve=>server.close(resolve));}
 });

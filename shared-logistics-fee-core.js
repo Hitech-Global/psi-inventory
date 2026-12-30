@@ -60,3 +60,12 @@ function splitConvertedMinor(total,allocations) {
   return splitMinor(total,rows);
 }
 module.exports={MODES,minor,splitMinor,allocateSharedFee,splitConvertedMinor};
+
+module.exports.singleDelivery=function(input,batch){
+  const currency=String(input.currency||'').trim().toUpperCase();
+  if(!/^[A-Z]{3}$/.test(currency))throw new Error('请选择费用币种');
+  const mode=batch.transport_mode,basis=MODES[mode],weight=Number(batch[basis]);
+  if(!basis||!Number.isFinite(weight)||weight<=0)throw new Error('请先核对海运体积或空运毛重');
+  const amount_minor=minor(input.amount);
+  return {currency,amount_minor,allocations:[{batch_id:batch.id,mode,basis,weight,amount_minor}]};
+};

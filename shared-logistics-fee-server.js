@@ -116,8 +116,8 @@ function sharedFeesForCost(ci,targetCurrency,requirePayment=false,reads){
     return {...f,conversion,reference_conversion};
   });
 }
-function resolveSharedFeeForwarder(batches){
-  if(!Array.isArray(batches)||batches.length<2)throw Object.assign(new Error('至少选择两个物流批次'),{status:400});
+function resolveSharedFeeForwarder(batches,single=false){
+  if(!Array.isArray(batches)||batches.length<(single?1:2))throw Object.assign(new Error('至少选择两个物流批次'),{status:400});
   const entries=batches.map(b=>({
     id:String(b.forwarder_id||'').trim(),
     name:String(b.forwarder_name||'').trim()
@@ -363,11 +363,14 @@ function installSharedLogisticsFeeRoutes(app,ctx) {
       if(!ci)return res.status(404).json({error:'CI不存在'});
       if(ci.cost_confirmed||ci.cost_allocated||ci.wac_confirmed)return res.status(409).json({error:'CI成本已确认/分摊或WAC已确认，禁止新增费用'});
       const d=req.body||{},ids=Array.isArray(d.batch_ids)?d.batch_ids.map(String):[];
-      if(ids.length<2||ids.length>50||new Set(ids).size!==ids.length)return res.status(400).json({error:'请选择2到50个不同批次'});
+      const single=d.scope==='single_delivery';
+      if(single&&(!d.request_key||ids.length!==1))return res.status(400).json({error:'单票派送费需要唯一请求号及一个批次'});
+      if((!single&&ids.length<2)||ids.length>50||new Set(ids).size!==ids.length)return res.status(400).json({error:'请选择2到50个不同批次'});
       const batches=batchesForCI(ci.id,ids);
       if(batches.length!==ids.length)return res.status(400).json({error:'存在不属于该CI的物流批次'});
       // Use only batch master data as the payment payee; ignore untrusted client payee.
-      const payee=resolveSharedFeeForwarder(batches);
+      const payee=resolveSharedFeeForwarder(batches,single);
+      if(single&&String(d.confirm_payee||'').trim()!==payee)return res.status(409).json({error:'请重新核对本批次货代'});
       const key=String(d.request_key||'').trim();
       if(key&&!/^[a-zA-Z0-9-]{12,80}$/.test(key))return res.status(400).json({error:'请求标识无效'});
       // bill_no remains internal for audit/UNIQUE( ci_id, bill_no ); no longer collected in UI.
@@ -377,7 +380,7 @@ function installSharedLogisticsFeeRoutes(app,ctx) {
       if(billNo.length>120)return res.status(400).json({error:'内部业务标识过长'});
       const confirmed=queryOne('SELECT logistics_batch_id FROM wac_history WHERE logistics_batch_id IN ('+ids.map(()=>'?').join(',')+') LIMIT 1',ids);
       if(confirmed)return res.status(409).json({error:'参与的批次已有WAC确认记录，禁止追加入库成本；请使用正式成本调整流程'});
-      const calc=allocateSharedFee(d,batches),cur=normalize(calc.currency);
+      const calc=single?require('./shared-logistics-fee-core').singleDelivery(d,batches[0]):allocateSharedFee(d,batches),cur=normalize(calc.currency);
       const activeCurrency=queryOne("SELECT code FROM currencies WHERE code=? AND status='active' LIMIT 1",[cur]);
       if(!activeCurrency)return res.status(400).json({error:'费用币种 '+cur+' 未在系统中启用，请先到币种设置启用'});
       const prior=queryOne('SELECT id FROM shared_logistics_fees WHERE ci_id=? AND bill_no=?',[ci.id,billNo]);
@@ -394,7 +397,7 @@ function installSharedLogisticsFeeRoutes(app,ctx) {
         run('INSERT INTO payable_items (id,fee_no,source_type,source_id,source_no,source_ci_id,fee_type,category_code,subcategory_code,payee_type,payee_key,payee_name_snapshot,payer_entity_key,payer_name_snapshot,currency,payable_amount_minor,is_active,lifecycle_status) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
           [payableId,payableNo,'shared_logistics',id,billNo,ci.id,'delivery','warehouse_arrival','delivery','service_provider','service_provider:'+payee,payee,'self','',cur,calc.amount_minor,1,'reserved']);
         run('INSERT INTO payment_requests (id,request_no,payment_category,payment_subcategory,source_type,source_id,source_no,payee_type,payee_key,payee_name_snapshot,supplier_name,payable_amount,paid_amount,unpaid_amount,currency,payment_status,approval_status,remark,has_deduction,deduction_amount,actual_pay_amount,related_ci_id,related_ci_no,related_po_no,include_in_landing_cost,expense_country) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
-          [payId,payNo,'warehouse_arrival','delivery','shared_logistics',id,billNo,'service_provider','service_provider:'+payee,payee,payee,value,0,value,cur,'pending_approval','pending','合并派送 '+billNo+' '+String(d.remark||''),0,0,value,ci.id,ci.ci_no,ci.related_po_no||'',1,country]);
+          [payId,payNo,'warehouse_arrival','delivery','shared_logistics',id,billNo,'service_provider','service_provider:'+payee,payee,payee,value,0,value,cur,'pending_approval','pending',(single?'单票派送 ':'合并派送 ')+billNo+' '+String(d.remark||''),0,0,value,ci.id,ci.ci_no,ci.related_po_no||'',1,country]);
         run('INSERT INTO payment_request_items (id,payment_request_id,payable_item_id,requested_amount_minor) VALUES (?,?,?,?)',
           [genId('pri'),payId,payableId,calc.amount_minor]);
       });

@@ -357,6 +357,7 @@ function showApp(){
   renderUserRole();
   document.getElementById('user-avatar').textContent=(displayName||'U').charAt(0).toUpperCase();
   renderTopNav();renderSidebar();initSidebarCollapse();showPage('dashboard');
+  if(typeof location!=='undefined'&&location.search.includes('listingBatch='))focusListingBatch();
   // 旧 ?page=logistics 深链不再进入已下线的独立物流管理页；物流批次统一从 CI 详情进入。
 
 }
@@ -16556,6 +16557,7 @@ async function viewLogDetail(id){
       (hasPermission('logistics_edit')?'<button class="btn btn-secondary" onclick="backfillArrival(\''+id+'\')">'+t('wac.backfill_btn_arrival','历史到货日期补录')+'</button>':'')+
       (hasPermission('payment_create')?'<button class="btn btn-secondary" onclick="backfillFreightPayment(\''+id+'\')">'+t('wac.backfill_btn_freight','补录运费付款')+'</button>':'')+
       (hasPermission('logistics_edit')?'<button class="btn btn-primary" onclick="closeModal();editLog(\''+id+'\')">'+t('common.edit','编辑')+'</button>':''),'modal-ci-create');
+    batchListingControl(l);
   }catch(e){
     const __logLoadingNode=document.querySelector('#modal-content .log-detail-loading[data-request-id="'+__logRequestId+'"]');
     const __logLoadingOverlay=document.getElementById('modal-overlay');
@@ -17137,6 +17139,105 @@ async function saveLogWithPL(){
     } else { loadLog(); }
   }catch(e){showToast(e.message,'danger')}
 }
+function batchCopy(zh,en,id){return ({en,id})[getLang()]||zh}
+function focusListingBatch(){
+  const url=new URL(location.href),key=url.searchParams.get('listingBatch');
+  if(!key||!/^[a-zA-Z0-9_-]{1,120}$/.test(key))return;
+  url.searchParams.delete('listingBatch');history.replaceState(history.state,'',url);
+  if(!hasPermission('logistics_view'))return showToast(t('toast.no_page_permission','无权限访问该页面'),'warning');
+  window.__logiCtx=null;
+  viewLogDetail(key);
+}
+function batchListingControl(l){
+  const state=l.listing_status||'pending_plan';
+  const el=document.createElement('select');
+  el.innerHTML=listingStatusOptions(state);el.dataset.prev=state;el.disabled=!hasPermission('logistics_edit');
+  el.onchange=async()=>{el.disabled=true;try{await changeListingStatus(l.id,el)}finally{el.disabled=false}};
+  const title=document.createElement('label');
+  title.style.cssText='display:flex;gap:12px;align-items:center;margin:0 0 14px;flex-wrap:wrap';
+  title.textContent=t('logistics.listing.section','上架信息')+' · '+(l.listing_owner_names||[]).join(', ');
+  title.append(el);
+  document.querySelector('#modal-content .detail-card')?.prepend(title);
+}
+function organizeBatchEditor(l){
+  const get=id=>document.getElementById(id),form=get('el-local').closest('.form-card'),T=batchCopy;
+  form.classList.add('shipment-editor');
+  const sections=form.querySelectorAll('.detail-section'),pl=sections[1],fee=get('el-cur').closest('.detail-section'),listing=get('el-owner-list').closest('.detail-section');
+  fee.after(listing);
+  const head=document.createElement('div');
+  head.style.cssText='position:sticky;top:0;z-index:4;display:flex;gap:12px;align-items:center;background:white;padding:10px 0;border-bottom:1px solid #e1e5eb;flex-wrap:wrap';
+  const name=document.createElement('strong');
+  name.textContent=[l.related_ci_no,l.target_country,l.target_warehouse].filter(Boolean).join(' · ');
+  head.append(name);form.prepend(head);
+  const style=document.createElement('style');
+  style.textContent='.shipment-editor .form-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(205px,100%),1fr));gap:12px}.shipment-editor .detail-section{scroll-margin-top:85px;padding:14px 0;margin:0}.shipment-editor .cc-list{max-height:156px;overflow:auto}.shipment-editor summary{cursor:pointer;color:#1465bd;padding:8px 0}.shipment-editor .cc-check[hidden]{display:none!important}.shipment-editor .fee-line{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin:10px 0}.shipment-editor .fee-line :is(input,select){width:auto;max-width:165px;padding:7px;border:1px solid #ccd3dc;border-radius:7px}';
+  form.prepend(style);
+  for(const section of [sections[0],pl,fee,listing]){
+    const h=section.querySelector('h3'),btn=document.createElement('button');
+    btn.className='btn btn-secondary btn-sm';btn.type='button';btn.textContent=h.childNodes[0].textContent.trim()||h.textContent;
+    btn.onclick=()=>{if(section===pl)pl.querySelector('details').open=true;section.scrollIntoView({block:'start'})};head.append(btn);
+  }
+  const details=document.createElement('details'),summary=document.createElement('summary');
+  summary.textContent=[pl.querySelector('h3').textContent,l.total_weight?l.total_weight+' kg':'',l.total_cbm?Number(l.total_cbm).toFixed(3)+' CBM':''].filter(Boolean).join(' · ');
+  pl.querySelector('h3').remove();details.append(summary,...pl.childNodes);pl.append(details);
+  for(const list of [get('el-owner-list'),get('el-cc-list')]){
+    const menu=document.createElement('details'),names=document.createElement('summary'),search=document.createElement('input');
+    search.type='search';search.placeholder=T('搜索人员','Find people','Cari orang');
+    list.before(menu);menu.append(names,search,list);
+    const people=Array.from(list.querySelectorAll('label'));
+    const update=()=>{names.textContent=people.filter(p=>p.querySelector('input').checked).map(p=>p.textContent.trim()).join(' · ')||T('选择人员','Select people','Pilih orang');
+      people.forEach(p=>p.hidden=!p.textContent.toLowerCase().includes(search.value.trim().toLowerCase()))};
+    search.oninput=list.onchange=update;update();
+  }
+  const cur=get('el-cur'),local=get('el-local').previousElementSibling,original=local.textContent;
+  const currencyLabel=()=>local.textContent=original+' ('+cur.value+')';
+  cur.addEventListener('change',currencyLabel);currencyLabel();
+  const eta=get('el-eta'),hint=document.createElement('small');eta.after(hint);
+  eta.onchange=()=>{hint.textContent=eta.value!==(l.eta_date||'')&&l.listing_status!=='listed'?T('保存后通知到港日期变更','Saving notifies the team of the ETA change','Simpan untuk memberi tahu perubahan ETA'):''};
+  if(l.related_ci_id&&hasPermission('ci_view')&&hasPermission('ci_amount_view'))renderBatchCharges(l,fee);
+}
+async function renderBatchCharges(l,fee){
+  const T=batchCopy,host=document.createElement('div'),url='/api/commercial-invoices/'+encodeURIComponent(l.related_ci_id)+'/shared-logistics-fees';
+  fee.append(host);host.textContent=T('读取派送费…','Loading delivery fees…','Memuat biaya pengiriman…');
+  try{
+    const data=await api(url);if(!host.isConnected)return;
+    host.innerHTML='';
+    for(const f of data.fees||[]){
+      const part=f.allocations.find(x=>x.batch_id===l.id);if(!part)continue;
+      const row=document.createElement('div');row.className='fee-line';
+      row.textContent=[f.allocations.length===1?T('单票派送','Delivery','Pengiriman'):T('合并派送分摊','Shared delivery','Pengiriman gabungan'),f.currency+' '+Number(part.amount_minor/100).toLocaleString(),f.payee_name_snapshot||f.payee_name,f.approval_status,f.payment_status,f.remark].filter(Boolean).join(' · ');
+      host.append(row);
+    }
+    if(!hasPermission('ci_edit')||!hasPermission('payment_create')||!['air','sea'].includes(l.transport_mode))return;
+    const box=document.createElement('details'),summary=document.createElement('summary');summary.textContent=T('＋ 独立派送费（可选其他币种）','＋ Separate delivery fee · any currency','＋ Biaya pengiriman terpisah');
+    box.append(summary);host.append(box);
+    const row=document.createElement('div');row.className='fee-line';box.append(row);
+    const cur=document.createElement('select'),amount=document.createElement('input'),memo=document.createElement('input'),send=document.createElement('button');
+    const preferred=({'印尼':'IDR','印度尼西亚':'IDR','泰国':'THB','马来西亚':'MYR',ID:'IDR',MY:'MYR',TH:'THB'})[l.target_country];
+    cur.add(new Option(T('币种','Currency','Mata uang'),''));
+    for(const c of data.currency_options)cur.add(new Option(c,c,false,c===preferred));
+    amount.type='number';amount.min='0.01';amount.step='0.01';amount.placeholder=T('金额','Amount','Jumlah');
+    memo.placeholder=T('备注','Note','Catatan');memo.maxLength=160;send.type='button';send.className='btn btn-primary';
+    send.textContent=T('申请付款','Request payment','Ajukan pembayaran');
+    row.append(l.forwarder_name||'—',cur,amount,memo,send);
+    const info=document.createElement('small');info.textContent=T('单独提交审批并计入到仓成本。下方保存不提交此费用，请勿在其他运输费用重复填写。','Separate approval and landed cost. Save excludes this fee. Do not enter it again above.','Persetujuan dan biaya terpisah. Simpan tidak mengirim biaya ini. Jangan isi dua kali.');box.append(info);
+    const key=crypto.randomUUID();
+    send.onclick=async()=>{
+      if(!l.forwarder_name||document.getElementById('el-ff').value!==String(l.forwarder_id||''))return showToast(T('请先保存货代信息','Save the forwarder first','Simpan ekspeditur dahulu'),'warning');
+      if(!cur.value||!amount.checkValidity()||!(+amount.value>0))return showToast(T('请检查币种和金额','Check currency and amount','Periksa mata uang dan jumlah'),'warning');
+      if(!confirm([l.batch_no,l.forwarder_name,cur.value+' '+amount.value,send.textContent+'?'].join('\n')))return;
+      send.disabled=true;
+      try{
+        const result=await api(url,'POST',{scope:'single_delivery',batch_ids:[l.id],currency:cur.value,amount:amount.value,remark:memo.value,confirm_payee:l.forwarder_name,request_key:key});
+        box.remove();
+        const saved=document.createElement('div');saved.textContent=result.payment_request_no+' · '+cur.value+' '+amount.value+' · '+(result.auto_submitted?T('已提交审批','Submitted','Diajukan'):result.approval_error||T('已创建，请检查审批','Created. Check approval','Dibuat. Periksa persetujuan'));
+        fee.before(saved);renderBatchCharges(l,fee);
+        host.remove();
+      }catch(err){send.disabled=false;showToast(err.message,'danger')}
+    };
+  }catch(err){host.textContent=err.message}
+}
+
 async function editLog(id){
   try{
     const l=await api('/api/logistics-batches/'+id);
@@ -17175,6 +17276,7 @@ async function editLog(id){
       '<div class="form-group"><label>'+t('logistics.edit.fee_status','费用状态')+'</label><select id="el-feestatus"><option value="unpaid"'+(l.fee_status==='unpaid'?' selected':'')+'>'+t('logistics.fee.unpaid','未付')+'</option><option value="paid"'+(l.fee_status==='paid'?' selected':'')+'>'+t('logistics.fee.paid','已付')+'</option></select></div>'+
       '<div class="form-group"><label>'+t('logistics.edit.remark','备注')+'</label><input type="text" id="el-remark" value="'+esc(l.remark||'')+'"></div>' + '<div class="detail-section"><h3>'+t('logistics.listing.section','上架信息')+'</h3><div class="form-grid">'+'<div class="form-group" style="grid-column:1/-1"><label>'+t('logistics.listing.owner','上架负责人')+' <span class="required">*</span></label><div class="cc-list" id="el-owner-list">'+userChecklist(users,(listingInfo&&listingInfo.listing_owner_ids)||[],'listing-owner-cb')+'</div></div>'+'<div class="form-group" style="grid-column:1/-1"><label>'+t('logistics.listing.cc','上架抄送(CC)')+'</label><div class="cc-list" id="el-cc-list">'+userChecklist(users,(listingInfo&&listingInfo.cc||[]).map(function(c){return c.user_id;}),'listing-cc-cb')+'</div></div>'+'</div></div>' + '</div></div></div>',
       '<button class="btn btn-secondary" onclick="closeModal()">'+t('common.cancel','取消')+'</button><button class="btn btn-primary" onclick="saveEditLog(\''+id+'\''+(plData?',\''+plData.id+'\'':'')+')">'+t('common.save','保存')+'</button>','modal-ci-create');
+    organizeBatchEditor(l);
   }catch(e){showToast(e.message,'danger')}
 }
 async function saveEditLog(logId,plId){

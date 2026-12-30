@@ -444,135 +444,11 @@ function buildListingNotifyTexts(batchNo, ctx) {
 // statusChange（可选）：状态变化通知专用，{ statusType: 'logistics'|'listing', oldStatus: <展示键>, newStatus: <展示键> }。
 // 提供时，「当前状态」字段与新增的 Status Update 段都展示本次变化的（物流展示状态或上架状态），并按 lang 输出对应语言。
 function buildListingNotifyCard(batchNo, ctx, lang, mode, statusChange) {
-  const L = (LISTING_BLOCK_I18N[lang] && LISTING_BLOCK_I18N[lang][mode]) ? LISTING_BLOCK_I18N[lang][mode] : LISTING_BLOCK_I18N.zh.manual;
-  const F = LISTING_BLOCK_FIELDS[lang] || LISTING_BLOCK_FIELDS.zh;
-  const statusField = (lang === 'zh') ? '当前状态' : 'Current Status';
-  const brand = (ctx && ctx.brand) || '-';
-  const country = (ctx && ctx.country) ? countryLabel(lang, ctx.country) : '-';
-  const warehouse = (ctx && ctx.warehouse) || '-';
-  const eta = String((ctx && ctx.plan_date) || '').trim() || F.etaTbd;
-  const batchQty = (ctx && ctx.batch_total_quantity != null) ? (ctx.batch_total_quantity + ' ' + F.qtyUnit) : '—';
-  const ciQty = (ctx && ctx.related_ci_total_quantity != null) ? (ctx.related_ci_total_quantity + ' ' + F.qtyUnit) : '—';
-  const cartons = (ctx && typeof ctx.total_cartons !== 'undefined') ? (ctx.total_cartons || 0) : '-';
-  const weight = (ctx && typeof ctx.total_weight !== 'undefined') ? (ctx.total_weight || 0) : '-';
-  const cbm = (ctx && typeof ctx.total_cbm !== 'undefined') ? (Number(ctx.total_cbm || 0).toFixed(2)) : '-';
-  const ci = (ctx && ctx.related_ci) || '-';
-  const owners = (ctx && ctx.current_owners) || '-';
-  let statusValue;
-  if (statusChange) {
-    statusValue = (statusChange.statusType === 'logistics')
-      ? logisticsDisplayStatusLabel(lang, statusChange.newStatus)
-      : listingStatusLabel(lang, statusChange.newStatus);
-  } else {
-    statusValue = (ctx && typeof ctx.listing_status !== 'undefined') ? listingStatusLabel(lang, ctx.listing_status) : '-';
-  }
-
-  // 动态业务值统一转成单行安全文本，避免负责人/仓库名称中的换行或 Markdown 符号破坏卡片布局。
-  const safeText = value => String(value === null || value === undefined || value === '' ? '—' : value)
-    .replace(/[\r\n]+/g, ' / ')
-    .replace(/\*/g, '\\*')
-    .replace(/_/g, '\\_');
-
-  // 一行一个双列布局：左侧字段名、右侧字段值。使用 Card JSON 2.0，避免旧版 fields 网格在群聊窄卡片中纵向堆叠。
-  const makeRow = (label, value, emphasize) => ({
-    tag: 'column_set',
-    flex_mode: 'none',
-    background_style: 'grey',
-    horizontal_spacing: '8px',
-    margin: '0px 0px 4px 0px',
-    columns: [
-      {
-        tag: 'column',
-        width: 'weighted',
-        weight: 1,
-        vertical_align: 'center',
-        elements: [{ tag: 'markdown', content: '**' + safeText(label) + '**', text_size: 'normal_v2', margin: '0px' }]
-      },
-      {
-        tag: 'column',
-        width: 'weighted',
-        weight: 3,
-        vertical_align: 'center',
-        elements: [{ tag: 'markdown', content: emphasize ? '**' + safeText(value) + '**' : safeText(value), text_size: 'normal_v2', margin: '0px' }]
-      }
-    ]
+  return require('./listing-card')(batchNo,ctx||{},lang,mode,statusChange,{
+    logistics:logisticsDisplayStatusLabel, listing:listingStatusLabel, country:countryLabel
   });
-
-  const rows = [
-    [F.batch, batchNo || '-', true],
-    [F.brand, brand, false],
-    [F.batchQty, batchQty, false],
-    [F.ci, ci, false],
-    [F.ciQty, ciQty, false],
-    [F.country, country, false],
-    [F.warehouse, warehouse, false],
-    [F.eta, eta, true],
-    [F.cartons, cartons + ' ' + F.cartonUnit, false],
-    [F.weight, weight + ' ' + F.weightUnit, false],
-    [F.cbm, cbm + ' ' + F.cbmUnit, false],
-    [F.owners, owners, false],
-    [statusField, statusValue, false]
-  ];
-  const elements = rows.map(row => makeRow(row[0], row[1], row[2]));
-
-  if (statusChange) {
-    const prevLabel = (lang === 'zh') ? '原状态' : 'Previous Status';
-    const currLabel = (lang === 'zh') ? '新状态' : 'Current Status';
-    const sectionTitle = (lang === 'zh') ? '状态更新' : 'Status Update';
-    const prevVal = (statusChange.statusType === 'logistics')
-      ? logisticsDisplayStatusLabel(lang, statusChange.oldStatus)
-      : listingStatusLabel(lang, statusChange.oldStatus);
-    const currVal = (statusChange.statusType === 'logistics')
-      ? logisticsDisplayStatusLabel(lang, statusChange.newStatus)
-      : listingStatusLabel(lang, statusChange.newStatus);
-    elements.push({
-      tag: 'markdown',
-      content: '**' + sectionTitle + '**',
-      text_size: 'normal_v2',
-      margin: '8px 0px 4px 0px'
-    });
-    elements.push(makeRow(prevLabel, prevVal, false));
-    elements.push(makeRow(currLabel, currVal, true));
-  }
-
-  elements.push({
-    tag: 'markdown',
-    content: "<font color='grey'>" + safeText(L.footer) + "</font>",
-    text_size: 'normal_v2',
-    margin: '8px 0px 0px 0px'
-  });
-
-  const baseUrl = process.env.APP_BASE_URL;
-  if (baseUrl) {
-    const url = baseUrl.replace(/\/+$/, '') + '/?page=logistics&batch=' + encodeURIComponent(ctx && ctx.id ? ctx.id : (batchNo || ''));
-    elements.push({
-      tag: 'button',
-      text: { tag: 'plain_text', content: (lang === 'zh' ? '查看物流详情' : 'View Logistics Detail') },
-      type: 'primary_filled',
-      width: 'fill',
-      size: 'medium',
-      behaviors: [{ type: 'open_url', default_url: url }]
-    });
-  }
-
-  return {
-    schema: '2.0',
-    config: { update_multi: true },
-    header: {
-      title: { tag: 'plain_text', content: L.title },
-      template: 'blue',
-      padding: '12px 12px 12px 12px'
-    },
-    body: {
-      direction: 'vertical',
-      padding: '12px 12px 12px 12px',
-      vertical_spacing: '4px',
-      elements: elements
-    }
-  };
 }
 
-// 同时构造中/英两份上架准备卡片（群通知按群语言分别发送 interactive card；个人通知由 notifyBusinessParticipants 按收件人语言构造）
 function buildListingNotifyCards(batchNo, ctx) {
   return {
     zh: buildListingNotifyCard(batchNo, ctx, 'zh', 'manual'),
@@ -584,14 +460,25 @@ function buildListingNotifyCards(batchNo, ctx) {
 // brand 来自 CI，其余来自物流单主表；同时返回 code(批次号) 与 plan_date(eta)，供 notifyBusinessParticipants 定位「物流批次」行。
 function loadListingNotifyCtx(batchId) {
   const lbRow = queryOne(
-    'SELECT lb.id, lb.batch_no, lb.eta_date, lb.target_country, lb.target_warehouse, lb.total_cartons, lb.total_weight, lb.total_cbm, lb.related_ci_no, lb.listing_owner_ids, lb.listing_status, ci.brand, '
+    'SELECT lb.id, lb.batch_no, lb.eta_date, lb.logistics_status, lb.target_country, lb.target_warehouse, lb.total_cartons, lb.total_weight, lb.total_cbm, lb.related_ci_no, lb.listing_owner_ids, lb.listing_status, ci.brand, '
     + '(SELECT SUM(pli.total_qty) FROM packing_list_items pli JOIN packing_lists pl2 ON pli.pl_id = pl2.id WHERE pl2.logistics_batch_id = lb.id) AS batch_total_quantity, '
     + 'CASE WHEN lb.related_ci_id IS NULL OR lb.related_ci_id = \'\' THEN NULL ELSE (SELECT COALESCE(SUM(cii.shipped_qty), 0) FROM commercial_invoice_items cii WHERE cii.ci_id = lb.related_ci_id) END AS related_ci_total_quantity '
     + 'FROM logistics_batches lb LEFT JOIN commercial_invoices ci ON lb.related_ci_id = ci.id WHERE lb.id = ?',
     [batchId]
   );
   if (!lbRow) return null;
+  let products=[],contacts=[];
+  try {
+    products=query(`SELECT trim(i.sku_code) AS sku, SUM(i.total_qty) AS qty,
+      MAX(CASE WHEN EXISTS (SELECT 1 FROM skus s WHERE s.sku_code=trim(i.sku_code) AND s.brand=? AND s.is_new_product=1) THEN 1 ELSE 0 END) AS fresh
+      FROM packing_list_items i JOIN packing_lists p ON p.id=i.pl_id
+      WHERE p.logistics_batch_id=? AND trim(i.sku_code)<>''
+      GROUP BY trim(i.sku_code) ORDER BY fresh DESC,qty DESC,sku`,[lbRow.brand||'',batchId]).rows;
+    const ids=splitIdCsv(lbRow.listing_owner_ids);
+    if(ids.length)contacts=query("SELECT name,feishu_open_id FROM users WHERE status='active' AND id IN ("+ids.map(()=>'?').join(',')+")",ids).rows;
+  } catch(err){console.warn('[listing] optional details unavailable',err.message);}
   return {
+    products,contacts,stage:deriveLogisticsDisplayStatus(lbRow.logistics_status),
     id: lbRow.id,
     code: lbRow.batch_no || '',
     plan_date: lbRow.eta_date || '',
@@ -989,7 +876,7 @@ async function notifyListingDelta(batchId, batchNo, addedOwnerIds, addedCcIds, p
 // 状态变化通知（物流展示状态 / 上架状态）：统一处理个人（上架负责人 + CC）与中文群/英文群。
 // 入参 oldStatus/newStatus 为底层枚举值；内部先派生成「业务展示状态」再比较 —— 展示状态未变（如 arrived→customs 同属清关中）则不通知。
 // statusType='logistics' → 用 deriveLogisticsDisplayStatus 派生展示桶；statusType='listing' → 直接用 listing_status 原值（其本身即展示状态）。
-async function notifyListingStatusChanged(batchId, oldStatus, newStatus, statusType) {
+async function notifyListingStatusChanged(batchId, oldStatus, newStatus, statusType, previousEta) {
   try {
     const ctx = loadListingNotifyCtx(batchId);
     if (!ctx) return;
@@ -1001,9 +888,10 @@ async function notifyListingStatusChanged(batchId, oldStatus, newStatus, statusT
       oldDisplay = oldStatus || '';
       newDisplay = newStatus || '';
     }
-    if (oldDisplay === newDisplay) return; // 展示状态未变不通知（避免 arrived→customs 等底层枚举变化误触发）
+    if (ctx.listing_status==='listed' && statusType==='logistics') return;
+    if (oldDisplay === newDisplay && previousEta===undefined) return; // 展示状态未变不通知（避免 arrived→customs 等底层枚举变化误触发）
     // 把变化上下文挂到 ctx，供个人卡片模板（logistics_listing_status_changed）渲染 Status Update 段
-    ctx.statusChange = { statusType, oldStatus: oldDisplay, newStatus: newDisplay };
+    ctx.statusChange = { statusType, previousEta, oldStatus: oldDisplay, newStatus: newDisplay };
     // 个人通知：上架负责人 + 抄送（business_participants business_type='logistics'），按各自 language_preference 语言
     notifyBusinessParticipants('logistics', batchId, 'logistics_listing_status_changed', ctx).catch(() => {});
     // 群通知：中文群 / 英文群 分别发送中/英卡片（APP_BASE_URL 未配置时卡片不含按钮，由 buildListingNotifyCard 内部处理）
@@ -14254,8 +14142,12 @@ app.put('/api/logistics-batches/:id', requireApiPermission('logistics_edit'), as
           new_values: { logistics_status: d.logistics_status, display_status: newDisplay, batch_no: existing.batch_no },
           reason: (d.reason || '').toString(), triggered_recalc: 0, is_rollbackable: 0
         });
-        notifyListingStatusChanged(id, existing.logistics_status, d.logistics_status, 'logistics').catch(() => {});
       }
+    }
+    const nextStage=d.logistics_status===undefined?existing.logistics_status:d.logistics_status;
+    const etaMoved=d.eta_date!==undefined&&String(d.eta_date||'')!==String(existing.eta_date||'');
+    if(etaMoved||deriveLogisticsDisplayStatus(existing.logistics_status)!==deriveLogisticsDisplayStatus(nextStage)){
+      notifyListingStatusChanged(id,existing.logistics_status,nextStage,'logistics',etaMoved?String(existing.eta_date||''):undefined).catch(()=>{});
     }
     res.json({ success: true, cost_sync: (syncResult && syncResult.synced) || [] });
   } catch (e) {
