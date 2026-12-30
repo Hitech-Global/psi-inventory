@@ -13546,6 +13546,148 @@ function _setPIBrandEditable(editable){
 }
 
 let _piCreateEpoch=0;
+function mountNewPiReview(){
+  const el=id=>document.getElementById(id),tb=el('pi-items'),table=tb?.closest('table'),card=table?.closest('.form-card');
+  if(!card||!table.tHead)return;
+  const lang=typeof getLang==='function'?getLang().slice(0,2):'zh';
+  const L=(zh,en,id)=>lang==='en'?en:lang==='id'?id:zh;
+  const val=k=>el('npi-'+k)?.value||'',sku=r=>String(r.sku||'').trim().toUpperCase();
+  const fmt=n=>Number(n).toLocaleString('en-US',{maximumFractionDigits:6}),signed=n=>(n>0?'+':'')+fmtMoney(n);
+  const review=L('待复核','Review','Periksa'),none=L('暂无历史','No history','Tanpa riwayat'),unavailable=L('比价不可用','Unavailable','Tidak tersedia');
+  const grid=card.querySelector('.form-grid'),shell=el('pi-multi-po-shell'),scroll=table.parentElement;
+  card.classList.add('pi-bench');
+  card.insertAdjacentHTML('afterbegin',`<style>
+  .pi-bench .form-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr));gap:10px 14px}
+  @media(min-width:1100px){.pi-bench .form-grid{grid-template-columns:repeat(4,minmax(0,1fr))}}
+  .pi-bench .form-group{margin:0;min-width:0}
+  .pi-bench .form-group :is(input,select){height:34px;width:100%}
+  .pi-bench summary{cursor:pointer;padding:8px 0;font-weight:600}
+  .pi-bench .pb-tools{display:flex;align-items:center;gap:5px;flex-wrap:wrap;margin:8px 0}
+  .pi-bench .pb-tools button,.pi-bench .pb-price{border:0;background:transparent;border-radius:7px;color:inherit;padding:5px 7px;cursor:pointer;font:inherit}
+  .pi-bench .pb-tools button[aria-pressed=true]{background:#287b4219;color:#20733b;font-weight:600}
+  .pi-bench .pb-tools input{margin-left:auto;max-width:180px;padding:6px 9px}
+  .pi-bench #pi-items-table :is(td,th){font-variant-numeric:tabular-nums;text-align:right!important;white-space:nowrap;padding:6px 8px}
+  .pi-bench #pi-items-table :is(th,td):nth-child(-n+2){text-align:left!important}
+  .pi-bench #pi-items-table tr>:nth-child(2){position:sticky;left:0;z-index:2;background:var(--bg-card,#fff)}
+  .pi-bench #pi-items-table th{position:sticky;top:0;background:var(--bg-secondary,#f4f5f7);z-index:3}
+  .pi-bench #pi-items-table th:nth-child(2){z-index:4}
+  .pi-bench #pi-items-table input[type=number]{text-align:right}
+  .pi-bench #pi-items-table tr[hidden]{display:none!important}
+  .pi-bench .pb-price{text-decoration:underline dotted;text-underline-offset:4px}
+  .pb-total{display:flex;flex:1;flex-wrap:wrap;gap:5px 16px;align-items:center;text-align:left;font-size:12px;font-variant-numeric:tabular-nums}
+  .pi-bench .pb-panel{margin:6px 0;padding:10px 14px;border:1px solid var(--border,#ddd);border-radius:10px;font-variant-numeric:tabular-nums}
+  </style>`);
+  if(grid){
+    ['sup','brand','country','wh','no','date','del','cur','trade-mode','terms','need-dep','dep','vat-amount'].forEach(k=>{
+      const g=el('npi-'+k)?.closest('.form-group');if(g&&g.parentElement===grid)grid.append(g);
+    });
+    if(shell){
+      const fold=document.createElement('details'),summary=document.createElement('summary');
+      fold.style.gridColumn='1/-1';fold.append(summary,shell);grid.append(fold);
+      const update=()=>{summary.textContent=L('关联 PO','Linked POs','PO terkait')+' · '+(window.PIMultiPO?.ids()||[]).length+'  '+L('选择 / 修改','Select / Edit','Pilih / Ubah');};
+      update();new MutationObserver(update).observe(el('pi-multi-po-count')||shell,{childList:true,subtree:true});
+    }
+  }
+  const h=card.querySelector('h4');if(h?.firstChild?.nodeType===3)h.firstChild.textContent=L('商品核对 ','Item review ','Tinjau produk ');
+  const header=table.tHead.rows[0],titles={1:'SKU',2:L('PO 剩余可转','PO remaining','Sisa PO'),4:L('最新 CI 净价','Latest CI net','Neto CI terakhir'),9:L('净价变化','Net change','Perubahan neto')};
+  if(header.cells.length===11)for(const k in titles)header.cells[k].textContent=titles[k];
+  const bar=document.createElement('div'),panel=document.createElement('div'),total=document.createElement('div');
+  bar.className='pb-tools';panel.className='pb-panel';panel.hidden=true;total.className='pb-total';
+  scroll.before(bar,panel);
+  const save=card.closest('.modal')?.querySelector('[onclick*="saveNewPI"]')||document.querySelector('[onclick*="saveNewPI"]');
+  if(save)save.parentElement.prepend(total);else scroll.after(total);
+  const filters=[L('全部','All','Semua'),L('涨价','Price up','Naik'),L('降价','Price down','Turun'),L('数量差异','Qty variance','Selisih jumlah'),none,review];
+  bar.innerHTML=filters.map((_,i)=>'<button type="button" data-filter="'+i+'"></button>').join('')+'<span role="status"></span><input type="search" placeholder="'+L('搜索 SKU','Search SKU','Cari SKU')+'">';
+  let filter=0,selected=null,cache=new Map(),last='',timer,seq=0,state='',queued=false;
+  const search=bar.querySelector('input'),status=bar.querySelector('span');
+  bar.onclick=e=>{if(e.target.dataset.filter!=null){filter=+e.target.dataset.filter;selected=null;paint();}else if(state===unavailable){last='';refresh();}};
+  bar.onkeydown=e=>{if(e.key==='Enter'&&e.target===search)e.preventDefault();};
+  panel.onclick=e=>{if(!e.target.closest("button"))return;selected=null;panel.hidden=true;};
+  tb.addEventListener('click',e=>{const b=e.target.closest('[data-bench]');if(b){selected=window._piRows[+b.dataset.bench];paint();}});
+  function refresh(){
+    if(!tb.isConnected)return;
+    const params={supplier:val('sup'),brand:val('brand'),country:val('country'),currency:val('cur')};
+    const codes=[...new Set((window._piRows||[]).map(sku).filter(Boolean))].sort();
+    const key=JSON.stringify([params,codes]);
+    if(key!==last){
+      last=key;const id=++seq;clearTimeout(timer);cache.clear();selected=null;
+      state=!codes.length?'':Object.values(params).every(Boolean)?L('核对中…','Checking…','Memeriksa…'):L('请补齐供应商、品牌、国家和币种','Select supplier, brand, country and currency','Lengkapi pemasok, merek, negara dan mata uang');
+      if(codes.length&&Object.values(params).every(Boolean))timer=setTimeout(async()=>{
+        try{
+          const result=[];
+          for(let i=0;i<codes.length;i+=400){
+            const part=await api('/api/commercial-invoices/pi-price-review','POST',{...params,skus:codes.slice(i,i+400)});
+            if(id!==seq||!tb.isConnected)return;
+            if(!Array.isArray(part))throw Error('Missing CI history');
+            result.push(...part);
+          }
+          cache=new Map(result.map(x=>[x.sku,x.history]));state='';
+        }catch(e){
+          if(id!==seq||!tb.isConnected)return;
+          state=/403|权限|forbidden/i.test(e.message)?L('无 CI 金额权限','CI amounts restricted','Akses CI dibatasi'):unavailable;
+        }
+        paint();
+      },240);
+    }
+    paint();
+  }
+  function schedule(){if(!queued){queued=true;queueMicrotask(()=>{queued=false;refresh();});}}
+  card.addEventListener('input',schedule);card.addEventListener('change',schedule);
+  new MutationObserver(schedule).observe(tb,{childList:true});
+  tb._priceRefresh=schedule;
+  function paint(){
+    if(!tb.isConnected)return;
+    const rows=window._piRows||[],counts=filters.map(()=>0),cur=val('cur'),keys=new Set();
+    let up=0,down=0,n=0,qty=0,amt=0,visible=0;
+    panel.hidden=true;
+    if(!rows.length&&table.tFoot?.rows.length)table.tFoot.innerHTML='';
+    if(header.cells.length===11)for(const k in titles)if(header.cells[k].textContent!==titles[k])header.cells[k].textContent=titles[k];
+    if(el('npi-dep')?.closest('.form-group'))el('npi-dep').closest('.form-group').hidden=val('need-dep')==='0';
+    rows.forEach((r,i)=>{
+      const tr=tb.querySelector('tr[data-idx="'+i+'"]');if(!tr||tr.cells.length!==11)return;
+      const code=sku(r),history=cache.get(code)||[],ref=history[0],d=cmpDerived(r);
+      const net=+(r.piPrice*(1-r.piDisc)).toFixed(6);
+      const invalid=!code||!(r.piQty>0)||!Number.isFinite(net)||net<=0||r.piDisc<0;
+      const comparable=!state&&!invalid&&ref?.price>0;
+      const delta=comparable?+(net-ref.price).toFixed(6):0,impact=delta*r.piQty;
+      const conflict=!!ref&&ref.price==null;
+      const missing=!state&&code&&!ref;
+      const flags=[true,delta>0,delta<0,r.fromPO&&d.qtyDiff!==0,missing,conflict||invalid||!r.fromPO];
+      flags.forEach((v,k)=>{if(v)counts[k]++;});
+      tr.hidden=!(flags[filter]&&code.includes(search.value.trim().toUpperCase()))&&!tr.contains(document.activeElement);
+      if(!tr.hidden)visible++;
+      if(r.piQty>0&&code)keys.add(code);
+      qty+=Number(r.piQty)||0;amt+=d.piAmt;
+      if(comparable){n++;if(impact>0)up+=impact;else down+=impact;}
+      const diff=tr.cells[9],price=tr.cells[4];
+      const change=comparable?(delta?(delta>0?'+':'')+(delta/ref.price*100).toFixed(2)+'%':'—'):conflict?review:'—';
+      diff.style.color=delta>0?'#ba332e':delta<0?'#217642':'inherit';
+      const nextDiff=ref?'<button type="button" class="pb-price" data-bench="'+i+'">'+esc(change)+'</button>':'—';
+      const nextPrice=ref?'<button type="button" class="pb-price" data-bench="'+i+'">'+(conflict?review:fmt(ref.price))+'</button>':missing?none:'—';
+      if(price.innerHTML!==nextPrice)price.innerHTML=nextPrice;
+      if(diff.innerHTML!==nextDiff)diff.innerHTML=nextDiff;
+      if(selected===r&&ref&&!tr.hidden){
+        panel.hidden=false;
+        panel.innerHTML='<button type="button" style="float:right;cursor:pointer">×</button><b>'+esc(code)+' · '+esc(cur)+'</b>　'+L('PI 净价','PI net','Neto PI')+' '+(invalid?'—':fmt(net))+'　'+L('单价差','Unit delta','Selisih unit')+' '+(comparable?fmt(delta):'—')+'　'+L('本行影响','Line impact','Dampak baris')+' '+(comparable?signed(impact):'—')+
+          history.map(x=>'<div style="margin-top:6px">'+esc(x.date)+'　'+esc(x.no)+'　<b>'+(x.price==null?review:fmt(x.price))+'</b></div>').join('');
+      }
+    });
+    bar.querySelectorAll('button').forEach((b,i)=>{b.textContent=filters[i]+' '+counts[i];b.setAttribute('aria-pressed',String(i===filter));});
+    status.textContent=state||(rows.length&&!visible?L('无匹配行','No matches','Tidak ada hasil'):'');
+    if(state===unavailable)status.innerHTML+='<button type="button">'+L('重试','Retry','Coba lagi')+'</button>';
+    const vat=val('trade-mode')==='domestic'?Number(val('vat-amount'))||0:0;
+    const sum=amt+vat,dep=val('need-dep')==='1'?sum*Number(val('dep'))/100:0;
+    const label=L('较最新 CI','vs latest CI','vs CI terakhir');
+    total.innerHTML='<b>'+keys.size+' SKU · '+qty+' pcs</b><b>'+L('PI 总额','PI total','Total PI')+' '+esc(cur)+' '+fmtMoney(sum)+'</b><span>'+L('定金','Deposit','Uang muka')+' '+fmtMoney(dep)+'</span><span>'+L('余款','Balance','Sisa')+' '+fmtMoney(sum-dep)+'</span>';
+    const foot=table.tFoot?.rows[0];if(foot&&foot.cells.length>=10){
+      const cell=foot.cells[foot.cells.length-1];cell.textContent=n?label+' '+signed(up+down):'—';
+    }
+    if(rows.length)total.innerHTML+='<span style="flex-basis:100%">'+label+' · '+n+'/'+rows.length+' '+L('行可比','comparable','baris sebanding')+(n?'　↑ '+signed(up)+'　↓ '+signed(down)+'　'+L('净变化','Net','Neto')+' '+signed(up+down):'')+'</span>';
+  }
+  tb.addEventListener('focusout',()=>{if(filter||search.value)setTimeout(schedule,0);});
+  refresh();
+}
+
 async function createPI(){
   if(window.PIMultiPO)window.PIMultiPO.disable();
   const createEpoch=++_piCreateEpoch;
@@ -13573,6 +13715,7 @@ async function createPI(){
   var _bSelPI=document.getElementById('npi-brand');if(_bSelPI)_bSelPI.innerHTML=brandOpts;
   refreshAvailablePOForPI(); // no PO selectable until both supplier + country are chosen
   const sb=document.querySelector('.modal.show .btn-primary'); if(sb) sb.id='btn-save-new-pi';
+  mountNewPiReview();
 }
 // Only PO with the selected country AND supplier may be linked to a new PI.
 // Match supplier by stable ID (fall back to exact name only for legacy PO rows
@@ -13700,6 +13843,7 @@ function recomputeCmpFooter(){
   }
   f.innerHTML=t('html.recomputeCmpFooter', '<tr style="font-weight:700;background:#e8edf3"><td>汇总</td><td class="text-right">{v1}</td><td class="text-right">{v2}</td><td></td><td></td><td></td><td class="text-right">{v3}</td><td class="text-right">{v4}</td><td colspan="2" class="text-right">金额差异：{v5}</td></tr>', {v1: poQty, v2: piQty, v3: fmtMoney(totalAmount), v4: qtyD, v5: fmtMoney(amtD)});
   const footerRow=f.querySelector('tr');if(footerRow&&!footerRow.querySelector('.pi-po-source-total'))footerRow.insertAdjacentHTML('afterbegin','<td class="pi-po-source-total"></td>');
+  document.getElementById('pi-items')?._priceRefresh?.();
 }
 async function loadPOForPI(){
   const poSel=document.getElementById('npi-po');
