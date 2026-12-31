@@ -39,6 +39,18 @@ function replaceExactlyOnce(source, needle, replacement, label) {
 }
 
 function patchServerSource(input) {
+  if (input.includes('async function updateOperatingQuotes(')) {
+    // Native resolver owns both automatic and forced refresh. Validate its safeguards
+    // instead of rewriting the previous implementation.
+    const section=input.slice(input.indexOf('async function updateOperatingQuotes('),input.indexOf("app.get('/api/payment-terms'"));
+    for(const needle of ['Date.parse(data.time_last_update_utc)', 'timestamp>Date.now()+300000',
+      'new Date(timestamp).toISOString().slice(0,10)',"rate_type='realtime' AND id NOT LIKE 'fxauto_%' AND rate_date<=?",
+      'useProvider&&date===today', 'curr,1/rate,date', "app.post('/api/exchange-rates/refresh'"]){
+      replaceExactlyOnce(section,needle,needle,'native FX: '+needle);
+    }
+    if(/DELETE\s+FROM\s+exchange_rates/i.test(section))throw Error('[FX-P0] unsafe native refresh');
+    return input;
+  }
   let source = input;
 
   source = replaceExactlyOnce(
@@ -145,6 +157,7 @@ function applyBootstrap() {
     return { changed: false, serverPath };
   }
   const patched = patchServerSource(original);
+  if (patched===original) return {changed:false,serverPath};
   fs.writeFileSync(serverPath, patched, 'utf8');
   console.log('[FX-P0] applied provider-date + inventory FX isolation runtime patch');
   return { changed: true, serverPath };
