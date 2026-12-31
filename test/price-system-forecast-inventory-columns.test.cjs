@@ -30,7 +30,7 @@ test('price system data reads forecast average sales and latest inventory inboun
   const api = fs.readFileSync(path.join(__dirname, '..', 'price-system-api.js'), 'utf8');
   assert.match(api, /MAX\(last_inbound_date\) AS last_inbound_date/);
   assert.match(api, /FROM replenishment_suggestions rs LEFT JOIN inventory i ON/);
-  assert.ok(api.includes("'SELECT rs.sku_code, rs.' + buildPriceSystemForecastAverageColumn(scheme.sales_channel || scheme.platform) + ' AS avg_sales_period"));
+  assert.ok(api.includes("'SELECT rs.sku_code, ' + buildPriceSystemForecastAverageColumn() + ' AS avg_sales_period"));
   assert.match(api, /days_since_last_inbound/);
   assert.match(api, /forecast_stats_days/);
 });
@@ -97,25 +97,29 @@ test('price system sales period is scoped to the selected scheme and compares eq
   assert.ok(api.includes("buildSalesDataScopeFilter(req, 'sr')"));
   assert.ok(api.includes('sr.is_valid_order = 1'));
   assert.ok(api.includes("COALESCE(sr.country, '') = ?"));
-  assert.ok(api.includes('const shopFilterSql = shopName ?'));
+  const route = api.split("app.get('/api/price-system/schemes/:id/sales-period'")[1].split("app.post(")[0];
+  assert.doesNotMatch(route, /shopFilter|shop_platform|shop_name|channelFilter|sr\.remark/);
+  assert.match(route, /salesScopeFilter\.sql/);
+  assert.match(route, /salesScopeFilter\.params/);
+  assert.match(route, /scheme\.brand/);
   assert.ok(server.includes('buildSalesDataScopeFilter, salesOrderDateExpr'));
 });
 
-test('price system maps every online marketplace to online sales and offline schemes to offline sales', () => {
+test('price schemes use Total Forecast across all channels while retaining channel classification', () => {
   for (const channel of ['Shopee', 'TikTok Shop', 'Tokopedia', 'Online', '线上渠道']) {
     const filter = buildPriceSystemSalesChannelFilter(channel);
-    assert.match(filter.sql, /shop_platform LIKE '%线上%'/);
+    assert.equal(filter.sql, '');
     assert.ok(!filter.sql.includes('sr.remark'));
     assert.deepEqual(filter.params, []);
-    assert.equal(buildPriceSystemForecastAverageColumn(channel), 'online_avg_sales_period');
+    assert.equal(buildPriceSystemForecastAverageColumn(channel), 'COALESCE(rs.online_avg_sales_period, 0) + COALESCE(rs.offline_avg_sales_period, 0)');
     assert.equal(isOfflinePriceSystemChannel(channel), false);
   }
 
   for (const channel of ['Offline', 'Offline Dealer', '线下经销', 'Distributor']) {
     const filter = buildPriceSystemSalesChannelFilter(channel);
-    assert.match(filter.sql, /shop_platform LIKE '%线下%'/);
+    assert.equal(filter.sql, '');
     assert.deepEqual(filter.params, []);
-    assert.equal(buildPriceSystemForecastAverageColumn(channel), 'offline_avg_sales_period');
+    assert.equal(buildPriceSystemForecastAverageColumn(channel), 'COALESCE(rs.online_avg_sales_period, 0) + COALESCE(rs.offline_avg_sales_period, 0)');
     assert.equal(isOfflinePriceSystemChannel(channel), true);
   }
 });
@@ -147,4 +151,12 @@ test('ambiguous incoming Landing Cost fields fail closed', () => {
     { field_key: 'new_landing_cost_usd', field_name: 'New Landing Cost USD', field_type: 'amount', sync_wac: 0 }
   ]);
   assert.equal(field, null);
+});
+
+test('combined average keeps decimals without multiplying demand across warehouses', () => {
+  const result = buildForecastMetricMap([45, 0].map(available_qty => ({
+    sku_code: 'RDM612RGB', available_qty, avg_sales_period: 156 + 15.33, total_avg_sales_period: 171.33
+  }))).get('RDM612RGB');
+  assert.equal(result.avg_sales_period, 171.33);
+  assert.equal(result.available_turnover, 0.3);
 });
