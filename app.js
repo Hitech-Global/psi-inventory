@@ -18793,6 +18793,7 @@ async function submitWacBatchRestore(){
 async function loadWacPending(){return loadWacBatches();}
 
 
+function wacQuote(v,n){return v==null||!Number.isFinite(+v)?'—':Number(v).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:n});}
 function wacCalcFmtMoney(value){
   if(value===null||value===undefined||value==='')return '—';
   const n=Number(value);
@@ -19017,10 +19018,10 @@ function wacCalcBuildTips(it,m,oldQty,oldWac,oldValue,newWac){
   return {
     fobOriginal:wacCalcTable(t('wac.calc.title_fob_original','FOB原币单价'),[
       t('wac.calc.ci_goods_amount','CI商品金额'),t('wac.calc.ci_shipped_qty','CI发货数量'),t('wac.calc.formula','计算公式'),t('wac.calc.result','计算结果')
-    ],[wacCalcFmtMoney(it.ci_goods_amount),wacCalcFmtQty(it.ci_shipped_qty),t("wac.calc.formula_fob_original","CI商品金额 ÷ CI发货数量"),wacCalcFmtMoney(originalUnit)]),
+    ],[wacCalcFmtMoney(it.ci_goods_amount),wacCalcFmtQty(it.ci_shipped_qty),t("wac.calc.formula_fob_original","CI商品金额 ÷ CI发货数量"),wacQuote(originalUnit,4)]),
     fobLocal:wacCalcTable(t('wac.calc.title_fob_local','FOB本币单价'),[
       'FOB '+ciCurrency,t('wac.calc.fx_rate','结算汇率'),t('wac.calc.formula','计算公式'),'FOB '+localCurrency
-    ],[wacCalcFmtMoney(originalUnit),wacCalcFmtMoney(fxRate),'FOB '+ciCurrency+' × '+t('wac.calc.fx_rate','结算汇率'),wacCalcFmtMoney(fobLocalUnit)]),
+    ],[wacQuote(originalUnit,4),wacQuote(fxRate,8),'FOB '+ciCurrency+' × '+t('wac.calc.fx_rate','结算汇率'),wacCalcFmtMoney(fobLocalUnit)]),
     unitLanded:wacCalcTable(t('wac.calc.title_unit_landed','单位落地成本'),[
       t('wac.calc.fob_local_unit','FOB本币单价'),t('wac.calc.freight_per_unit','单位运费分摊'),t('wac.calc.duty_per_unit','单位关税分摊'),
       t('wac.calc.inspection_per_unit','单位商检分摊'),t('wac.calc.other_per_unit','单位其他费用'),t('wac.calc.formula','计算公式'),t('wac.calc.result','计算结果')
@@ -19226,7 +19227,7 @@ async function wacConfirm(batchId){
     }
 
     // ── Batch info ──
-    const batchInfo='<div style="background:#f0f8ff;padding:12px 16px;border-radius:6px;margin-bottom:12px;font-size:13px">'+
+    const batchInfo='<div data-wac-batch-info style="background:#f0f8ff;padding:12px 16px;border-radius:6px;margin-bottom:12px;font-size:13px">'+
       '<b>'+t('wac.batch_info','物流批次')+'</b>：'+esc(m.batch_no||'')+' ｜ '+
       '<b>CI</b>：'+esc(m.ci_no||'-')+' ｜ '+
       '<b>'+t('wac.target_currency','目标货币')+'</b>：'+esc(m.local_currency||'-')+' ｜ '+
@@ -19239,16 +19240,25 @@ async function wacConfirm(batchId){
     let costFactsHtml='';
     if(blockers.length===0 && items.length>0){
       const it0=items[0];
+      const wl=(zh,en,id)=>({en,id})[window.getLang?.()]||zh;
+      const goods=items.every(x=>x.product_cost_original!=null&&Number.isFinite(+x.product_cost_original))?items.reduce((s,x)=>s+Number(x.product_cost_original),0):null;
+      const hasFx=it0.product_fx_rate>0&&items.every(x=>Number(x.product_fx_rate)===Number(it0.product_fx_rate)&&x.product_fx_rate_date===it0.product_fx_rate_date);
+      const tile=(label,value,note)=>'<div><small>'+esc(label)+'</small><b>'+esc(value)+'</b><small>'+esc(note)+'</small></div>';
+      costFactsHtml+='<div data-wac-summary><style>[data-wac-summary]{display:grid;grid-template-columns:repeat(auto-fit,minmax(205px,1fr));gap:10px;margin:10px 0 14px}[data-wac-summary]>div{display:grid;gap:5px;border:1px solid var(--border,#e4e6ea);border-radius:12px;padding:12px 15px}[data-wac-summary] b{font-size:16px;font-weight:600;font-variant-numeric:tabular-nums}[data-wac-summary] small{font-size:12px;color:var(--text-secondary,#626975)}</style>'+
+        tile(wl('本批货值','Batch goods','Nilai barang batch'),goods==null?'—':fmtMoney(goods,m.ci_currency),wl('整张 CI','Entire CI','Total CI')+' · '+(m.ci_goods_amount_total==null?'—':fmtMoney(m.ci_goods_amount_total,m.ci_currency)))+
+        tile(wl('综合运费','Total freight','Total ongkir'),m.freight_local_amount==null?'—':fmtMoney(m.freight_local_amount,m.local_currency),wl('分摊依据','Allocation','Alokasi')+' · '+String(m.transport_basis||'').toUpperCase())+
+        tile(wl('本批到货','Batch quantity','Jumlah batch'),wacCalcFmtQty(items.reduce((s,x)=>s+Number(x.batch_qty||0),0))+' pcs',fmtDate(m.actual_arrival_date))+
+        tile(wl('商品成本汇率','Goods cost FX','Kurs biaya barang'),hasFx?'1 '+m.ci_currency+' = '+(Number(it0.product_fx_rate)<1?wacQuote(it0.product_fx_rate,8):Number(it0.product_fx_rate).toFixed(2))+' '+m.local_currency:'—',hasFx?(it0.product_fx_rate_type==='identity'?wl('同币种','Same currency','Mata uang sama'):(it0.product_fx_rate_type==='payment_settlement'?wl('运费结算日','Freight settlement','Pelunasan ongkir'):wl('基准日','FX date','Tanggal kurs'))+' · '+fmtDate(it0.product_fx_rate_date)):'—')+'</div>';
       // Product Cost section
-      costFactsHtml+='<div style="background:#f6ffed;border:1px solid #d9f7be;border-radius:6px;padding:10px 14px;margin-bottom:8px">'+
-        '<div style="font-weight:bold;font-size:13px;margin-bottom:6px">📦 '+t('wac.product_cost_section','产品成本')+'</div>'+
-        '<div style="display:flex;gap:20px;font-size:12px;flex-wrap:wrap">'+
-          '<span>'+t('wac.original_currency','原始货币')+': <b>'+esc(m.ci_currency||'')+'</b></span>'+
-          '<span>'+t('wac.original_amount','原始金额')+': <b>'+fmtMoney(m.ci_goods_amount_total,m.ci_currency)+'</b></span>'+
-          '<span>'+t('wac.actual_payment_date','运费付款日')+': <b>'+fmtDate(m.freight_last_paid_date)+'</b></span>'+
-          '<span>'+t('wac.product_fx','产品汇率')+': <b>'+(it0.product_fx_rate!=null?Number(it0.product_fx_rate).toFixed(2)+' ('+esc(it0.product_fx_direction||'')+')':'-')+'</b></span>'+
-          '<span>'+t('wac.fx_rate_date','汇率日期')+': <b>'+fmtDate(it0.product_fx_rate_date||m.freight_last_paid_date)+'</b></span>'+
-        '</div></div>';
+
+
+
+
+
+
+
+
+
 
       // Freight section
       const pb=m.freight_payment_breakdown||[];
@@ -19267,19 +19277,19 @@ async function wacConfirm(batchId){
         '</tr>').join('')+
         '</tbody></table></div>':'<div style="font-size:11px;color:#999;margin-top:4px">'+t('wac.no_payment_breakdown','暂无付款明细')+'</div>';
 
-      costFactsHtml+='<div style="background:#f6ffed;border:1px solid #d9f7be;border-radius:6px;padding:10px 14px;margin-bottom:8px">'+
+      costFactsHtml+='<div data-wac-direct style="background:#f6ffed;border:1px solid #d9f7be;border-radius:6px;padding:10px 14px;margin-bottom:8px">'+
         '<div style="font-weight:bold;font-size:13px;margin-bottom:6px">🚢 '+t('wac.freight_section','运费')+'</div>'+
         '<div style="display:flex;gap:20px;font-size:12px;flex-wrap:wrap">'+
           '<span>'+t('wac.original_currency','原始货币')+': <b>'+esc(m.freight_currency||'')+'</b></span>'+
           '<span>'+t('wac.business_amount','业务金额')+': <b>'+fmtMoney(m.freight_business_amount,m.freight_currency)+'</b></span>'+
           '<span>'+t('wac.payment_status','付款状态')+': <b>'+(pb.length>0?'✅ '+t('wac.import_ok','就绪'):'❌')+'</b></span>'+
-          '<span>'+t('wac.last_paid_date','最后付款日期')+': <b>'+fmtDate(m.freight_last_paid_date)+'</b></span>'+
+          '<span>'+t('wac.last_paid_date','最后付款日期')+': <b>'+fmtDate(pb.map(x=>x.paid_date).filter(Boolean).sort().pop())+'</b></span>'+
           '<span>'+t('wac.effective_rate','有效汇率')+': <b>'+(m.freight_effective_rate!=null?Number(m.freight_effective_rate).toFixed(2):'-')+'</b></span>'+
-          '<span>'+t('wac.local_amount','本币金额')+': <b>'+fmtMoney(m.freight_local_amount,m.local_currency)+'</b></span>'+
+          '<span>'+t('wac.local_amount','本币金额')+': <b>'+ (pb.length?fmtMoney(pb.reduce((sum,x)=>sum+Number(x.local_amount||0),0),m.local_currency):'—')+'</b></span>'+
         '</div>'+pbHtml+'</div>';
 
       // Duty section
-      costFactsHtml+='<div style="background:#f6ffed;border:1px solid #d9f7be;border-radius:6px;padding:10px 14px;margin-bottom:8px">'+
+      costFactsHtml+='<div data-wac-extra style="background:#f6ffed;border:1px solid #d9f7be;border-radius:6px;padding:10px 14px;margin-bottom:8px">'+
         '<div style="font-weight:bold;font-size:13px;margin-bottom:6px">📋 '+t('wac.duty_section','关税')+'</div>'+
         '<div style="display:flex;gap:20px;font-size:12px;flex-wrap:wrap">'+
           '<span>'+t('wac.original_amount','原始金额')+': <b>'+fmtMoney(m.duty_business_amount,m.duty_currency||m.freight_currency)+'</b></span>'+
@@ -19289,7 +19299,7 @@ async function wacConfirm(batchId){
 
       // Inspection/Other section
       const inspTotal=(m.inspection_local_total||0)+(m.other_local_total||0);
-      costFactsHtml+='<div style="background:#f6ffed;border:1px solid #d9f7be;border-radius:6px;padding:10px 14px;margin-bottom:8px">'+
+      costFactsHtml+='<div data-wac-extra style="background:#f6ffed;border:1px solid #d9f7be;border-radius:6px;padding:10px 14px;margin-bottom:8px">'+
         '<div style="font-weight:bold;font-size:13px;margin-bottom:6px">🔧 '+t('wac.inspection_section','检验/其他')+'</div>'+
         '<div style="display:flex;gap:20px;font-size:12px;flex-wrap:wrap">'+
           '<span>'+t('wac.local_amount','本币金额')+': <b>'+fmtMoney(inspTotal,m.local_currency)+'</b></span>'+
@@ -19315,7 +19325,7 @@ async function wacConfirm(batchId){
           '<td class="cell-id" style="position:sticky;left:0;background:var(--surface,#fff);z-index:1;text-align:left!important">'+esc(it.sku_code)+'</td>' +
           '<td class="wac-left-cell" style="text-align:left!important">'+(it.batch_qty||0).toLocaleString()+'</td>' +
           '<td class="wac-left-cell" style="text-align:left!important">'+Number(m.transport_basis==='kg'?(it.gross_weight||0):(it.cbm||0)).toFixed(3)+'</td>' +
-          '<td class="wac-left-cell" style="text-align:left!important">'+wacCalcHover(wacCalcFmtMoney(it.weighted_purchase_unit_price||0),tips.fobOriginal)+'</td>' +
+          '<td class="wac-left-cell" style="text-align:left!important">'+wacCalcHover(wacQuote(it.weighted_purchase_unit_price,4),tips.fobOriginal)+'</td>' +
           '<td class="wac-left-cell" style="text-align:left!important">'+wacCalcHover(wacCalcFmtMoney(it.batch_qty>0?Number(it.product_cost_local||0)/it.batch_qty:0),tips.fobLocal)+'</td>' +
           '<td class="wac-left-cell" style="text-align:left!important">'+wacCalcHover(wacCalcFmtMoney(it.unit_landing_cost||0),tips.unitLanded)+'</td>' +
           '<td class="wac-left-cell" style="text-align:left!important">'+wacCalcHover(wacCalcFmtMoney(it.total_landing_cost_local||0),tips.batchTotal)+'</td>' +
@@ -19335,7 +19345,7 @@ async function wacConfirm(batchId){
           '<span class="wac-import-status" id="wac-import-status"><span class="warn">'+t('wac.import_not_imported','未导入')+'</span></span>'+
         '</div>';
 
-      const formulaHint='<div style="background:#fffbe6;padding:10px 14px;border-radius:6px;margin-bottom:12px;font-size:12px;color:#666">'+
+      const formulaHint='<div data-wac-formulas style="background:#fffbe6;padding:10px 14px;border-radius:6px;margin-bottom:12px;font-size:12px;color:#666">'+
         t('wac.formula_hint','移动加权公式：新WAC = (旧库存数量 × 当前WAC + 本批次数量 × 单位落地成本) ÷ (旧库存数量 + 本批次数量)')+'<br>'+
         t('wac.landing_cost_hint_v2','单位落地成本 = (SKU级采购成本 + 按成本比例分摊的物流/其他费用 + 按税率权重分摊的关税) ÷ SKU数量')+'<br>'+
         t('wac.old_qty_hint','印尼可导入 BigSeller 库存更新记录；马来西亚/泰国可导入至速仓当前库存，按 max(当前库存−本批到货数量,0) 倒推原库存；也可使用旧库存模板。')+
