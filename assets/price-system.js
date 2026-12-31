@@ -1277,13 +1277,14 @@ async function loadData(id,options){
  psEnsureCacheScope();
  state.schemeId=id||'';psSetDirtyState({});state.salesPeriodMetrics=null;state.salesPeriodAvailable=false;state._psUseCachedView=false;
  if(!id){state.scheme=null;state.fields=[];state.rows=[];main();return;}
- const cached=useCache?psGetSchemeData(id):null;
+ const entry=useCache?psGetSchemeData(id):null;
+ const cached=entry&&Date.now()-entry.fetchedAt<PS_SCHEME_DATA_TTL?entry:null;
  if(cached){
   psApplySchemeData(cached.data);
   state._psUseCachedView=!!psGetSchemeView(id);
   main();
   psTouchSchemeData(id);
-  if(Date.now()-cached.fetchedAt>=PS_SCHEME_DATA_TTL)psFetchSchemeData(id,true).catch(()=>{});
+
   psScheduleSchemePrefetch(id);
   return;
  }
