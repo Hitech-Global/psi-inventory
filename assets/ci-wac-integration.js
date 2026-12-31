@@ -187,18 +187,19 @@
       (events||[]).map(e=>'<div>'+esc(date(e.paid_date))+' · '+cash(e.amount,e.original_currency)+' × '+fmt(e.local_rate,8)+' → '+cash(e.local_amount,e.local_currency)+'</div>').join('')+'</details>';
     const paid=T('已付','Paid','Lunas'),pending=T('待结算','Unsettled','Belum lunas');
     const base=T('批次运费','Batch freight','Ongkir batch'),delivery=T('独立派送费','Delivery fee','Biaya pengiriman'),split=T('合并派送分摊','Shared delivery','Alokasi pengiriman');
+    const when=events=>esc((events||[]).map(e=>String(e.paid_date||'').slice(0,10)).sort().pop()||'—');
     const local=r?.currency||wacMeta?.local_currency;
     const lines=[];
     if(r){
-      if(+log.total_freight>0)lines.push(row([base,cash(log.total_freight,log.freight_currency),cash(r.local,local),r.local!=null?paid:pending,refs(r.own.map(o=>o.request_no),r.logs)]));
+      if(+log.total_freight>0)lines.push(row([base,cash(log.total_freight,log.freight_currency),cash(r.local,local),r.local!=null?paid:pending,when(r.logs),refs(r.own.map(o=>o.request_no),r.logs)]));
       for(const f of r.fees){
         const state=f.approval_status==='pending'?T('待审批','Pending approval','Menunggu persetujuan'):f.approval_status==='rejected'?T('已拒绝','Rejected','Ditolak'):f.payment_status==='paid'?paid:global.ciPaymentStatusLabel?.(f.payment_status)||pending;
-        lines.push(row([+f.batches===1?delivery:split,cash(f.amount_minor/100,f.currency),cash(f.local,local),esc(state),refs([f.request_no],f.events,+f.batches>1)]));
+        lines.push(row([+f.batches===1?delivery:split,cash(f.amount_minor/100,f.currency),cash(f.local,local),esc(state),when(f.events),refs([f.request_no],f.events,+f.batches>1)]));
       }
     }
     const feeTitle=T('运输费用','Transport charges','Biaya transportasi');
     const gap=T('结算或分摊信息不完整，请核对付款及装箱数据。','Check settlement and packing data before using totals.','Periksa pelunasan dan data kemasan.');
-    const amount=lines.length?table([T('费用','Charge','Biaya'),T('本批原币','Batch share','Porsi batch'),T('实付折合','Settled','Terlunasi')+' '+(local||''),T('付款','Payment','Pembayaran'),T('付款单与汇率','Payment & FX','Pembayaran dan kurs')],lines.join('')):'';
+    const amount=lines.length?table([T('费用','Charge','Biaya'),T('本批原币','Batch share','Porsi batch'),T('本批折合','Batch cost','Biaya batch')+' '+(local||''),T('付款','Payment','Pembayaran'),T('最后付款日','Last paid','Terakhir dibayar'),T('付款单与汇率','Payment & FX','Pembayaran dan kurs')],lines.join('')):'';
     const matched=wacMeta&&global._wacPreview?.meta===wacMeta?global._wacPreview:null;
     const blocked=matched?.blockers?.length||0;
     const preview=matched&&!blocked?matched:null;
@@ -243,13 +244,21 @@
     .wr button{background:transparent;color:#1264b2;font:inherit;border:none;cursor:pointer;padding:3px 6px;border-radius:6px}
     .wr button[aria-pressed=true]{background:#e1efff;color:#094e9b;font-weight:600}.wr button:hover{background:#edf4fc}
     .wr .wr-note{font-size:12px;color:#975500;padding:6px 0}.wr .detail-grid{margin:10px 0}
+    .wr .wr-editor[data-mode=cost] tr>[data-column=detail],.wr .wr-editor[data-mode=cost] tr>[data-column=packing],.wr .wr-editor[data-mode=pl] tr>:nth-child(n+7),.wr .wr-editor[data-mode=all] tr>:nth-child(7){display:none!important}
+    .wr .wr-editor[data-mode=pl]{min-width:700px!important}
+    .wr .wr-editor tr>:first-child{background:var(--surface,#fff);z-index:1}
+    .wr .wr-editor thead tr>:first-child{z-index:5!important}
+    .wr .wac-opbar button{border:1px solid var(--border,#dcdfe4);border-radius:7px;padding:6px 10px}
+    .wr .wac-table-scroll{border:1px solid var(--border,#e4e6ea);border-radius:9px;margin:8px 0}
+    .wr .wr-editor input{border:1px solid var(--border,#cdd1d6);border-radius:6px}
     </style>
     <div class="wr-bar"><strong>${esc(state)}</strong>${summary.map(v=>'<span>'+esc(v)+'</span>').join('')}</div>
+    <div data-wr-summary></div>
     <details><summary>${compact}</summary><div class="detail-grid">${fields}</div></details>
     ${blocked?'<div class="wr-note">'+(matched.blockers||[]).map(b=>esc(tr('blocker.'+b.code,b.message||b.code))).join(' · ')+'</div>':''}
     <div class="wr-bar"><strong>${feeTitle}</strong>${r?.settled!=null&&lines.length?'<b>'+T('已结算合计','Total settled','Total lunas')+' '+cash(r.settled,local)+'</b>':''}
-    ${preview?.meta.freight_local_amount!=null?'<small>WAC · '+cash(preview.meta.freight_local_amount,wacMeta.local_currency)+'</small>':''}</div>
-    ${amount}${review?.unavailable||r&&(!r.valid||r.settled==null)?'<div class="wr-note">'+gap+'</div>':''}
+    ${preview?.meta.freight_local_amount!=null&&r?.settled!=null&&Math.abs(r.settled-preview.meta.freight_local_amount)>0.01?'<small>WAC · '+cash(preview.meta.freight_local_amount,wacMeta.local_currency)+'</small>':''}</div>
+    <div data-wr-fees>${amount}</div>${review?.unavailable||r&&(!r.valid||r.settled==null)?'<div class="wr-note">'+gap+'</div>':''}
     ${!r?'<small>'+T('仅显示可用批次数据，独立费用未核实。','Additional charges not verified.','Biaya tambahan belum diverifikasi.')+'</small>':''}
     ${feeFields?'<details '+(!amount||Number(log.wac_unallocated_ci_customs_duty)>0?'open':'')+'><summary>'+T('原始运费与其他费用','Original charges & duty','Rincian biaya dan bea')+'</summary><div class="detail-grid">'+feeFields+'</div></details>':''}
     ${sharedFreightSection}
@@ -271,6 +280,75 @@
     const status=root.nextElementSibling;
     if(root.dataset.pending==='true'&&status?.classList.contains('detail-section')&&status.querySelector('h3')?.textContent==='WAC处理状态')root.before(status);
     const grid=root.querySelector('[data-view]');
+    const T=(zh,en,id)=>({en,id})[global.getLang?.()]||zh;
+    const totals=modal.querySelector('[data-wac-summary]');
+    const scroll=modal.querySelector('.wac-table-scroll');
+    const editor=scroll?.querySelector('table');
+    let setMode=null;
+    if(totals&&root.dataset.pending!=='true')root.querySelector('[data-wr-summary]').append(totals);
+    if(totals&&grid&&editor&&root.dataset.pending!=='true'&&editor.tHead?.rows[0]?.cells.length===12){
+      const source=[...grid.querySelectorAll('tbody tr')];
+      const byCode=new Map(source.map(row=>[row.cells[0].textContent.trim(),row]));
+      const lines=[...editor.tBodies[0].rows];
+      const header=editor.tHead.rows[0];
+      
+      if(lines.length&&lines.every(row=>row.cells.length===12&&byCode.has(row.cells[0].textContent.trim()))){
+        const toolbar=grid.previousElementSibling;
+        const op=modal.querySelector('.wac-opbar');
+        const extra=document.createElement('details');
+        const title=document.createElement('summary');
+        title.textContent=T('关税、其他费用与计算公式','Duty, other costs & formulas','Bea, biaya lain dan rumus');
+        extra.append(title);
+        modal.querySelectorAll('[data-wac-extra],[data-wac-formulas]').forEach(x=>extra.append(x));
+        const direct=modal.querySelector('[data-wac-direct]');
+        if(direct){
+          if(root.querySelector('[data-wr-fees] table'))direct.remove();
+          else extra.prepend(direct);
+        }
+        modal.querySelector('[data-wac-batch-info]')?.remove();
+        toolbar.before(extra);
+        if(op)grid.before(op);
+        grid.before(scroll);
+        grid.hidden=true;grid.style.display='none';
+        const current=global._wacPreview.items;
+        const itemMap=new Map(current.map(x=>[String(x.sku_code).trim(),x]));
+        header.cells[5].textContent=T('到仓/件','Landed/unit','Biaya/unit');
+        header.cells[8].textContent=T('原 WAC','Old WAC','WAC lama');
+        header.cells[10].textContent=T('新 WAC','New WAC','WAC baru');
+        header.cells[11].textContent='Δ %';
+        header.cells[3].textContent='FOB ('+global._wacPreview.meta.ci_currency+')';
+        const packing=grid.querySelector('thead tr');
+        const augment=(tr,src,isHead)=>{
+          const cells=Array.from(tr.cells);
+          const add=(index,before,kind)=>{
+            const node=src.cells[index].cloneNode(true);
+            node.dataset.column=kind;
+            tr.insertBefore(node,cells[before]);
+          };
+          [2,4,6,9].forEach(i=>cells[i].dataset.column='detail');
+          [2,3,4,5].forEach(i=>add(i,2,'packing'));
+          add(6,5,'detail');add(7,5,'cost');
+          if(!isHead){
+            const item=itemMap.get(cells[0].textContent.trim());
+            if(item&&item.old_qty!=null&&!cells[7].querySelector('input'))cells[7].dataset.raw=item.old_qty;
+          }
+          for(const cell of tr.cells){
+            cell.style.setProperty('text-align',cell===cells[0]?'left':'right','important');
+            cell.style.whiteSpace='nowrap';
+            if(isHead){cell.style.position='sticky';cell.style.top='0';}
+          }
+        };
+        augment(header,packing,true);
+        lines.forEach(tr=>augment(tr,byCode.get(tr.cells[0].textContent.trim()),false));
+        editor.classList.add('wr-editor');
+        editor.style.minWidth='1000px';
+        setMode=mode=>{
+          editor.dataset.mode=mode;
+          scroll.scrollLeft=0;
+        };
+        setMode('cost');
+      }
+    }
     const sync=()=>root.querySelectorAll('[data-wr-read]').forEach(el=>{
       const src=document.getElementById(el.dataset.wrRead);
       if(src&&modal.contains(src))el.textContent=src.textContent;
@@ -326,6 +404,7 @@
       if(!btn)return;
       if(btn.dataset.wrMode){
         grid.dataset.view=btn.dataset.wrMode;
+        if(setMode)setMode(btn.dataset.wrMode);
         root.querySelectorAll('[data-wr-mode]').forEach(b=>b.setAttribute('aria-pressed',String(b===btn)));
       }
       if(btn.dataset.wrCalc)root.querySelector('[data-wr-output]').textContent=btn.dataset.wrCalc;
@@ -337,10 +416,21 @@
           return idx&&i&&/^-?\d+(\.\d+)?$/.test(n)?Number(n):v;
         }));
         if(root.dataset.pending==='true')rows.forEach(r=>r.splice(7));
+        if(setMode){
+          rows.length=0;
+          for(const [i,tr] of Array.from(editor.rows).entries()){
+            rows.push([...tr.cells].filter((_,j)=>j!==6).map((cell,j)=>{
+              const v=cell.querySelector('input')?.value??cell.dataset.raw??cell.textContent.trim();
+              const raw=v.replace(/,/g,'');
+              return i&&j&&/^-?\d+(\.\d+)?$/.test(raw)?Number(raw):v;
+            }));
+          }
+        }
         const sheet=XLSX.utils.aoa_to_sheet(rows);
         sheet['!cols']=rows[0].map((name,i)=>({wch:Math.min(46,Math.max(14,name.length*2,...rows.slice(1).map(x=>String(x[i]).length+2)))}));
         XLSX.utils.book_append_sheet(wb,sheet,'SKU');
         const info=[...root.querySelectorAll('.wr-bar')].slice(0,2).map(x=>[x.textContent.trim()]);
+        if(totals)for(const tile of totals.querySelectorAll(':scope > div'))info.push([...tile.children].map(x=>x.textContent));
         for(const tr of root.querySelectorAll('.wr-scroll:not([data-view] *) tr'))info.push([...tr.cells].map(c=>c.textContent));
         XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(info),'WAC');
         XLSX.writeFile(wb,'WAC-'+root.dataset.number+'.xlsx');
