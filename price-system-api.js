@@ -288,7 +288,7 @@ function buildForecastMetricMap(rows) {
     let metric = metrics.get(skuCode);
     if (!metric) { metric = { avg_sales_period: 0, total_avg_sales_period: 0, available_qty: 0 }; metrics.set(skuCode, metric); }
     const average = Number(row.avg_sales_period);
-    if (Number.isFinite(average)) metric.avg_sales_period = Math.max(metric.avg_sales_period, average);
+    if (Number.isFinite(average)) metric.avg_sales_period = Math.max(metric.avg_sales_period, Math.round(average * 100) / 100);
     const totalAverage = Number(row.total_avg_sales_period);
     if (Number.isFinite(totalAverage)) metric.total_avg_sales_period = Math.max(metric.total_avg_sales_period, totalAverage);
     const available = Number(row.available_qty);
@@ -332,25 +332,15 @@ function isOfflinePriceSystemChannel(value) {
   return /(offline|线下|dealer|distributor|reseller|经销|寄售)/i.test(String(value || '').trim().toLowerCase());
 }
 
-function buildPriceSystemForecastAverageColumn(value) {
-  return isOfflinePriceSystemChannel(value) ? 'offline_avg_sales_period' : 'online_avg_sales_period';
+// Match the Total Forecast view without platform/store filters.
+function buildPriceSystemForecastAverageColumn() {
+  return 'COALESCE(rs.online_avg_sales_period, 0) + COALESCE(rs.offline_avg_sales_period, 0)';
 }
 
-function buildPriceSystemSalesChannelFilter(value) {
-  // Price-system schemes use the two replenishment forecast channels:
-  // Offline schemes read offline sales; every other sales channel reads online sales.
-  // Do not narrow online schemes to a single marketplace (Shopee/TikTok/etc.).
-  if (isOfflinePriceSystemChannel(value)) {
-    return {
-      sql: " AND (sr.shop_platform LIKE '%线下%' OR lower(COALESCE(sr.shop_platform, '')) = 'offline')",
-      params: []
-    };
-  }
-  return {
-    sql: " AND (sr.shop_platform LIKE '%线上%' OR lower(COALESCE(sr.shop_platform, '')) = 'online')",
-    params: []
-  };
+function buildPriceSystemSalesChannelFilter() {
+  return {sql:'', params:[]};
 }
+
 
 function normalizePriceCurrencyCode(value) {
   const code = String(value || '').trim().toUpperCase();
@@ -1701,7 +1691,7 @@ function registerPriceSystemRoutes(app, deps) {
         }
       }
       const forecastRows = query(
-        'SELECT rs.sku_code, rs.' + buildPriceSystemForecastAverageColumn(scheme.sales_channel || scheme.platform) + ' AS avg_sales_period, rs.avg_sales_period AS total_avg_sales_period, COALESCE(i.available_qty, 0) AS available_qty ' +
+        'SELECT rs.sku_code, ' + buildPriceSystemForecastAverageColumn() + ' AS avg_sales_period, rs.avg_sales_period AS total_avg_sales_period, COALESCE(i.available_qty, 0) AS available_qty ' +
         'FROM replenishment_suggestions rs LEFT JOIN inventory i ON rs.sku_code = i.sku_code AND rs.country = i.country AND rs.target_warehouse = i.warehouse ' +
         'WHERE rs.country = ? AND rs.sku_code IN (' + chunk.map(() => '?').join(',') + ')' +
         forecastWarehouseFilter +
@@ -2720,10 +2710,6 @@ function registerPriceSystemRoutes(app, deps) {
       return res.status(500).json({ error: '价格体系销量统计依赖不可用' });
     }
 
-    const channelFilter = buildPriceSystemSalesChannelFilter(scheme.sales_channel || scheme.platform);
-    const shopName = String(scheme.shop_name || '').trim();
-    const shopFilterSql = shopName ? " AND lower(COALESCE(sr.remark, '')) LIKE ?" : '';
-    const shopFilterParams = shopName ? ['%店铺=' + shopName.toLowerCase() + '%'] : [];
     const salesScopeFilter = buildSalesDataScopeFilter(req, 'sr');
     const salesDate = 'sr.order_date';
     const data = {};
@@ -2744,11 +2730,11 @@ function registerPriceSystemRoutes(app, deps) {
            WHERE sr.sku_code IN (${chunk.map(() => '?').join(',')})
              AND ${salesDate} >= ? AND ${salesDate} <= ?
              AND sr.is_valid_order = 1
-             AND COALESCE(sr.country, '') = ?${channelFilter.sql || ''}${shopFilterSql}${salesScopeFilter.sql}
+             AND COALESCE(sr.country, '') = ?${salesScopeFilter.sql}
            GROUP BY sr.sku_code, COALESCE(sr.country, '')`,
           [start, end, previous.start, previous.end]
             .concat(chunk, [previous.start, end, scheme.country])
-            .concat(channelFilter.params || [], shopFilterParams, salesScopeFilter.params)
+            .concat(salesScopeFilter.params)
         );
         salesRows.forEach(row => {
           const key = String(row.sku_code || '').trim() + '|' + String(row.country || '');
