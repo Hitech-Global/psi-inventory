@@ -33,18 +33,18 @@ test('Modal shows its loading shell synchronously before all three network calls
  const h=harness();
  const running=h.fns.openSharedLogisticsFeeModal('ci-id');
  a.equal(h.calls.length,1,'modal should be visible immediately');
- a.match(h.calls[0][1],/Loading logistics batches and currencies/);
+ a.match(h.calls[0][1],/正在加载物流批次和币种/);
  a.equal(h.fetches.length,3);
  h.pending[0]({ci_no:'HIT20260901-1C'});
  h.pending[1](batches);
  h.pending[2]({currency_options:['RMB','IDR','THB']});
  await running;
- a.match(h.body.innerHTML,/Payment Recipient/);
+ a.match(h.body.innerHTML,/收款方/);
  a.match(h.body.innerHTML,/id="sfee-payee" readonly/);
  a.doesNotMatch(h.body.innerHTML,/id="sfee-bill"/);
- a.match(h.body.innerHTML,/Forwarder: 丰年/);
- a.match(h.footer.innerHTML,/Create and Submit Payment Approval/);
- a.match(h.title.textContent,/HIT20260901-1C/);
+ a.match(h.body.innerHTML,/货代: 丰年/);
+ a.match(h.footer.innerHTML,/创建并提交付款审批/);
+ a.match(h.title.textContent,/合并派送费 — HIT20260901-1C/);
 });
 test('Fast selection auto-fills the forwarder and disables batches of a different forwarder',()=>{
  const h=harness();
@@ -57,12 +57,12 @@ test('Fast selection auto-fills the forwarder and disables batches of a differen
  h.checkboxes[1].checked=true;
  h.fns.updateSharedFeeModeFields(h.checkboxes[1]);
  a.equal(h.payee.value,'丰年');
- a.match(h.hint.textContent,/Matched forwarder/);
+ a.match(h.hint.textContent,/已匹配货代/);
  a.equal(h.mixed.style.display,'none');
  h.checkboxes[2].checked=true;
  h.fns.updateSharedFeeModeFields(h.checkboxes[2]);
  a.equal(h.checkboxes[2].checked,false,'different forwarder is rejected immediately');
- a.match(h.toast.at(-1)[0],/different forwarders cannot be combined/);
+ a.match(h.toast.at(-1)[0],/不同货代的批次无法合并/);
 });
 test('Submit does not send bill number or self-declared payee; request key guards retries',async()=>{
  const h=harness();
@@ -79,7 +79,7 @@ test('Submit does not send bill number or self-declared payee; request key guard
  a.equal(req.payload.batch_ids.length,2);
  a.equal(Object.hasOwn(req.payload,'bill_no'),false);
  a.equal(Object.hasOwn(req.payload,'payee_name'),false);
- a.match(h.toast.at(-1)[0],/Combined delivery fee created and submitted for approval/);
+ a.match(h.toast.at(-1)[0],/合并派送费已创建并提交审批/);
 });
 test('Stale modal loads never overwrite a closed/replaced modal',async()=>{
  const h=harness();
