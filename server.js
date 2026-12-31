@@ -3019,9 +3019,10 @@ async function updateOperatingQuotes(fetchImpl, force=false) {
       const response=await fetchImpl('https://open.er-api.com/v6/latest/CNY',{signal:AbortSignal.timeout(5500)});
       if(response.ok===false)throw Error('FX provider HTTP '+response.status);
       const data=await response.json();
-      const timestamp=Number(data.time_last_update_unix)*1000;
+      const timestamp=Date.parse(data.time_last_update_utc);
+      if(data.time_last_update_unix && Math.abs(Number(data.time_last_update_unix)*1000-timestamp)>1000)throw Error('FX timestamp mismatch');
       if(data.result!=='success'||data.base_code!=='CNY'||!Number.isFinite(timestamp)||timestamp<=0||timestamp>Date.now()+300000)throw Error('Invalid FX quote');
-      const date=fxBusinessDate(timestamp);
+      const date=new Date(timestamp).toISOString().slice(0,10);
       let count=0;
       for(const [code,value] of Object.entries(data.rates||{})){
         if(!/^[A-Z]{3}$/.test(code)||!Number.isFinite(value)||value<=0||!Number.isFinite(1/value))continue;
@@ -3048,7 +3049,7 @@ async function resolveInventoryCurrencyRates({ currencies, fetchImpl=fetch, forc
   for(const curr of codes){
     if(curr==='RMB'||curr==='CNY'){rates[curr]={rate:1,date:today,source:'base'};continue;}
     const quote=operatingFx.quotes.get(curr);
-    const row=queryOne("SELECT rate,rate_date FROM exchange_rates WHERE from_currency=? AND to_currency='RMB' AND rate_type='realtime' AND rate_date<=? AND rate>0 ORDER BY rate_date DESC,created_at DESC,id DESC LIMIT 1",[curr,today]);
+    const row=queryOne("SELECT rate,rate_date FROM exchange_rates WHERE from_currency=? AND to_currency='RMB' AND rate_type='realtime' AND id NOT LIKE 'fxauto_%' AND rate_date<=? AND rate>0 ORDER BY rate_date DESC,created_at DESC,id DESC LIMIT 1",[curr,today]);
     const useProvider=quote&&(!row||quote.date>=row.rate_date);
     if(!useProvider&&!row){rates[curr]=null;missing.push(curr);continue;}
     const date=useProvider?quote.date:row.rate_date;
