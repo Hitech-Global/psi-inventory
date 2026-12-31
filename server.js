@@ -3008,77 +3008,80 @@ const COUNTRY_ALIAS_MAP = {
   '马来西亚': '马来', '马来西亚联邦': '马来',
   '泰王国': '泰国',
 };
-// 库存总表汇率解析核心（抽离为可单测纯函数）：以【日期】为缓存边界
-//   - 今天汇率已存在(DB) → 直接使用，不请求外部
-//   - 今天汇率缺失 → 自动调用 provider 获取并保存当天汇率
-//   - provider 失败 → 回退 DB 中最近一次成功汇率，标记 used_fallback + 实际日期，绝不抛错
-// 复用系统既有 UTC 业务日期口径（new Date().toISOString().split('T')[0]，与 /api/exchange-rates/refresh 一致）。
-async function resolveInventoryCurrencyRates({ currencies, today, fetchImpl }) {
-  const rates = {};
-  const missingCurrencies = []; // 今天缺失、需要后端自动获取的币种
-  let usedFallback = false;
-  let fallbackMaxDate = '';      // fallback 时使用的最近成功日期（用于页面如实展示）
-
-  for (const curr of currencies) {
-    if (curr === 'RMB' || curr === 'CNY') { rates[curr] = { rate: 1, date: today, source: 'base' }; continue; }
-    // 仅以【今天】作为命中条件：今天有则直接用，无则进入自动获取流程（不再静默回退到旧日期）
-    const row = queryOne('SELECT rate, rate_date FROM exchange_rates WHERE from_currency = ? AND to_currency = ? AND rate_date = ? ORDER BY created_at DESC LIMIT 1', [curr, 'RMB', today]);
-    if (row) {
-      // DB中存的是 1外币=X人民币（foreignToRmb），转换为 1人民币=X外币（cnyToForeign）
-      const cnyToForeign = row.rate > 0 ? Math.round((1 / row.rate) * 1000000) / 1000000 : 0;
-      rates[curr] = { rate: cnyToForeign, date: today, source: 'db_today' };
-    } else {
-      missingCurrencies.push(curr); // 今天缺失 → 待自动获取
-    }
-  }
-
-  // 对今天缺失的币种，批量从免费API自动获取并保存当天汇率
-  if (missingCurrencies.length > 0) {
+// Shared operating quotes. Payment snapshots and confirmed costs never read this cache.
+const operatingFx = { quotes:new Map(), pending:null, next:0, retry:0 };
+function fxBusinessDate(ms=Date.now()){return new Date(ms+8*3600000).toISOString().slice(0,10);}
+async function updateOperatingQuotes(fetchImpl, force=false) {
+  if(operatingFx.pending)return operatingFx.pending;
+  if(!force && Date.now()<operatingFx.next)return;
+  operatingFx.pending=(async()=>{
     try {
-      const resp = await fetchImpl('https://open.er-api.com/v6/latest/CNY');
-      const data = await resp.json();
-      if (data && data.rates) {
-        for (const curr of missingCurrencies) {
-          const apiCurr = CURRENCY_API_MAP[curr] || curr;
-          const cnyToForeign = data.rates[apiCurr]; // 1 CNY = X 外币（API直接返回）
-          if (cnyToForeign && cnyToForeign > 0) {
-            const foreignToRmb = 1 / cnyToForeign; // 换算为 1外币=X人民币 用于缓存
-            rates[curr] = { rate: cnyToForeign, date: today, source: 'realtime' };
-            // 缓存到DB（存foreignToRmb方便复用）；当天已存在则跳过，避免重复行
-            const exists = queryOne('SELECT 1 FROM exchange_rates WHERE from_currency = ? AND to_currency = ? AND rate_date = ? AND rate_type = ?', [curr, 'RMB', today, 'realtime']);
-            if (!exists) run('INSERT INTO exchange_rates (id, from_currency, to_currency, rate, rate_date, rate_type) VALUES (?, ?, ?, ?, ?, ?)',
-              [genId('rate'), curr, 'RMB', foreignToRmb, today, 'realtime']);
-          } else {
-            applyFallback(curr); // API 返回但无该币种汇率
-          }
-        }
-      } else {
-        missingCurrencies.forEach(applyFallback); // API 返回结构异常 → 全部回退
+      const response=await fetchImpl('https://open.er-api.com/v6/latest/CNY',{signal:AbortSignal.timeout(5500)});
+      if(response.ok===false)throw Error('FX provider HTTP '+response.status);
+      const data=await response.json();
+      const timestamp=Number(data.time_last_update_unix)*1000;
+      if(data.result!=='success'||data.base_code!=='CNY'||!Number.isFinite(timestamp)||timestamp<=0||timestamp>Date.now()+300000)throw Error('Invalid FX quote');
+      const date=fxBusinessDate(timestamp);
+      let count=0;
+      for(const [code,value] of Object.entries(data.rates||{})){
+        if(!/^[A-Z]{3}$/.test(code)||!Number.isFinite(value)||value<=0||!Number.isFinite(1/value))continue;
+        if((operatingFx.quotes.get(code)?.timestamp||0)>timestamp)continue;
+        operatingFx.quotes.set(code,{rate:value,date,timestamp});
+        count++;
       }
-    } catch (fetchErr) {
-      // 外部服务临时失败：记录明确错误日志，回退到最近成功汇率（不导致 500 / 页面打不开）
-      console.error('[currency-rates] 实时汇率获取失败，已回退最近成功汇率:', fetchErr && fetchErr.message);
-      missingCurrencies.forEach(applyFallback);
+      if(!count)throw Error('Empty exchange rates');
+      const next=Number(data.time_next_update_unix)*1000;
+      operatingFx.next=Date.now()+Math.min(3600000,next>Date.now()?next-Date.now()+30000:300000);
+      operatingFx.retry=0;
+    } catch(error){
+      operatingFx.next=Date.now()+Math.min(300000,30000*2**Math.min(operatingFx.retry++,4));
+      console.warn('[operating-fx]',error.message);
+      if(force)throw error;
     }
-  }
-
-  // 回退函数：今天缺失且无法获取时，使用DB中最近一次成功汇率，并如实标记实际日期
-  function applyFallback(curr) {
-    const row = queryOne('SELECT rate, rate_date FROM exchange_rates WHERE from_currency = ? AND to_currency = ? ORDER BY rate_date DESC, created_at DESC LIMIT 1', [curr, 'RMB']);
-    if (row) {
-      const cnyToForeign = row.rate > 0 ? Math.round((1 / row.rate) * 1000000) / 1000000 : 0;
-      rates[curr] = { rate: cnyToForeign, date: row.rate_date, source: 'fallback' };
-      usedFallback = true;
-      if (row.rate_date > fallbackMaxDate) fallbackMaxDate = row.rate_date;
-    } else {
-      rates[curr] = null; // 完全无任何历史汇率，无法回退
-    }
-  }
-
-  // 页面展示日期：今天全部命中 → 今天；发生回退 → 如实显示最近可用日期（绝不伪装成今天）
-  const rate_date = usedFallback ? (fallbackMaxDate || today) : today;
-  return { rates, rate_date, used_fallback: usedFallback };
+  })();
+  try {await operatingFx.pending;}finally{operatingFx.pending=null;}
 }
+async function resolveInventoryCurrencyRates({ currencies, fetchImpl=fetch, force=false }) {
+  const codes=[...new Set(Array.from(currencies||[],v=>String(v||'').trim().toUpperCase()).filter(v=>/^[A-Z]{3}$/.test(v)))];
+  if(codes.some(c=>c!=='RMB'&&c!=='CNY'))await updateOperatingQuotes(fetchImpl,force);
+  const today=fxBusinessDate(),rates={},dates=[],missing=[];
+  for(const curr of codes){
+    if(curr==='RMB'||curr==='CNY'){rates[curr]={rate:1,date:today,source:'base'};continue;}
+    const quote=operatingFx.quotes.get(curr);
+    const row=queryOne("SELECT rate,rate_date FROM exchange_rates WHERE from_currency=? AND to_currency='RMB' AND rate_type='realtime' AND rate_date<=? AND rate>0 ORDER BY rate_date DESC,created_at DESC,id DESC LIMIT 1",[curr,today]);
+    const useProvider=quote&&(!row||quote.date>=row.rate_date);
+    if(!useProvider&&!row){rates[curr]=null;missing.push(curr);continue;}
+    const date=useProvider?quote.date:row.rate_date;
+    const rate=useProvider?quote.rate:1/Number(row.rate);
+    if(!Number.isFinite(rate)||rate<=0){rates[curr]=null;missing.push(curr);continue;}
+    if(useProvider&&date===today&&(!row||row.rate_date<date)){
+      try{
+        run("INSERT INTO exchange_rates (id,from_currency,to_currency,rate,rate_date,rate_type) VALUES (?,?,'RMB',?,?,'realtime') ON CONFLICT DO NOTHING",
+          ['rate_operating_'+date+'_'+curr,curr,1/rate,date]);
+      }catch(err){console.warn('[operating-fx] cache write',curr,err.message);}
+    }
+    dates.push(date);
+    rates[curr]={rate,date,source:date<today?'fallback':useProvider?'realtime':'db_today',provider:useProvider?'ExchangeRate-API':'database',quoted_at:useProvider?new Date(quote.timestamp).toISOString():null};
+  }
+  return {rates,rate_date:dates.sort()[0]||null,used_fallback:dates.some(d=>d<today)||missing.length>0,missing};
+}
+function operatingRmbMap(snapshot){
+  const result={RMB:1,CNY:1};
+  for(const [code,q] of Object.entries(snapshot.rates))if(q?.rate>0)result[code]=1/q.rate;
+  return result;
+}
+// Refresh at 09:00 Shanghai while running. On wake the first read also checks for updates.
+function scheduleOperatingFx(){
+  const next=Date.parse(fxBusinessDate()+'T09:00:00+08:00');
+  const delay=next-Date.now();
+  setTimeout(async()=>{
+    try{await resolveInventoryCurrencyRates({currencies:['USD','IDR','MYR','THB'],force:true});}
+    catch(e){console.warn('[operating-fx] scheduled refresh',e.message);}
+    finally{scheduleOperatingFx();}
+  },delay>0?delay:delay+86400000).unref();
+}
+if(process.env.NODE_ENV!=='test')scheduleOperatingFx();
+
 
 app.get('/api/inventory/currency-rates', requireLogin, asyncHandler(async (req, res) => {
   try {
@@ -3119,53 +3122,24 @@ app.get('/api/inventory/currency-rates', requireLogin, asyncHandler(async (req, 
     countries.forEach(c => { if (c.default_currency) currencySet.add(c.default_currency); });
     const currencies = Array.from(currencySet);
 
-    // 3. 解析库存总表汇率（以【日期】为缓存边界：今天命中直接用 / 缺失自动获取 / 失败回退最近成功值）
-    const today = new Date().toISOString().split('T')[0];
-    const { rates, rate_date, used_fallback } = await resolveInventoryCurrencyRates({ currencies, today, fetchImpl: fetch });
-    res.json({ countries, currencies, rates, base_currency: 'RMB', rate_date, used_fallback });
+    res.set('Cache-Control','private, no-store');
+    res.json({countries,currencies,base_currency:'RMB',...await resolveInventoryCurrencyRates({currencies})});
   } catch (e) {
     res.status(500).json({ error: e.message });
   }
 }));
 
-// 强制刷新汇率（删除今天的缓存，重新从API获取）
-app.post('/api/exchange-rates/refresh', requireApiPermission('inventory_view'), asyncHandler(async (req, res) => {
-  try {
-    const today = new Date().toISOString().split('T')[0];
-    // 删除今天的汇率缓存
-    run('DELETE FROM exchange_rates WHERE rate_date = ? AND rate_type = ?', [today, 'realtime']);
-    // 获取库存中涉及的国家货币
-    const countries = query(`
-      SELECT DISTINCT c.default_currency FROM inventory i
-      JOIN countries c ON i.country = c.name
-      WHERE c.default_currency IS NOT NULL AND c.default_currency != '' AND c.default_currency NOT IN ('RMB','CNY')
-    `).rows;
-    const currencies = [...new Set(countries.map(c => c.default_currency))];
-    const refreshed = {};
-    if (currencies.length > 0) {
-      try {
-        const resp = await fetch('https://open.er-api.com/v6/latest/CNY');
-        const data = await resp.json();
-        if (data && data.rates) {
-          for (const curr of currencies) {
-            const apiCurr = CURRENCY_API_MAP[curr] || curr;
-            const cnyToForeign = data.rates[apiCurr];
-            if (cnyToForeign && cnyToForeign > 0) {
-              const foreignToRmb = 1 / cnyToForeign;
-              refreshed[curr] = Math.round(foreignToRmb * 1000000) / 1000000;
-              run('INSERT INTO exchange_rates (id, from_currency, to_currency, rate, rate_date, rate_type) VALUES (?, ?, ?, ?, ?, ?)',
-                [genId('rate'), curr, 'RMB', foreignToRmb, today, 'realtime']);
-            }
-          }
-        }
-      } catch (fetchErr) {
-        return res.status(503).json({ error: '获取实时汇率失败: ' + fetchErr.message });
-      }
-    }
-    res.json({ success: true, refreshed, date: today });
-  } catch (e) {
-    res.status(500).json({ error: e.message });
-  }
+app.get('/api/finance/operating-rates',requireApiPermission('payment_view'),asyncHandler(async(req,res)=>{
+  const currencies=query("SELECT DISTINCT currency FROM payable_items WHERE currency IS NOT NULL").rows.map(r=>r.currency);
+  res.set('Cache-Control','private, no-store');
+  res.json(await resolveInventoryCurrencyRates({currencies}));
+}));
+app.post('/api/exchange-rates/refresh',requireApiPermission('inventory_view'),asyncHandler(async(req,res)=>{
+  const currencies=query("SELECT code FROM currencies WHERE status='active'").rows.map(r=>r.code);
+  try{
+    const snapshot=await resolveInventoryCurrencyRates({currencies,force:true});
+    res.json({success:true,refreshed:operatingRmbMap(snapshot),date:snapshot.rate_date,...snapshot});
+  }catch(e){res.status(503).json({error:'刷新失败，已保留原有有效汇率'});}
 }));
 
 // ==================== 付款条件管理 ====================
@@ -23333,7 +23307,7 @@ app.get('/api/dashboard', requireApiPermission('dashboard_view'), asyncHandler((
 //    - 不计入：仅 PO、仅 PI、未发货、已完全入库
 // 3. 未来应付资金压力(CNY)：累计口径 today~today+7 / today~today+30 / today~today+90
 //    - 排除逾期付款(payable_date < today)
-//    - 优先使用 PAY-CORE 已确认人民币金额(rmb_amount/paid_amount 推算汇率)
+// 未付余额使用最新经营汇率，已结算金额保留历史快照。
 // 不修改：库存逻辑、采购链逻辑、CI/PL业务逻辑、PAY-CORE业务逻辑
 app.get('/api/financial-risk/overview', requireApiPermission('dashboard_view'), asyncHandler(async (req, res) => {
   try {
@@ -23368,49 +23342,8 @@ app.get('/api/financial-risk/overview', requireApiPermission('dashboard_view'), 
     allCurrenciesSet.add('RMB');
     allCurrenciesSet.add('CNY');
 
-    // --- foreignToRmb 汇率映射（与库存总表 /api/inventory/currency-rates 完全一致） ---
-    // 库存总表逻辑：先查DB今天汇率 → 再查DB最新汇率 → 最后从API获取并缓存
-    const foreignToRmbMap = {};
-    foreignToRmbMap['RMB'] = 1;
-    foreignToRmbMap['CNY'] = 1;
-
-    for (const curr of allCurrenciesSet) {
-      if (curr === 'RMB' || curr === 'CNY') continue;
-      // 查DB中今天的汇率（与库存总表一致：只查 from_currency=curr, to_currency='RMB'）
-      let row = queryOne('SELECT rate, rate_date FROM exchange_rates WHERE from_currency = ? AND to_currency = ? AND rate_date = ? ORDER BY created_at DESC LIMIT 1', [curr, 'RMB', today]);
-      if (!row) {
-        // 查DB中最新汇率（不限日期）
-        row = queryOne('SELECT rate, rate_date FROM exchange_rates WHERE from_currency = ? AND to_currency = ? ORDER BY rate_date DESC, created_at DESC LIMIT 1', [curr, 'RMB']);
-      }
-      if (row && Number(row.rate) > 0) {
-        foreignToRmbMap[curr] = Number(row.rate);
-      }
-    }
-
-    // 对缺失的汇率，从API获取（与库存总表 /api/inventory/currency-rates 步骤4完全一致）
-    const missingCurrencies = Array.from(allCurrenciesSet).filter(c => c !== 'RMB' && c !== 'CNY' && !foreignToRmbMap[c]);
-    if (missingCurrencies.length > 0) {
-      try {
-        const apiCode = 'CNY';
-        const resp = await fetch(`https://open.er-api.com/v6/latest/${apiCode}`);
-        const data = await resp.json();
-        if (data && data.rates) {
-          for (const curr of missingCurrencies) {
-            const apiCurr = CURRENCY_API_MAP[curr] || curr;
-            const cnyToForeign = data.rates[apiCurr]; // 1 CNY = X 外币（API直接返回）
-            if (cnyToForeign && cnyToForeign > 0) {
-              const foreignToRmb = 1 / cnyToForeign; // 换算为 1外币=X人民币
-              foreignToRmbMap[curr] = foreignToRmb;
-              // 缓存到DB（与库存总表一致，存foreignToRmb方便复用）
-              run('INSERT INTO exchange_rates (id, from_currency, to_currency, rate, rate_date, rate_type) VALUES (?, ?, ?, ?, ?, ?)',
-                [genId('rate'), curr, 'RMB', foreignToRmb, today, 'realtime']);
-            }
-          }
-        }
-      } catch (fetchErr) {
-        console.warn('[financial-risk] Failed to fetch real-time rates:', fetchErr.message);
-      }
-    }
+    const operatingSnapshot=await resolveInventoryCurrencyRates({currencies:allCurrenciesSet});
+    const foreignToRmbMap=operatingRmbMap(operatingSnapshot);
 
     // --- 1. 可用库存资产(CNY) — 仅普通库存（inventory 表 WAC），天然排除寄售 ---
     // 口径与库存总表 renderInvCards 完全一致；寄售仓已于 server.js:3845 解耦，不再投影进 inventory，
@@ -23608,6 +23541,7 @@ app.get('/api/financial-risk/overview', requireApiPermission('dashboard_view'), 
     const totalAssets = grandTotal;
 
     res.json({
+      operating_fx: operatingSnapshot,
       total_assets: { value: round2(totalAssets), currency: 'CNY' },
       available_assets: { value: round2(availableTotal), currency: 'CNY' },
       in_transit_assets: { value: round2(transitTotal), currency: 'CNY' },
@@ -23631,43 +23565,7 @@ app.get('/api/financial-risk/overview', requireApiPermission('dashboard_view'), 
 
 // 共用：构建 foreignToRmb 汇率映射（与 overview + 库存总表完全一致）
 async function buildForeignToRmbMap(today, allCurrenciesSet) {
-  const foreignToRmbMap = {};
-  foreignToRmbMap['RMB'] = 1;
-  foreignToRmbMap['CNY'] = 1;
-
-  for (const curr of allCurrenciesSet) {
-    if (curr === 'RMB' || curr === 'CNY') continue;
-    let row = queryOne('SELECT rate, rate_date FROM exchange_rates WHERE from_currency = ? AND to_currency = ? AND rate_date = ? ORDER BY created_at DESC LIMIT 1', [curr, 'RMB', today]);
-    if (!row) {
-      row = queryOne('SELECT rate, rate_date FROM exchange_rates WHERE from_currency = ? AND to_currency = ? ORDER BY rate_date DESC, created_at DESC LIMIT 1', [curr, 'RMB']);
-    }
-    if (row && Number(row.rate) > 0) {
-      foreignToRmbMap[curr] = Number(row.rate);
-    }
-  }
-
-  const missingCurrencies = Array.from(allCurrenciesSet).filter(c => c !== 'RMB' && c !== 'CNY' && !foreignToRmbMap[c]);
-  if (missingCurrencies.length > 0) {
-    try {
-      const resp = await fetch(`https://open.er-api.com/v6/latest/CNY`);
-      const data = await resp.json();
-      if (data && data.rates) {
-        for (const curr of missingCurrencies) {
-          const apiCurr = CURRENCY_API_MAP[curr] || curr;
-          const cnyToForeign = data.rates[apiCurr];
-          if (cnyToForeign && cnyToForeign > 0) {
-            const foreignToRmb = 1 / cnyToForeign;
-            foreignToRmbMap[curr] = foreignToRmb;
-            run('INSERT INTO exchange_rates (id, from_currency, to_currency, rate, rate_date, rate_type) VALUES (?, ?, ?, ?, ?, ?)',
-              [genId('rate'), curr, 'RMB', foreignToRmb, today, 'realtime']);
-          }
-        }
-      }
-    } catch (fetchErr) {
-      console.warn('[financial-risk] Failed to fetch real-time rates:', fetchErr.message);
-    }
-  }
-  return foreignToRmbMap;
+  return operatingRmbMap(await resolveInventoryCurrencyRates({currencies:allCurrenciesSet}));
 }
 
 // 共用：库存行 → 本币汇率（与 overview + 库存总表一致，支持别名）
