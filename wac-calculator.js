@@ -193,6 +193,45 @@ function buildWacAllocationTrace(skuCodes, weightMap, totalAmount, allocationMap
 }
 
 // Main shared calculator
+// A deduction settles freight but does not create another cash payment.
+function freightSettlementRows(rows, currency, local, cache) {
+  const payments = rows.filter(r => r.event_type !== 'deduction');
+  return rows.map(r => {
+    if (r.event_type !== 'deduction') return r;
+    const amount = Number(r.amount);
+    if (!(Number.isFinite(amount) && amount > 0) || normalizeCurrency(r.original_currency) !== normalizeCurrency(currency)) return null;
+    const peers = payments.filter(p => p.payment_request_id === r.payment_request_id &&
+      normalizeCurrency(p.original_currency) === normalizeCurrency(currency));
+    const dates = [...new Set(peers.filter(p => r.created_at && p.created_at === r.created_at && p.paid_date)
+      .map(p => String(p.paid_date).slice(0,10)))];
+    const stamp = String(r.created_at || '');
+    let day = String(r.paid_date || '').slice(0,10);
+    if (!day && dates.length > 1) return null;
+    if (!day) day = dates[0] || stamp.slice(0,10);
+    if (!r.paid_date && !dates.length && stamp.includes(':') && /([+-]\d\d(:?\d\d)?|Z)$/.test(stamp)) {
+      const ms = Date.parse(stamp);
+      if (!Number.isFinite(ms)) return null;
+      day = new Date(ms + 28800000).toISOString().slice(0,10);
+    }
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) return null;
+    const same = peers.filter(p => String(p.paid_date).slice(0,10) === day);
+    function rateFor(target, key) {
+      if (currency === target) return 1;
+      const rates = new Set(same.filter(p => (key === 'rmb' || p.local_currency === target) &&
+        String(p[key+'_rate_date']).slice(0,10) === day && Number(p[key+'_rate']) > 0)
+        .map(p => Number(p[key+'_rate'])));
+      if (rates.size === 1) return [...rates][0];
+      return resolveExactFxRate(currency,target,day,cache)?.rate || 0;
+    }
+    const rate = rateFor(local,'local'), rmb = local === 'RMB' ? rate : rateFor('RMB','rmb');
+    if (!Number.isFinite(rate) || rate <= 0) return null;
+    return {...r, paid_date:day, local_currency:local, local_rate:rate, local_rate_date:day,
+      local_rate_type:'deduction_settlement', local_amount:Math.round(amount*rate*100)/100,
+      rmb_rate:rmb, rmb_rate_date:rmb ? day : '', rmb_rate_type:'deduction_settlement',
+      rmb_amount:Math.round(amount*rmb*100)/100};
+  });
+}
+
 function computeWacCostFacts(logisticsBatchId) {
   const blockers = [];
   const warnings = [];
@@ -425,18 +464,20 @@ function computeWacCostFacts(logisticsBatchId) {
         }
 
         // Query ALL raw applied payment logs — no grouping, no deduplication
-        const freightLogs = _q(
-          `SELECT payment_request_id, amount, original_currency, local_amount, local_rate, local_rate_date, local_currency, local_rate_type, local_rate_direction, paid_date,
+        const appliedFreight = _q(
+          `SELECT event_type, created_at, payment_request_id, amount, original_currency, local_amount, local_rate, local_rate_date, local_currency, local_rate_type, local_rate_direction, paid_date,
                   rmb_rate, rmb_rate_date, rmb_rate_type, rmb_rate_direction, rmb_amount
            FROM payment_settlement_logs
            WHERE payment_request_id IN (${ph})
-             AND event_type = 'payment' AND status = 'applied' AND COALESCE(reversed_at,'')=''
+             AND event_type IN ('payment','deduction') AND status = 'applied' AND COALESCE(reversed_at,'')=''
            ORDER BY payment_request_id, paid_date`,
           freightPrIds
         ).rows;
 
-        // A. 0 applied payments
-        if (freightLogs.length === 0) {
+        const freightLogs = freightSettlementRows(appliedFreight, freightCurrency, localCurrency, fxCache);
+        if (freightLogs.some(r => !r)) {
+          blockers.push({code:'FREIGHT_DEDUCTION_INVALID',message:'运费抵扣金额、币种、结算日期或当日汇率异常'});
+        } else if (freightLogs.length === 0) {
           blockers.push({ code: 'FREIGHT_PAYMENT_FACT_MISSING', message: `运费付款无 applied payment logs` });
         } else {
           // E. Per-row FX validation — each raw payment event must have valid local fields
@@ -475,6 +516,7 @@ function computeWacCostFacts(logisticsBatchId) {
               freightLocalAmount = freightLocalTotal;
               freightLastPaidDate = lastPaidDate;
               freightPaymentBreakdown = freightLogs.map(log => ({
+                event_type: log.event_type || 'payment',
                 payment_request_id: log.payment_request_id,
                 amount: Number(log.amount) || 0,
                 original_currency: String(log.original_currency || '').trim().toUpperCase(),
