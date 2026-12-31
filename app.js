@@ -15440,11 +15440,11 @@ async function openSharedLogisticsFeeModal(ciId){
   window._sharedFeeLoadKey=loadKey;
   window._sharedFeeRequestKey=loadKey;
   window._sharedFeeBatchList=[];
-  openModal(t('ci.shared_fee.title','Add Combined Delivery Fee'),
+  openModal(t('ci.shared_fee.title','新增合并派送费'),
     '<div id="sfee-loading" aria-live="polite" style="padding:35px 18px;text-align:center;color:#667085">'
     +'<div role="status" style="font-size:22px;margin-bottom:10px">⏳</div>'
-    +'<div>'+t('ci.shared_fee.loading','Loading logistics batches and currencies…')+'</div></div>',
-    '<button class="btn btn-secondary" onclick="closeModal()">'+t('app.cancel','Cancel')+'</button>',
+    +'<div>'+t('ci.shared_fee.loading','正在加载物流批次和币种…')+'</div></div>',
+    '<button class="btn btn-secondary" onclick="closeModal()">'+t('app.cancel','取消')+'</button>',
     'modal-ci-create');
   try{
     const result=await Promise.all([
@@ -15458,19 +15458,19 @@ async function openSharedLogisticsFeeModal(ciId){
     const ci=result[0],batches=result[1]||[];
     const currencyOptions=Array.isArray(result[2]?.currency_options)?result[2].currency_options:[];
     if(batches.length<2){
-      loading.textContent=t('ci.shared_fee.min_batches','This CI has fewer than two logistics batches and cannot use combined delivery fees.');
+      loading.textContent=t('ci.shared_fee.min_batches','该 CI 不足两个物流批次，无法合并派送费。');
       return;
     }
     window._sharedFeeBatchList=batches;
     let html='<div class="form-card" style="box-shadow:none;padding:0;max-height:65vh;overflow:auto">'
-      +'<div style="color:#6e6e73;font-size:12px;margin:0 0 14px">'+t('ci.shared_fee.description','Creates one payable and payment approval; allocates sea freight by CBM and air freight by KG.')+'</div>'
+      +'<div style="color:#6e6e73;font-size:12px;margin:0 0 14px">'+t('ci.shared_fee.description','合并生成一笔应付费用并提交付款审批。海运按体积（CBM）分摊，空运按重量（KG）分摊。')+'</div>'
       +'<div class="form-grid">'
-      +'<div class="form-group"><label>'+t('ci.shared_fee.payee','Payment Recipient (matched to forwarder)')+'</label><input id="sfee-payee" readonly placeholder="'+t('ci.shared_fee.select_batches','Select logistics batches to allocate')+'"></div>'
-      +'<div class="form-group"><label>'+t('ci.shared_fee.currency','Fee Currency')+' *</label><select id="sfee-cur">'
+      +'<div class="form-group"><label>'+t('ci.shared_fee.payee','收款方（自动匹配货代）')+'</label><input id="sfee-payee" readonly placeholder="'+t('ci.shared_fee.select_batches','请选择参与分摊的物流批次')+'"></div>'
+      +'<div class="form-group"><label>'+t('ci.shared_fee.currency','费用币种')+' *</label><select id="sfee-cur">'
       +currencyOptions.map(x=>'<option value="'+esc(x)+'"'+(x==='IDR'?' selected':'')+'>'+esc(x)+'</option>').join('')
       +'</select></div>'
-      +'<div class="form-group form-group-full"><label>'+t('ci.shared_fee.amount','Combined Delivery Fee')+' *</label><input type="number" min="0.01" step="0.01" id="sfee-amt" placeholder="'+t('ci.shared_fee.amount_placeholder','Actual total delivery fee paid')+'"></div>'
-      +'<div class="form-group form-group-full"><label>'+t('ci.shared_fee.batch_select','Select logistics batches to allocate (at least two)')+'</label>'
+      +'<div class="form-group form-group-full"><label>'+t('ci.shared_fee.amount','合并派送费')+' *</label><input type="number" min="0.01" step="0.01" id="sfee-amt" placeholder="'+t('ci.shared_fee.amount_placeholder','请输入实际派送费总额')+'"></div>'
+      +'<div class="form-group form-group-full"><label>'+t('ci.shared_fee.batch_select','选择参与分摊的物流批次（至少两个）')+'</label>'
       +'<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:8px">';
     batches.forEach(b=>{
       const sea=b.transport_mode==='sea',air=b.transport_mode==='air';
@@ -15478,44 +15478,44 @@ async function openSharedLogisticsFeeModal(ciId){
       const cbm=(b.pls||[]).reduce((s,p)=>s+Number(p.total_cbm||0),0);
       html+='<label class="sfee-batch-choice" style="display:flex;align-items:center;gap:8px;padding:10px;border:1px solid #d9d9e0;border-radius:10px;cursor:pointer;background:#f9fafb">'
         +'<input type="checkbox" class="sfee-batch" value="'+esc(b.id)+'" data-mode="'+esc(b.transport_mode)+'" onchange="updateSharedFeeModeFields(this)">'
-        +'<span style="font-size:12px">'+esc(b.batch_no)+' · '+(sea?t('ci.shared_fee.sea','Sea'):t('ci.shared_fee.air','Air'))
-        +(sea?' · '+cbm.toFixed(2)+' CBM':' · '+t('ci.shared_fee.by_kg','by KG'))
-        +'<div style="margin-top:3px;color:#667085">'+t('ci.shared_fee.forwarder','Forwarder')+': '+esc(b.forwarder_name||t('ci.clearance.unset','Not Set'))+'</div></span></label>';
+        +'<span style="font-size:12px">'+esc(b.batch_no)+' · '+(sea?t('ci.shared_fee.sea','海运'):t('ci.shared_fee.air','空运'))
+        +(sea?' · '+cbm.toFixed(2)+' CBM':' · '+t('ci.shared_fee.by_kg','按重量（KG）'))
+        +'<div style="margin-top:3px;color:#667085">'+t('ci.shared_fee.forwarder','货代')+': '+esc(b.forwarder_name||t('ci.clearance.unset','未设置'))+'</div></span></label>';
     });
-    html+='</div><div id="sfee-payee-hint" style="color:#667085;font-size:12px;margin-top:7px">'+t('ci.shared_fee.payee_hint','The payee is determined from selected batches; batches with different forwarders cannot be combined.')+'</div></div>'
+    html+='</div><div id="sfee-payee-hint" style="color:#667085;font-size:12px;margin-top:7px">'+t('ci.shared_fee.payee_hint','根据所选批次自动匹配收款方，仅同一货代的批次可合并。')+'</div></div>'
       +'<div class="form-group form-group-full" id="sfee-mixed" style="display:none">'
-      +'<div style="font-size:12px;color:#8b5e00;margin-bottom:7px">'+t('ci.shared_fee.mixed_hint','When selecting both sea and air batches, enter the fee amount for each transport mode.')+'</div>'
+      +'<div style="font-size:12px;color:#8b5e00;margin-bottom:7px">'+t('ci.shared_fee.mixed_hint','同时选择海运和空运批次时，请分别填写两种运输方式的费用。')+'</div>'
       +'<div style="display:flex;gap:8px;flex-wrap:wrap">'
-      +'<label>'+t('ci.shared_fee.sea_amount','Sea Freight Amount')+' <input type="number" min="0.01" step="0.01" id="sfee-sea" style="width:125px"></label>'
-      +'<label>'+t('ci.shared_fee.air_amount','Air Freight Amount')+' <input type="number" min="0.01" step="0.01" id="sfee-air" style="width:125px"></label>'
+      +'<label>'+t('ci.shared_fee.sea_amount','海运金额')+' <input type="number" min="0.01" step="0.01" id="sfee-sea" style="width:125px"></label>'
+      +'<label>'+t('ci.shared_fee.air_amount','空运金额')+' <input type="number" min="0.01" step="0.01" id="sfee-air" style="width:125px"></label>'
       +'</div></div>'
-      +'<div class="form-group form-group-full"><label>'+t('field.source_note','Remark')+'</label><input id="sfee-rem" placeholder="'+t('ci.shared_fee.remark_placeholder','Combined delivery after customs clearance')+'"></div>'
+      +'<div class="form-group form-group-full"><label>'+t('field.source_note','备注')+'</label><input id="sfee-rem" placeholder="'+t('ci.shared_fee.remark_placeholder','清关后合并派送')+'"></div>'
       +'</div></div>';
     const mc=document.getElementById('modal-content');
     if(!mc||!loading.isConnected)return;
-    mc.querySelector('.modal-title').textContent=t('ci.shared_fee.title_with_no','Combined Delivery Fee — {v1}',{v1:ci.ci_no});
+    mc.querySelector('.modal-title').textContent=t('ci.shared_fee.title_with_no','合并派送费 — {v1}',{v1:ci.ci_no});
     mc.querySelector('.modal-body').innerHTML=html;
     mc.querySelector('.modal-footer').innerHTML=
-      '<button class="btn btn-secondary" onclick="closeModal()">'+t('app.cancel','Cancel')+'</button>'
-      +'<button class="btn btn-primary" id="sfee-submit" onclick="submitSharedLogisticsFee(\''+esc(ciId)+'\')">'+t('ci.shared_fee.submit','Create and Submit Payment Approval')+'</button>';
+      '<button class="btn btn-secondary" onclick="closeModal()">'+t('app.cancel','取消')+'</button>'
+      +'<button class="btn btn-primary" id="sfee-submit" onclick="submitSharedLogisticsFee(\''+esc(ciId)+'\')">'+t('ci.shared_fee.submit','创建并提交付款审批')+'</button>';
   }catch(e){
     const loading=document.getElementById('sfee-loading');
     if(window._sharedFeeLoadKey!==loadKey||!loading)return;
-    loading.textContent=t('ci.shared_fee.load_failed','Failed to load: {v1}. Close and try again.',{v1:e.message||t('ci.shared_fee.network_error','Network error')});
+    loading.textContent=t('ci.shared_fee.load_failed','加载失败：{v1}。请关闭后重试。',{v1:e.message||t('ci.shared_fee.network_error','网络异常')});
     showToast(e.message,'danger');
   }
 }
 function getSharedFeeSelectedForwarder(selectedIds){
   const batches=window._sharedFeeBatchList||[];
   const chosen=selectedIds.map(id=>batches.find(b=>String(b.id)===String(id)));
-  if(chosen.some(b=>!b))return {error:t('ci.shared_fee.batch_invalid','Selected logistics batch information is no longer valid.')};
+  if(chosen.some(b=>!b))return {error:t('ci.shared_fee.batch_invalid','所选物流批次信息已失效，请重新选择。')};
   if(!chosen.length)return {name:''};
-  if(chosen.some(b=>!String(b.forwarder_name||'').trim()))return {error:t('ci.shared_fee.forwarder_missing','Some batches have no forwarder. Complete the logistics information first.')};
+  if(chosen.some(b=>!String(b.forwarder_name||'').trim()))return {error:t('ci.shared_fee.forwarder_missing','部分批次未设置货代，请先补全。')};
   const withIds=chosen.every(b=>String(b.forwarder_id||'').trim());
   const noIds=chosen.every(b=>!String(b.forwarder_id||'').trim());
-  if(!withIds&&!noIds)return {error:t('ci.shared_fee.forwarder_data_mismatch','Forwarder IDs do not match. Correct the batch information first.')};
+  if(!withIds&&!noIds)return {error:t('ci.shared_fee.forwarder_data_mismatch','货代编号不一致，请先核对批次信息。')};
   const unique=new Set(chosen.map(b=>withIds?String(b.forwarder_id).trim():String(b.forwarder_name).trim()));
-  if(unique.size!==1)return {error:t('ci.shared_fee.different_forwarders','Batches with different forwarders cannot be combined. Create separate fees.')};
+  if(unique.size!==1)return {error:t('ci.shared_fee.different_forwarders','不同货代的批次无法合并，请分开创建费用。')};
   return {name:String(chosen[0].forwarder_name).trim(),key:withIds?'id:'+chosen[0].forwarder_id:'name:'+chosen[0].forwarder_name.trim()};
 }
 function updateSharedFeeModeFields(changed){
@@ -15530,7 +15530,7 @@ function updateSharedFeeModeFields(changed){
   const payee=document.getElementById('sfee-payee');
   if(payee)payee.value=matched.error?'':matched.name;
   const hint=document.getElementById('sfee-payee-hint');
-  if(hint)hint.textContent=matched.error?matched.error:matched.name?t('ci.shared_fee.matched_forwarder','Matched forwarder: {v1} (same forwarder only)',{v1:matched.name}):t('ci.shared_fee.payee_hint','The payee is determined from selected batches; batches with different forwarders cannot be combined.');
+  if(hint)hint.textContent=matched.error?matched.error:matched.name?t('ci.shared_fee.matched_forwarder','已匹配货代：{v1}（仅限同一货代）',{v1:matched.name}):t('ci.shared_fee.payee_hint','根据所选批次自动匹配收款方，仅同一货代的批次可合并。');
   const list=window._sharedFeeBatchList||[];
   document.querySelectorAll('.sfee-batch').forEach(input=>{
     const b=list.find(item=>String(item.id)===input.value);
@@ -15545,10 +15545,10 @@ function updateSharedFeeModeFields(changed){
 }
 async function submitSharedLogisticsFee(ciId){
   const chosen=[...document.querySelectorAll('.sfee-batch:checked')];
-  if(chosen.length<2){showToast(t('ci.error.minimum_two_batches','Please select at least two batches.'),'warning');return;}
+  if(chosen.length<2){showToast(t('ci.error.minimum_two_batches','请至少选择两个物流批次。'),'warning');return;}
   const modes=new Set(chosen.map(x=>x.dataset.mode));
   const matched=getSharedFeeSelectedForwarder(chosen.map(x=>x.value));
-  if(matched.error||!matched.name){showToast(matched.error||t('ci.shared_fee.same_forwarder_required','Select batches from the same forwarder first.'),'warning');return;}
+  if(matched.error||!matched.name){showToast(matched.error||t('ci.shared_fee.same_forwarder_required','请先选择同一货代的物流批次。'),'warning');return;}
   const data={
     batch_ids:chosen.map(x=>x.value),
     request_key:window._sharedFeeRequestKey,
@@ -15560,15 +15560,15 @@ async function submitSharedLogisticsFee(ciId){
     data.mode_amounts={sea:document.getElementById('sfee-sea').value,
       air:document.getElementById('sfee-air').value};
   }
-  if(!(Number(data.amount)>0)){showToast(t('ci.error.invalid_combined_delivery_fee','Please enter a valid combined delivery fee.'),'warning');return;}
-  if(!window.confirm(t('ci.shared_fee.confirm','This will create a payable expense and submit it for payment approval. Continue?')))return;
+  if(!(Number(data.amount)>0)){showToast(t('ci.error.invalid_combined_delivery_fee','请输入有效的合并派送费金额。'),'warning');return;}
+  if(!window.confirm(t('ci.shared_fee.confirm','将生成一笔应付费用并提交付款审批，是否继续？')))return;
   const btn=document.getElementById('sfee-submit');
-  if(btn){btn.disabled=true;btn.textContent=t('ci.shared_fee.submitting','Submitting…');}
+  if(btn){btn.disabled=true;btn.textContent=t('ci.shared_fee.submitting','正在提交…');}
   try{
     const r=await api('/api/commercial-invoices/'+ciId+'/shared-logistics-fees','POST',data);
-    showToast(r.auto_submitted?t('ci.shared_fee.created','Combined delivery fee created and submitted for approval'):t('ci.shared_fee.saved_not_submitted','Fee saved, but automatic approval submission failed. Check the payment list.'),r.auto_submitted?'success':'warning');
+    showToast(r.auto_submitted?t('ci.shared_fee.created','合并派送费已创建并提交审批'):t('ci.shared_fee.saved_not_submitted','费用已保存，但自动提交审批失败，请检查付款列表。'),r.auto_submitted?'success':'warning');
     closeModal();invalidateCILogistics(ciId);await viewCI(ciId);
-  }catch(e){showToast(e.message,'danger');if(btn){btn.disabled=false;btn.textContent=''+t('ci.shared_fee.submit','Create and Submit Payment Approval')+'';}}
+  }catch(e){showToast(e.message,'danger');if(btn){btn.disabled=false;btn.textContent=''+t('ci.shared_fee.submit','创建并提交付款审批')+'';}}
 }
 async function loadCILogistics(ciId){
   const body=document.getElementById('ci-acc-body-logi');
