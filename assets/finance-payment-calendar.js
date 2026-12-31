@@ -276,10 +276,29 @@ function fcSummaryMap(summary, key) {
   Object.keys(summary.totals || {}).forEach(currency => { out[currency] = Number(summary.totals[currency][key] || 0); });
   return out;
 }
-function fcSummaryCard(label, values, note, tone) {
+function fcRmbEstimate(values){
+  const quotes=_financeCalendarState.operatingFx?.rates||{};
+  let total=0;
+  const missing=[],dates=[],lines=[];
+  for(const [raw,amount] of Object.entries(values)){
+    if(!amount)continue;
+    const code=raw.trim().toUpperCase();
+    if(code==='RMB'||code==='CNY'){total+=Number(amount);lines.push(code+' '+fcMoney(amount));continue;}
+    const q=quotes[code];
+    if(!(q?.rate>0)){missing.push(code||'?');continue;}
+    dates.push(q.date);
+    total+=amount/q.rate;
+    lines.push(code+' '+fcMoney(amount)+' ÷ '+Number(q.rate.toPrecision(12))+' ≈ RMB '+fcMoney(amount/q.rate)+' · '+q.date+' · '+(q.provider==='database'?fcText('系统记录','System record','Catatan sistem'):q.provider));
+  }
+  if(missing.length)return '<small style="color:#b45309">'+fcEsc(fcText('缺少汇率，暂不折算','Missing rates','Kurs tidak tersedia')+' · '+missing.join(', '))+'</small>';
+  if(!dates.length)return '';
+  const stale=Object.keys(values).some(c=>values[c]&&quotes[c]?.source==='fallback');
+  return '<details style="font-size:12px;margin-top:6px"><summary style="cursor:pointer">'+fcEsc(fcText('预估','Estimate','Estimasi')+' ≈ RMB '+fcMoney(total)+' · '+(stale?fcText('历史汇率 ','Prior rate ','Kurs lama '):'')+dates.sort()[0])+'</summary>'+lines.map(s=>'<div>'+fcEsc(s)+'</div>').join('')+'</details>';
+}
+function fcSummaryCard(label, values, note, tone, estimate=false) {
   return '<section class="fcal-stat-card ' + (tone || '') + '">' +
     '<div class="fcal-stat-label">' + fcEsc(label) + '</div>' +
-    '<div class="fcal-stat-values">' + fcCurrencyLines(values) + '</div>' +
+    '<div class="fcal-stat-values">' + fcCurrencyLines(values) + '</div>' + (estimate?fcRmbEstimate(values):'') +
     '<div class="fcal-stat-note">' + fcEsc(note || '') + '</div></section>';
 }
 function fcFilterGroup(key, label, options) {
@@ -474,8 +493,8 @@ function fcRenderStats(items) {
     return '<div class="fcal-stats-grid">' +
       fcSummaryCard(fcText('本年应付', 'Payables this year', 'Tagihan tahun ini'), fcSummaryMap(annual, 'gross'), fcText('按所选年度的应付日期归属', 'Grouped by due date in the selected year', 'Dikelompokkan berdasarkan tanggal jatuh tempo pada tahun terpilih'), '') +
       fcSummaryCard(fcText('本年已结清', 'Settled this year', 'Lunas tahun ini'), fcSummaryMap(annual, 'settled'), fcText('所选年度应付项累计结清金额', 'Settled amount for payables due in the selected year', 'Jumlah lunas untuk tagihan pada tahun terpilih'), 'is-green') +
-      fcSummaryCard(fcText('本年待付款', 'Outstanding this year', 'Belum dibayar tahun ini'), fcSummaryMap(annual, 'outstanding'), fcText('所选年度应付项剩余未结金额', 'Remaining balance for payables due in the selected year', 'Sisa tagihan pada tahun terpilih'), 'is-blue') +
-      fcSummaryCard(fcText('逾期未付', 'Overdue outstanding', 'Tunggakan'), annual.overdue, fcText('所有已逾期且尚未结清的应付项，不限年度', 'All past-due items with an outstanding balance, across all years', 'Semua tagihan lewat jatuh tempo yang belum lunas, semua tahun'), 'is-red') +
+      fcSummaryCard(fcText('本年待付款', 'Outstanding this year', 'Belum dibayar tahun ini'), fcSummaryMap(annual, 'outstanding'), fcText('所选年度应付项剩余未结金额', 'Remaining balance for payables due in the selected year', 'Sisa tagihan pada tahun terpilih'), 'is-blue',true) +
+      fcSummaryCard(fcText('逾期未付', 'Overdue outstanding', 'Tunggakan'), annual.overdue, fcText('所有已逾期且尚未结清的应付项，不限年度', 'All past-due items with an outstanding balance, across all years', 'Semua tagihan lewat jatuh tempo yang belum lunas, semua tahun'), 'is-red',true) +
       '</div><div class="fcal-summary-note">' + fcEsc(fcText('金额按原币种分别汇总，不跨币种直接相加。年度应付、已结清和待付款按应付日期归属年度。', 'Amounts are grouped by original currency. Payables, settled and outstanding totals are grouped by due year.', 'Jumlah dikelompokkan menurut mata uang asli. Total tagihan, lunas, dan belum dibayar mengikuti tahun tanggal jatuh tempo.')) + '</div>';
   }
   const summary = fcMonthlySummary(items, state.currentDate, state.today);
@@ -483,8 +502,8 @@ function fcRenderStats(items) {
   return '<div class="fcal-stats-grid">' +
     fcSummaryCard(fcText('本月应付', 'Payables this month', 'Tagihan bulan ini'), fcSummaryMap(summary, 'gross'), fcText('按应付日期归属月份', 'Grouped by due date', 'Dikelompokkan berdasarkan tanggal jatuh tempo'), '') +
     fcSummaryCard(fcText('本月已结清', 'Settled this month', 'Lunas bulan ini'), fcSummaryMap(summary, 'settled'), fcText('现金支付 + 抵扣 + 抹零', 'Cash paid + deductions + rounding', 'Pembayaran + potongan + pembulatan'), 'is-green') +
-    fcSummaryCard(fcText('本月待付款', 'Outstanding this month', 'Belum dibayar bulan ini'), fcSummaryMap(summary, 'outstanding'), fcText('本月应付项剩余未结金额', 'Remaining balance for this month', 'Sisa tagihan bulan ini'), 'is-blue') +
-    fcSummaryCard(fcText('逾期未付', 'Overdue outstanding', 'Tunggakan'), overdueMap, fcText('所有已逾期且尚未结清的应付项', 'All past-due items with an outstanding balance', 'Semua item lewat jatuh tempo yang belum lunas'), 'is-red') +
+    fcSummaryCard(fcText('本月待付款', 'Outstanding this month', 'Belum dibayar bulan ini'), fcSummaryMap(summary, 'outstanding'), fcText('本月应付项剩余未结金额', 'Remaining balance for this month', 'Sisa tagihan bulan ini'), 'is-blue',true) +
+    fcSummaryCard(fcText('逾期未付', 'Overdue outstanding', 'Tunggakan'), overdueMap, fcText('所有已逾期且尚未结清的应付项', 'All past-due items with an outstanding balance', 'Semua item lewat jatuh tempo yang belum lunas'), 'is-red',true) +
     '</div><div class="fcal-summary-note">' + fcEsc(fcText('金额按原币种分别汇总，不跨币种直接相加。已结清包含现金支付、抵扣和抹零。', 'Amounts are grouped by original currency. Settled includes cash payments, deductions and rounding.', 'Jumlah dikelompokkan menurut mata uang asli. Lunas mencakup pembayaran, potongan, dan pembulatan.')) + '</div>';
 }
 function fcUpcoming(items){
@@ -661,10 +680,11 @@ async function fcSubmitManualPayable() {
 async function fcReloadData() {
   const seq = ++_financeCalendarState.loadingSeq;
   try {
-    const results = await Promise.all([api('/api/payable-items'), api('/api/payable-items/facets')]);
+    const results = await Promise.all([api('/api/payable-items'), api('/api/payable-items/facets'),api('/api/finance/operating-rates').catch(()=>null)]);
     if (seq !== _financeCalendarState.loadingSeq) return;
     _financeCalendarState.items = results[0] && results[0].items || [];
     _financeCalendarState.facets = results[1] || {};
+    _financeCalendarState.operatingFx=results[2]||null;
     fcRenderPage();
   } catch (error) {
     if (typeof showToast === 'function') showToast(error && error.message ? error.message : 'Reload failed');
