@@ -746,6 +746,7 @@ async function renderDashboard(){
     setFroPaySplit('fro-pay90', d.future_payables.days_90);
     var asOfEl=document.getElementById('fro-as-of');
     if(asOfEl&&d.as_of) asOfEl.textContent=t("fro.as_of","数据截止")+'：'+d.as_of;
+    if(asOfEl&&d.operating_fx){const fx=d.operating_fx;asOfEl.textContent+=' · '+(fx.used_fallback?'⚠ ':'')+'FX '+(fx.rate_date||'—')+(fx.missing?.length?' · '+fx.missing.join(', '):'');}
   }catch(e){
     if(document.getElementById('fro-total')) showFlash(e.message,'danger');
   }
@@ -5526,7 +5527,7 @@ async function loadInv(filterOverride){
     const mySeq = ++_invLoadSeq;
     const _invUrl = '/api/inventory?country='+encodeURIComponent(c)+'&warehouse='+encodeURIComponent(w)+'&brand='+encodeURIComponent(b)+'&keyword='+encodeURIComponent(k);
     const cachedRateInfo = window._invRateInfo || null;
-    const ratePromise = api('/api/inventory/currency-rates', 'GET', null, {cacheKey:'inv-currency-rates', ttl:300000})
+    const ratePromise = api('/api/inventory/currency-rates')
       .catch(function(){ return {countries:[],rates:{},rate_date:'',used_fallback:false}; });
     // 先等待库存主数据；汇率只是展示增强项，不得阻塞首屏表格和指标卡。
     const data = await api(_invUrl, 'GET', null, {cacheKey:'inventory', ttl:30000, signature:_invUrl});
@@ -5644,13 +5645,15 @@ async function loadInv(filterOverride){
     syncInvHeader();
     renderInvCards(data, countryCurrency, c);
     window._invFinancialLoadPromise = loadInvFinancialValues(_invUrl, mySeq, data, countryCurrency, c);
-    if (!cachedRateInfo) {
+    {
       // 汇率到达后只重绘当前筛选页；主库存数据由页面缓存即时复用。
       window._invRatePromise = ratePromise.then(function(freshRateInfo) {
         if (mySeq !== _invLoadSeq) return;
         if (freshRateInfo && Array.isArray(freshRateInfo.countries) && freshRateInfo.countries.length) {
-          window._invRateInfo = freshRateInfo;
-          loadInv();
+          if(JSON.stringify(cachedRateInfo)!==JSON.stringify(freshRateInfo)){
+            window._invRateInfo=freshRateInfo;
+            loadInv();
+          }
         }
       });
     }
