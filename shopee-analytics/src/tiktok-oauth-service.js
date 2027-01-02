@@ -430,9 +430,15 @@ class TikTokOAuthService {
       const masterKey = loadMasterKey(this.env);
       const repository = new TikTokTokenRepository({ pool: this.pool, masterKey });
 
-      const expiresAt = tokenResponse.data.access_token_expire_in
-        ? new Date(Number(tokenResponse.data.access_token_expire_in) * 1000)
-        : new Date(now.getTime() + 7 * 24 * 3600 * 1000);
+      // ★ access_token 的过期时间是**相对秒数**（官方口径 365 天），不是绝对时间戳。
+      //   之前这里把秒数直接 new Date() 成绝对时间戳，导致 expires_at 被写成 2083 年，
+      //   自动刷新器永远不触发，token 静默过期后表现为 105002。
+      //   复用 parseTokenPayload 的解析结果（它已正确处理 expires_in / access_token_expire_in）。
+      const parsedToken = parseTokenPayload(tokenResponse);
+      const expiresIn = parsedToken.expiresIn && parsedToken.expiresIn > 0
+        ? parsedToken.expiresIn
+        : 365 * 24 * 3600; // 兜底：TikTok Shop access_token 官方有效期 365 天
+      const expiresAt = new Date(now.getTime() + expiresIn * 1000);
 
       for (const shop of shops) {
         // cipher 与 shop_id 成对写入 —— 仓库层会拒绝缺 cipher 的写入。
