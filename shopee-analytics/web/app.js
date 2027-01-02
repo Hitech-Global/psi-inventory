@@ -108,15 +108,15 @@ function lazyLoadScript(src) {
 }
 // 视图 → 需要按需加载的模块（仅在进入对应视图时加载）。
 const VIEW_MODULES = Object.freeze({
-  tiktok: ['/tiktok-ui-v1.js?v=20270102-tk-product-shopee-format-v1'],
-  'tiktok-orders': ['/tiktok-ui-v1.js?v=20270102-tk-product-shopee-format-v1'],
-  'tiktok-products': ['/tiktok-ui-v1.js?v=20270102-tk-product-shopee-format-v1'],
-  'tiktok-store': ['/tiktok-ui-v1.js?v=20270102-tk-product-shopee-format-v1'],
+  tiktok: ['/tiktok-ui-v1.js?v=20270102-tk-sku-unify-v1'],
+  'tiktok-orders': ['/tiktok-ui-v1.js?v=20270102-tk-sku-unify-v1'],
+  'tiktok-products': ['/tiktok-ui-v1.js?v=20270102-tk-sku-unify-v1'],
+  'tiktok-store': ['/tiktok-ui-v1.js?v=20270102-tk-sku-unify-v1'],
   // 改 tiktok-marketing-extras-ui-v1.js 时必须同步 bump 这里的 ?v=（懒加载不吃 versionLocalAssets）
-  'tiktok-ads': ['/tiktok-ui-v1.js?v=20270102-tk-product-shopee-format-v1', '/tiktok-marketing-extras-ui-v1.js?v=20261228-marketing-extras-v1'],
-  'tiktok-health': ['/tiktok-ui-v1.js?v=20270102-tk-product-shopee-format-v1'],
-  'tiktok-creators': ['/tiktok-ui-v1.js?v=20270102-tk-product-shopee-format-v1'],
-  'tiktok-funnel': ['/tiktok-ui-v1.js?v=20270102-tk-product-shopee-format-v1'],
+  'tiktok-ads': ['/tiktok-ui-v1.js?v=20270102-tk-sku-unify-v1', '/tiktok-marketing-extras-ui-v1.js?v=20261228-marketing-extras-v1'],
+  'tiktok-health': ['/tiktok-ui-v1.js?v=20270102-tk-sku-unify-v1'],
+  'tiktok-creators': ['/tiktok-ui-v1.js?v=20270102-tk-sku-unify-v1'],
+  'tiktok-funnel': ['/tiktok-ui-v1.js?v=20270102-tk-sku-unify-v1'],
   'tiktok-content': ['/tiktok-content-ui-v1.js?v=20261229-tiktok-content-v5'],
   'tiktok-promotions': ['/tiktok-promotions-ui-v1.js?v=20261229-tiktok-promo-flat-cols-v1'],
   'tiktok-openapi': ['/tiktok-openapi-ui-v1.js'],
@@ -7051,11 +7051,11 @@ $('#funnelProductsGroupToggle')?.addEventListener('click', () => {
   tkProductDetailModal?.addEventListener('click', (event) => {
     if (event.target === tkProductDetailModal) window.TikTokUI?.closeTkProductDetail();
   });
-  // ★ SKU 列「查看 SKU 明细」：打开 SKU 弹窗。
+  // ★ SKU 列「展开 SKU」：对齐 Shopee，打开商品详情弹窗并直接落在「规格与内容」页签。
   document.addEventListener('click', (event) => {
     const btn = event.target && typeof event.target.closest === 'function'
       ? event.target.closest('[data-tk-sku-detail]') : null;
-    if (btn) window.TikTokUI?.openTkSkuDetail(btn.dataset.tkSkuDetail);
+    if (btn) window.TikTokUI?.openTkProductDetail(btn.dataset.tkSkuDetail, 'specs');
   });
   // ★ 操作列「复制 ID」：对齐 Shopee 商品明细的多操作列。
   document.addEventListener('click', (event) => {
@@ -7066,12 +7066,6 @@ $('#funnelProductsGroupToggle')?.addEventListener('click', () => {
     if (navigator.clipboard && navigator.clipboard.writeText) {
       navigator.clipboard.writeText(id).catch(() => {});
     }
-  });
-  // ★ SKU 明细弹窗关闭。
-  $('#tkSkuDetailCloseBtn')?.addEventListener('click', () => window.TikTokUI?.closeTkSkuDetail());
-  const tkSkuDetailModal = $('#tkSkuDetailModal');
-  tkSkuDetailModal?.addEventListener('click', (event) => {
-    if (event.target === tkSkuDetailModal) window.TikTokUI?.closeTkSkuDetail();
   });
   // TikTok「经营总览」的二级页签（经营总览 / 直播与视频 / 商品与订单）：
   // 与 Shopee 订单页同一套 .view-tabs 交互，只切面板显隐，各块数据由自己的刷新按钮重读。

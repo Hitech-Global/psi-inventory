@@ -252,12 +252,14 @@ const sampleRows = [
   assert.match(byId('tiktokProductsCount').textContent, /1 \/ 1/, '计数应反映筛选结果');
 
   // -------------------------------------------------------------------------
-  // 5. SKU 弹窗：商品级促销回退
+  // 5. 「展开 SKU」入口统一到商品详情弹窗（对齐 Shopee）+ 商品级促销回退
   //   商品级活动（product_level=PRODUCT）促销价挂在商品层，products[].skus[] 为空，
-  //   SKU 无独立 promotions，但商品有 promoPrice/activityBegin/End。此时弹窗应回退
-  //   展示商品级促销价与活动区间，而不是显示「—」。
+  //   SKU 无独立 promotions，但商品有 promoPrice/activityBegin/End。规格与内容页签
+  //   应回退展示商品级促销价与活动起止时间，而不是显示「—」。
   // -------------------------------------------------------------------------
-  assert.ok(ui.openTkSkuDetail, 'openTkSkuDetail 必须导出');
+  assert.doesNotMatch(html, /id="tkSkuDetailModal"/, '旧版独立 SKU 明细弹窗应已下线');
+  assert.match(app, /openTkProductDetail\(btn\.dataset\.tkSkuDetail, 'specs'\)/, 'SKU 入口应打开详情弹窗并落在规格与内容页签');
+  assert.ok(ui.openTkSkuDetail, 'openTkSkuDetail 兼容别名必须导出');
   const promoPayload = {
     rows: [{
       productId: 'P1', title: 'Redragon K552', currency: 'MYR',
@@ -273,15 +275,16 @@ const sampleRows = [
   };
   ui.renderProductCatalog(promoPayload);
   ui.openTkSkuDetail('P1');
-  const skuModalHtml = byId('tkSkuDetailBody').innerHTML;
+  assert.ok(!byId('tkProductDetailModal').classList.contains('hidden'), 'SKU 入口应打开商品详情弹窗');
+  const skuModalHtml = byId('tkProductDetailBody').innerHTML;
+  assert.match(skuModalHtml, /content-tab active" aria-selected="true" data-tk-detail-tab="specs"/, 'SKU 入口应默认落在规格与内容页签');
+  assert.match(skuModalHtml, /data-tk-detail-panel="specs"(?![^>]*hidden)/, '规格与内容页签应可见');
+  assert.match(skuModalHtml, /<th>促销价<\/th>/, '规格表应有促销价列');
+  assert.match(skuModalHtml, /<th>活动起止时间<\/th>/, '规格表应有活动起止时间列');
   assert.match(skuModalHtml, /249\s*MYR/, '商品级促销价应回退展示到每个 SKU');
+  assert.match(skuModalHtml, /292\s*MYR/, '规格表应展示 SKU 原价');
   assert.match(skuModalHtml, /2025-12-29/, '商品级活动开始时间应回退展示');
   assert.match(skuModalHtml, /2026-01-21/, '商品级活动结束时间应回退展示');
-  assert.doesNotMatch(
-    skuModalHtml,
-    /pm-muted">—<\/span>/,
-    '商品级促销回退后，促销价不应再显示为「—」',
-  );
 
   // -------------------------------------------------------------------------
   // 6. 商品详情弹窗：对齐 Shopee 的 7 页签 + 图片轮播 + 关键指标

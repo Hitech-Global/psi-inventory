@@ -2836,7 +2836,7 @@
             </span>
           </span>
         </td>
-        <td class="pm-col-sku"><button type="button" class="pm-sku-link" data-tk-sku-detail="${escapeHtml(row.productId || '')}" aria-label="查看 SKU 明细" title="点击查看每个 SKU 的原价、促销价与活动起止时间"><span class="pm-sku-code">${skuCount} 个规格</span><span class="pm-sku-expand">展开 ${skuCount} 个 SKU</span><small>${escapeHtml(row.skus && row.skus.length ? row.skus.slice(0, 2).map(s => s.sellerSku || s.skuId).filter(Boolean).join(' / ') || '默认规格' : '默认规格')}${row.skus && row.skus.length > 2 ? ' …' : ''}</small></button></td>
+        <td class="pm-col-sku"><button type="button" class="pm-sku-link" data-tk-sku-detail="${escapeHtml(row.productId || '')}" aria-label="展开 SKU，查看商品详情的规格与内容" title="打开商品详情并定位到规格与内容：每个 SKU 的原价、促销价与活动起止时间"><span class="pm-sku-code">${skuCount} 个规格</span><span class="pm-sku-expand">展开 ${skuCount} 个 SKU</span><small>${escapeHtml(row.skus && row.skus.length ? row.skus.slice(0, 2).map(s => s.sellerSku || s.skuId).filter(Boolean).join(' / ') || '默认规格' : '默认规格')}${row.skus && row.skus.length > 2 ? ' …' : ''}</small></button></td>
         <td class="pm-col-category"><span>${categoryLabel}</span><small>${badge(statusText(row), statusToneVal === 'normal' ? 'success' : 'neutral')}</small></td>
         <td class="pm-num pm-col-price"><b>${productPriceLabel(row)}</b><small class="pm-muted">${skuCount} 个规格原价</small></td>
         <td class="pm-num pm-col-promotion">${promoPriceHtml(row)}</td>
@@ -3054,19 +3054,17 @@
       }
     });
     document.addEventListener('keydown', (event) => {
-      const skuModal = document.querySelector('#tkSkuDetailModal');
-      if (skuModal && !skuModal.classList.contains('hidden')) {
-        if (event.key === 'Escape') closeTkSkuDetail();
-        return;
-      }
       const modal = document.querySelector('#tkProductDetailModal');
       if (!modal || modal.classList.contains('hidden')) return;
       if (event.key === 'Escape') closeTkProductDetail();
     });
   }
 
-  /** 打开 TikTok 商品详情：对齐 Shopee 全屏详情格式（标题区 + 左图右指标 + 7 页签）。 */
-  function openTkProductDetail(productId) {
+  /** 打开 TikTok 商品详情：对齐 Shopee 全屏详情格式（标题区 + 左图右指标 + 7 页签）。
+   *  ★ initialTab 与 Shopee 的 openProductDetail(shopId, itemId, initialTab) 一致：
+   *    「展开 SKU」入口传 'specs'，直接落到规格与内容页签；普通入口回到「概览」。
+   */
+  function openTkProductDetail(productId, initialTab) {
     bindTkDetailControls();
     const modal = document.querySelector('#tkProductDetailModal');
     const title = document.querySelector('#tkProductDetailTitle');
@@ -3294,16 +3292,42 @@
       </section>`;
 
     // ── 规格与内容页签：规格与价格表 + 商品描述 + 描述图 ──────────────────
+    // ★ 商品级活动（product_level=PRODUCT）促销挂在商品层、SKU 无独立 promotions。
+    //   从「展开 SKU」进来时统一回退到商品级促销价与活动区间，保证每个 SKU 都看得到
+    //   原价 / 促销价 / 活动起止时间（与虾皮「展开 SKU → 商品详情」口径一致）。
+    const productPromo = (!isMissing(row.promoPrice) || row.activityBegin || row.activityEnd)
+      ? {
+          promoPrice: row.promoPrice,
+          promoCurrency: row.promoCurrency,
+          discount: row.promoDiscount,
+          activityType: row.activityType,
+          activityBegin: row.activityBegin,
+          activityEnd: row.activityEnd,
+        }
+      : null;
     const skuRowsHtml = skus.length
       ? skus.map((sku) => {
           const specText = (sku.salesAttributes || []).length
             ? sku.salesAttributes.map(a => [a.name, a.valueName].filter(Boolean).join(': ')).join(' / ')
             : '默认规格';
-          const promos = sku.promotions || [];
+          const ownPromos = Array.isArray(sku.promotions) && sku.promotions.length ? sku.promotions : [];
+          const promos = ownPromos.length ? ownPromos : (productPromo ? [productPromo] : []);
           const promoText = promos.length
-            ? promos.map(p => `${escapeHtml(tkActivityTypeLabel(p.activityType))}${!isMissing(p.promoPrice) ? ` ${formatMoney(p.promoPrice, p.promoCurrency || sku.currency)}` : ''}${Number(p.discount) > 0 ? ` (-${escapeHtml(formatNumber(p.discount))}%)` : ''}`).join('<br>')
+            ? promos.map(p => {
+                const priceText = !isMissing(p.promoPrice)
+                  ? `<b>${fxMoneyHtml(p.promoPrice, p.promoCurrency || sku.currency, null)}</b>`
+                  : '<span class="pm-muted">—</span>';
+                const typeTag = p.activityType
+                  ? `<span class="pm-badge pm-badge--neutral">${escapeHtml(tkActivityTypeLabel(p.activityType))}</span>` : '';
+                const off = Number(p.discount);
+                const offText = Number.isFinite(off) && off > 0
+                  ? `<small class="pm-muted">-${escapeHtml(formatNumber(off))}%</small>` : '';
+                return `<div class="pm-sku-promo-line">${typeTag}${priceText}${offText}</div>`;
+              }).join('')
+            : '<span class="pm-muted">—</span>';
+          const periodText = promos.length
+            ? promos.map(p => `${escapeHtml(day(p.activityBegin) || '—')} ~ ${escapeHtml(day(p.activityEnd) || '—')}`).join('<br>')
             : '—';
-          const activityEnd = promos.find(p => p.activityEnd);
           const currency = sku.currency && sku.currency !== 'UNKNOWN' ? ` ${escapeHtml(String(sku.currency))}` : '';
           const priceVal = isMissing(sku.price) ? '—' : `${formatNumber(sku.price)}${currency}`;
           return `<tr>
@@ -3314,7 +3338,7 @@
             <td>${row.subscribeInfo && row.subscribeInfo.supportSubscribe ? '是' : '否'}</td>
             <td class="pm-num">${priceVal}</td>
             <td class="pm-num">${!isMissing(sku.taxExclusivePrice) ? `${formatNumber(sku.taxExclusivePrice)}${currency}` : '—'}</td>
-            <td>${activityEnd ? escapeHtml(day(activityEnd.activityEnd) || '—') : '—'}</td>
+            <td>${periodText}</td>
             <td class="pm-num">${isMissing(sku.stock) ? '—' : formatNumber(sku.stock)}</td>
             <td>${sku.skuDimensions ? escapeHtml(dimText(sku.skuDimensions)) : '—'}</td>
             <td>${sku.skuWeight ? escapeHtml(weightText(sku.skuWeight)) : '—'}</td>
@@ -3324,13 +3348,14 @@
       : '<tr><td colspan="12" class="empty">暂无规格数据。</td></tr>';
     const specsTableSection = `
       <section class="product-detail-section">
-        <h3>规格与价格 <span class="content-meta">${escapeHtml(formatNumber(skuCount))} 个规格</span></h3>
+        <h3>规格与价格 <span class="content-meta">${escapeHtml(formatNumber(skuCount))} 个规格 · 原价 / 促销价 / 活动起止时间</span></h3>
         <div class="table-wrap content-table-wrap product-detail-table-wrap">
           <table class="content-table pm-table product-detail-sku-table">
-            <thead><tr><th>规格</th><th>SKU</th><th>状态</th><th>促销</th><th>预购</th><th>现价</th><th>原价划线</th><th>活动到期</th><th>库存</th><th>尺寸</th><th>重量</th><th>履约计划</th></tr></thead>
+            <thead><tr><th>规格</th><th>SKU</th><th>状态</th><th>促销价</th><th>预购</th><th>原价</th><th>原价划线</th><th>活动起止时间</th><th>库存</th><th>尺寸</th><th>重量</th><th>履约计划</th></tr></thead>
             <tbody>${skuRowsHtml}</tbody>
           </table>
         </div>
+        <p class="content-meta">促销价与活动起止时间来自 TikTok 活动详情。商品级活动（统一促销价）会应用到所有 SKU；仅当商品未参加任何活动时显示「—」。</p>
       </section>`;
     const desc = row.description && typeof row.description === 'object' ? row.description : { text: '', images: [] };
     const descImagesHtml = (desc.images || []).length
@@ -3363,7 +3388,7 @@
       { id: 'specs', label: '规格与内容', count: skuCount, html: specsSection },
       { id: 'reviews', label: '商品评价', html: reviewsSection },
     ];
-    const activeTabId = 'overview';
+    const activeTabId = detailTabs.some(tab => tab.id === initialTab) ? initialTab : 'overview';
     const detailTabsNav = `
       <div class="content-tabs product-detail-tabs" role="tablist">
         ${detailTabs.map(tab => `<button type="button" role="tab" class="content-tab${tab.id === activeTabId ? ' active' : ''}" aria-selected="${tab.id === activeTabId}" data-tk-detail-tab="${tab.id}">${escapeHtml(tab.label)}${tab.count ? `<span class="product-detail-tab-count">${escapeHtml(formatNumber(tab.count))}</span>` : ''}</button>`).join('')}
@@ -3388,10 +3413,9 @@
     if (modal) modal.classList.add('hidden');
   }
 
-  /** 关闭 TikTok SKU 明细弹窗。 */
+  /** 兼容别名：SKU 入口已并入商品详情弹窗。 */
   function closeTkSkuDetail() {
-    const modal = document.querySelector('#tkSkuDetailModal');
-    if (modal) modal.classList.add('hidden');
+    closeTkProductDetail();
   }
 
   /** 活动类型中文名。 */
@@ -3405,119 +3429,12 @@
     return map[String(type || '').toUpperCase()] || String(type || '活动');
   }
 
-  /** 打开 TikTok SKU 明细弹窗：列出每个 SKU 的编码、原价、促销价、活动起止时间、库存。 */
+  /** 「展开 SKU」入口：对齐 Shopee，统一打开 7 页签商品详情弹窗并落在「规格与内容」。
+   *  ★ 旧版独立的「SKU 明细」小表格弹窗已下线（信息重复且格式与虾皮不一致）。
+   *    保留函数名作为兼容别名，避免旧委托 / 外部调用报 undefined。
+   */
   function openTkSkuDetail(productId) {
-    bindTkDetailControls();
-    const modal = document.querySelector('#tkSkuDetailModal');
-    const title = document.querySelector('#tkSkuDetailTitle');
-    const sub = document.querySelector('#tkSkuDetailSub');
-    const body = document.querySelector('#tkSkuDetailBody');
-    if (!modal || !body) return;
-    const rows = (currentProductCatalog && currentProductCatalog.rows) || [];
-    const row = rows.find(r => String(r.productId) === String(productId));
-    if (!row) {
-      if (title) title.textContent = 'SKU 明细';
-      if (sub) sub.textContent = '';
-      body.innerHTML = '<p class="content-meta">未找到该商品快照，请刷新后重试。</p>';
-      modal.classList.remove('hidden');
-      return;
-    }
-
-    const name = row.title || `商品 ${row.productId}`;
-    if (title) title.textContent = `SKU 明细 · ${name}`;
-    if (sub) sub.textContent = `商品 ID ${String(row.productId || '')}`;
-
-    const skus = Array.isArray(row.skus) ? row.skus : [];
-    if (!skus.length) {
-      body.innerHTML = '<p class="content-meta">该商品暂无 SKU 数据。</p>';
-      modal.classList.remove('hidden');
-      return;
-    }
-
-    // 每个 SKU 一行：编码 + 原价 + 促销价（含活动标签）+ 活动起止时间 + 库存。
-    // ★ 商品级促销（product_level=PRODUCT）：促销价挂在商品层，products[].skus[] 为空，
-    //   SKU 无独立 promotions，但商品有 row.promoPrice。此时回退到商品级促销价，
-    //   让每个 SKU 都展示统一的促销价与活动区间，而不是显示「—」。
-    const productPromo = (!isMissing(row.promoPrice) || row.activityBegin || row.activityEnd)
-      ? {
-          promoPrice: row.promoPrice,
-          promoCurrency: row.promoCurrency,
-          discount: row.promoDiscount,
-          activityType: row.activityType,
-          activityStatus: row.activityStatus,
-          activityBegin: row.activityBegin,
-          activityEnd: row.activityEnd,
-        }
-      : null;
-
-    const lines = skus.map((sku) => {
-      const code = escapeHtml(sku.sellerSku || sku.skuId || '未命名 SKU');
-      const original = isMissing(sku.price)
-        ? '<span class="pm-muted">—</span>'
-        : `<b>${fxMoneyHtml(sku.price, sku.currency || row.currency, sku.priceCny)}</b>`;
-
-      // 促销价：优先取该 SKU 的活动促销价；SKU 无独立活动时回退到商品级促销价。
-      const promotions = Array.isArray(sku.promotions) && sku.promotions.length
-        ? sku.promotions
-        : (productPromo ? [productPromo] : []);
-      let promoHtml;
-      if (!promotions.length) {
-        promoHtml = '<span class="pm-muted">—</span>';
-      } else {
-        promoHtml = promotions.map((p) => {
-          const promoPrice = isMissing(p.promoPrice)
-            ? '<span class="pm-muted">—</span>'
-            : `<b>${fxMoneyHtml(p.promoPrice, p.promoCurrency || row.currency, null)}</b>`;
-          const off = Number(p.discount);
-          const discountTag = Number.isFinite(off) && off > 0
-            ? `<small class="pm-muted">-${off}%</small>`
-            : '';
-          const typeTag = p.activityType
-            ? `<span class="pm-badge pm-badge--neutral">${escapeHtml(tkActivityTypeLabel(p.activityType))}</span>`
-            : '';
-          const period = (p.activityBegin || p.activityEnd)
-            ? `<small>${escapeHtml(day(p.activityBegin) || '—')} ~ ${escapeHtml(day(p.activityEnd) || '—')}</small>`
-            : '<small class="pm-muted">起止时间 —</small>';
-          return `<div class="pm-sku-promo-line">${typeTag}${promoPrice}${discountTag}${period}</div>`;
-        }).join('');
-      }
-
-      // 活动起止时间：合并该 SKU 所有活动的起止区间（无则回退商品级区间，再否则「—」）。
-      const periodText = promotions.length
-        ? promotions.map(p => `${escapeHtml(day(p.activityBegin) || '—')}~${escapeHtml(day(p.activityEnd) || '—')}`).join('；')
-        : '—';
-
-      const stock = isMissing(sku.stock)
-        ? '<span class="pm-muted">—</span>'
-        : `<span>${escapeHtml(formatNumber(sku.stock))}</span>`;
-
-      return `<tr class="pm-sku-row">
-        <td class="pm-sku-row-code"><strong>${code}</strong>${sku.skuId ? `<small class="mono">SKU ID ${escapeHtml(String(sku.skuId))}</small>` : ''}</td>
-        <td class="pm-num">${original}</td>
-        <td class="pm-sku-row-promo">${promoHtml}</td>
-        <td class="pm-sku-row-period">${periodText}</td>
-        <td class="pm-num">${stock}</td>
-      </tr>`;
-    }).join('');
-
-    body.innerHTML = `
-      <div class="pm-sku-detail-table-wrap">
-        <table class="pm-sku-detail-table">
-          <thead>
-            <tr>
-              <th>SKU / 规格</th>
-              <th class="num">原价</th>
-              <th>促销价</th>
-              <th>活动起止时间</th>
-              <th class="num">库存</th>
-            </tr>
-          </thead>
-          <tbody>${lines}</tbody>
-        </table>
-      </div>
-      <p class="content-meta">促销价与活动起止时间来自 TikTok 活动详情。商品级活动（统一促销价）会应用到所有 SKU；仅当商品未参加任何活动时显示「—」。</p>`;
-
-    modal.classList.remove('hidden');
+    return openTkProductDetail(productId, 'specs');
   }
 
   /** 切换页签（items | shops | discounts | risks）。 */
