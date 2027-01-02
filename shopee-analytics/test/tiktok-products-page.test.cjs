@@ -122,6 +122,7 @@ const sampleRows = [
   global.document = {
     body: makeElement(),
     createElement: makeElement,
+    addEventListener() {},
     querySelector(selector) { return selector.startsWith('#') ? byId(selector.slice(1)) : null; },
     querySelectorAll() { return []; },
   };
@@ -145,6 +146,38 @@ const sampleRows = [
   assert.doesNotMatch(byId('tkPmBody').innerHTML, /Redragon M933/, '按草稿筛选后不应出现在售商品');
   assert.match(byId('tkPmBody').innerHTML, /Draft Thing/, '按草稿筛选后应保留草稿商品');
   assert.match(byId('tiktokProductsCount').textContent, /1 \/ 1/, '计数应反映筛选结果');
+
+  // -------------------------------------------------------------------------
+  // 5. SKU 弹窗：商品级促销回退
+  //   商品级活动（product_level=PRODUCT）促销价挂在商品层，products[].skus[] 为空，
+  //   SKU 无独立 promotions，但商品有 promoPrice/activityBegin/End。此时弹窗应回退
+  //   展示商品级促销价与活动区间，而不是显示「—」。
+  // -------------------------------------------------------------------------
+  assert.ok(ui.openTkSkuDetail, 'openTkSkuDetail 必须导出');
+  const promoPayload = {
+    rows: [{
+      productId: 'P1', title: 'Redragon K552', currency: 'MYR',
+      promoPrice: 249, promoCurrency: 'MYR', promoDiscount: 15,
+      activityType: 'DIRECT_DISCOUNT', activityStatus: 'ONGOING',
+      activityBegin: '2025-12-29T09:20:00.000Z', activityEnd: '2026-01-21T12:53:20.000Z',
+      skus: [
+        { skuId: 'S1', sellerSku: 'RDK552RGB', price: 292, currency: 'MYR', stock: 19, promotions: [] },
+        { skuId: 'S2', sellerSku: 'RDK552WRGB', price: 292, currency: 'MYR', stock: 20, promotions: [] },
+      ],
+    }],
+    summary: { total: 1 },
+  };
+  ui.renderProductCatalog(promoPayload);
+  ui.openTkSkuDetail('P1');
+  const skuModalHtml = byId('tkSkuDetailBody').innerHTML;
+  assert.match(skuModalHtml, /249\s*MYR/, '商品级促销价应回退展示到每个 SKU');
+  assert.match(skuModalHtml, /2025-12-29/, '商品级活动开始时间应回退展示');
+  assert.match(skuModalHtml, /2026-01-21/, '商品级活动结束时间应回退展示');
+  assert.doesNotMatch(
+    skuModalHtml,
+    /pm-muted">—<\/span>/,
+    '商品级促销回退后，促销价不应再显示为「—」',
+  );
 
   console.log('tiktok products page tests passed');
 })().catch((error) => {

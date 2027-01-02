@@ -3245,14 +3245,31 @@
     }
 
     // 每个 SKU 一行：编码 + 原价 + 促销价（含活动标签）+ 活动起止时间 + 库存。
+    // ★ 商品级促销（product_level=PRODUCT）：促销价挂在商品层，products[].skus[] 为空，
+    //   SKU 无独立 promotions，但商品有 row.promoPrice。此时回退到商品级促销价，
+    //   让每个 SKU 都展示统一的促销价与活动区间，而不是显示「—」。
+    const productPromo = (!isMissing(row.promoPrice) || row.activityBegin || row.activityEnd)
+      ? {
+          promoPrice: row.promoPrice,
+          promoCurrency: row.promoCurrency,
+          discount: row.promoDiscount,
+          activityType: row.activityType,
+          activityStatus: row.activityStatus,
+          activityBegin: row.activityBegin,
+          activityEnd: row.activityEnd,
+        }
+      : null;
+
     const lines = skus.map((sku) => {
       const code = escapeHtml(sku.sellerSku || sku.skuId || '未命名 SKU');
       const original = isMissing(sku.price)
         ? '<span class="pm-muted">—</span>'
         : `<b>${fxMoneyHtml(sku.price, sku.currency || row.currency, sku.priceCny)}</b>`;
 
-      // 促销价：优先取该 SKU 第一个活动（进行中）的促销价，否则显示「无活动」。
-      const promotions = Array.isArray(sku.promotions) ? sku.promotions : [];
+      // 促销价：优先取该 SKU 的活动促销价；SKU 无独立活动时回退到商品级促销价。
+      const promotions = Array.isArray(sku.promotions) && sku.promotions.length
+        ? sku.promotions
+        : (productPromo ? [productPromo] : []);
       let promoHtml;
       if (!promotions.length) {
         promoHtml = '<span class="pm-muted">—</span>';
@@ -3271,7 +3288,7 @@
         }).join('');
       }
 
-      // 活动起止时间：合并该 SKU 所有活动的起止区间（有活动就展示，否则「—」）。
+      // 活动起止时间：合并该 SKU 所有活动的起止区间（无则回退商品级区间，再否则「—」）。
       const periodText = promotions.length
         ? promotions.map(p => `${escapeHtml(day(p.activityBegin) || '—')}~${escapeHtml(day(p.activityEnd) || '—')}`).join('；')
         : '—';
@@ -3304,7 +3321,7 @@
           <tbody>${lines}</tbody>
         </table>
       </div>
-      <p class="content-meta">促销价与活动起止时间来自 TikTok 活动详情；未参加活动的 SKU 显示「—」。活动起止时间为该 SKU 参加的活动区间。</p>`;
+      <p class="content-meta">促销价与活动起止时间来自 TikTok 活动详情。商品级活动（统一促销价）会应用到所有 SKU；仅当商品未参加任何活动时显示「—」。</p>`;
 
     modal.classList.remove('hidden');
   }
