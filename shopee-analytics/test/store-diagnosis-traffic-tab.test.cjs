@@ -110,6 +110,6 @@ test('下钻入口、默认页签、视图恢复与数据加载都保留', () =>
 });
 
 test('静态资源版本已升级，绕开 immutable 缓存', () => {
-  assert.ok(html.includes('/app.js?v=20261229-i18n-vi-fallback-v1'));
-  assert.ok(html.includes('/styles.css?v=20261229-i18n-vi-fallback-v1'));
+  assert.ok(html.includes('/app.js?v=20270102-i18n-all-langs-v1'));
+  assert.ok(html.includes('/styles.css?v=20270102-i18n-all-langs-v1'));
 });
