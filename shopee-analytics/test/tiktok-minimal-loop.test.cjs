@@ -217,7 +217,8 @@ function testRefreshRotatesRefreshToken() {
             access_token: 'new-access',
             // 平台轮换 refresh_token：旧值立刻作废。
             refresh_token: 'new-refresh',
-            expires_in: 86400,
+            // access_token_expire_in 是绝对 Unix 时间戳（秒）= 到期时刻
+            expires_in: Math.floor(Date.now() / 1000) + 86400,
           },
         });
       },

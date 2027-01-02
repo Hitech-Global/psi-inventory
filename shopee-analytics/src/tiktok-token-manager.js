@@ -197,9 +197,12 @@ class TikTokTokenManager {
         refreshToken: token.refreshToken,
       });
 
-      // 平台给的过期时间缺失时，退回到 7 天 —— 与授权流程的兜底一致。
-      const expiresIn = payload.expiresIn && payload.expiresIn > 0 ? payload.expiresIn : 7 * 24 * 3600;
-      const expiresAt = new Date(refreshedAt.getTime() + expiresIn * 1000);
+      // ★ access_token_expire_in 是**绝对 Unix 时间戳（秒）**，是「到期时刻」不是「时长」。
+      //   正确转换是 new Date(秒 * 1000)，不能加到当前时间上 —— 否则会把到期时间
+      //   推后几十年，自动刷新器永远不触发，token 静默过期后表现为 105002。
+      const expiresAt = payload.expiresIn && payload.expiresIn > 0
+        ? new Date(payload.expiresIn * 1000)
+        : new Date(refreshedAt.getTime() + 7 * 24 * 3600 * 1000); // 兜底：7 天（官方默认）
 
       // **关键**：refresh_token 会轮换，必须用新值覆盖旧值。
       // 只更新 access_token 的话，下一次刷新会用已作废的旧 refresh_token，必然失败。

@@ -193,7 +193,8 @@ const ENV = {
           data: {
             access_token: 'TTP_ACCESS',
             refresh_token: 'TTP_REFRESH',
-            access_token_expire_in: 31536000, // 365 天（相对秒数，非绝对时间戳）
+            // access_token_expire_in 是绝对 Unix 时间戳（秒）= 授权时刻 + 7 天
+            access_token_expire_in: Math.floor(new Date('2026-11-01T00:00:00Z').getTime() / 1000) + 7 * 24 * 3600,
           },
         }),
       };
@@ -244,15 +245,14 @@ const ENV = {
   assert.ok(insertCall.params.includes('CIPHER_A'), 'cipher 入库');
   assert.ok(!insertCall.params.includes('TTP_ACCESS'), 'access token 不得明文入库');
 
-  // ★ expires_at 必须是「授权时刻 + 365 天」，而不是把秒数误当绝对时间戳写成 2083 年。
-  //   历史上这里曾把 access_token_expire_in 直接 new Date() 成绝对时间戳，导致刷新器永不触发。
-  //   INSERT 参数顺序（tiktok-token-repository.save）：expiresAt 是第 8 个参数（下标 7）。
+  // ★ expires_at 必须正确解析绝对时间戳：access_token_expire_in 是秒级「到期时刻」，
+  //   不是时长。正确结果是「授权时刻 + 7 天」，绝不能把绝对时间戳当相对秒数再加一次。
   const expiresParam = insertCall.params[7];
   assert.ok(expiresParam instanceof Date, 'expires_at 必须以 Date 入库');
-  const expected = new Date('2026-11-01T00:00:00Z').getTime() + 31536000 * 1000;
+  const expected = new Date('2026-11-01T00:00:00Z').getTime() + 7 * 24 * 3600 * 1000;
   assert.ok(
     Math.abs(expiresParam.getTime() - expected) < 1000,
-    `expires_at 应约为授权时刻+365天，实际 ${expiresParam.toISOString()}`,
+    `expires_at 应约为授权时刻+7天，实际 ${expiresParam.toISOString()}`,
   );
 
   // 授权后必须调用 Get Authorized Shops 取 cipher
