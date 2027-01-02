@@ -2619,7 +2619,7 @@
   let tkViewMode = 'list';    // list | grid
   let tkPmTab = 'items';      // items | shops | discounts | risks
   let tkCategoryFilter = '';  // 类目筛选（categoryName 类目名称，无详情时回退 categoryId）
-  let tkQuick = '';           // 快捷筛选：out_of_stock | draft | deleted
+  let tkQuick = '';           // 快捷筛选：out_of_stock | draft | deleted | promo
   let tkPmPage = 1;
   let tkPmPageSize = 20;
   let tkSelected = new Set(); // 批量选中的商品 ID
@@ -2638,6 +2638,11 @@
         if (String(row.status || '').toUpperCase() !== 'DRAFT' && !row.hasDraft) return false;
       } else if (tkQuick === 'deleted') {
         if (String(row.status || '').toUpperCase() !== 'DELETED') return false;
+      } else if (tkQuick === 'promo') {
+        // 有促销：商品级促销价或任一 SKU 参加了活动。
+        const hasPromo = !isMissing(row.promoPrice)
+          || (Array.isArray(row.skus) ? row.skus : []).some(sku => (sku.promotions || []).length > 0);
+        if (!hasPromo) return false;
       }
       if (!needle) return true;
       if (String(row.title || '').toLowerCase().includes(needle)) return true;
@@ -2735,6 +2740,8 @@
       out_of_stock: rows.filter(r => isMissing(r.stockTotal) || Number(r.stockTotal) === 0).length,
       draft: rows.filter(r => String(r.status || '').toUpperCase() === 'DRAFT' || r.hasDraft).length,
       deleted: rows.filter(r => String(r.status || '').toUpperCase() === 'DELETED').length,
+      promo: rows.filter(r => !isMissing(r.promoPrice)
+        || (Array.isArray(r.skus) ? r.skus : []).some(sku => (sku.promotions || []).length > 0)).length,
     };
     document.querySelectorAll('[data-tk-quick]').forEach(chip => {
       const key = chip.dataset.tkQuick;
@@ -2829,7 +2836,7 @@
             </span>
           </span>
         </td>
-        <td class="pm-col-sku"><button type="button" class="pm-sku-link" data-tk-sku-detail="${escapeHtml(row.productId || '')}" aria-label="查看 SKU 明细" title="点击查看每个 SKU 的原价、促销价与活动起止时间"><span class="pm-sku-code">${skuCount} 个规格</span><small>${escapeHtml(row.skus && row.skus.length ? row.skus.slice(0, 2).map(s => s.sellerSku || s.skuId).filter(Boolean).join(' / ') || '默认规格' : '默认规格')}${row.skus && row.skus.length > 2 ? ' …' : ''}</small></button></td>
+        <td class="pm-col-sku"><button type="button" class="pm-sku-link" data-tk-sku-detail="${escapeHtml(row.productId || '')}" aria-label="查看 SKU 明细" title="点击查看每个 SKU 的原价、促销价与活动起止时间"><span class="pm-sku-code">${skuCount} 个规格</span><span class="pm-sku-expand">展开 ${skuCount} 个 SKU</span><small>${escapeHtml(row.skus && row.skus.length ? row.skus.slice(0, 2).map(s => s.sellerSku || s.skuId).filter(Boolean).join(' / ') || '默认规格' : '默认规格')}${row.skus && row.skus.length > 2 ? ' …' : ''}</small></button></td>
         <td class="pm-col-category"><span>${categoryLabel}</span><small>${badge(statusText(row), statusToneVal === 'normal' ? 'success' : 'neutral')}</small></td>
         <td class="pm-num pm-col-price"><b>${productPriceLabel(row)}</b><small class="pm-muted">${skuCount} 个规格原价</small></td>
         <td class="pm-num pm-col-promotion">${promoPriceHtml(row)}</td>
@@ -2839,7 +2846,7 @@
         <td class="pm-col-ads">${metric('花费', MISSING, 'TikTok 商品接口（Product Basic）不返回广告花费')}${metric('GMV', MISSING, 'TikTok 商品接口（Product Basic）不返回广告 GMV')}${metric('ROAS', MISSING, 'TikTok 商品接口（Product Basic）不返回广告 ROAS')}</td>
         <td class="pm-col-rating">${metric('评分', MISSING, 'TikTok 商品接口（Product Basic）不返回商品评分')}${metric('评价', MISSING, 'TikTok 商品接口（Product Basic）不返回评价数')}</td>
         <td class="pm-updated">${escapeHtml(updated)}</td>
-        <td class="pm-actions"><button type="button" class="pm-link" data-tk-product-detail="${escapeHtml(row.productId || '')}">详情</button></td>
+        <td class="pm-actions"><button type="button" class="pm-link" data-tk-product-detail="${escapeHtml(row.productId || '')}">详情</button><button type="button" class="pm-link" data-tk-copy-id="${escapeHtml(row.productId || '')}" title="复制商品 ID">复制 ID</button></td>
       </tr>`;
     };
     const cardHtml = (row) => {
@@ -3000,15 +3007,46 @@
     document.addEventListener('click', (event) => {
       const target = event.target && typeof event.target.closest === 'function' ? event.target : null;
       if (!target) return;
+      // ★ 图片轮播：对齐 Shopee 详情的 1/N 主图 + 缩略图网格。
+      const galleryBtn = target.closest('[data-tk-gallery-step], [data-tk-gallery-index]');
+      if (galleryBtn) {
+        const shell = galleryBtn.closest('.product-detail-gallery');
+        if (shell) {
+          const hero = shell.querySelector('.product-detail-hero img');
+          const counter = shell.querySelector('[data-tk-gallery-counter]');
+          const thumbs = [...shell.querySelectorAll('[data-tk-gallery-index]')];
+          const total = thumbs.length;
+          if (hero && total) {
+            const current = Number(counter && counter.dataset.tkGalleryCounter) || 0;
+            const step = galleryBtn.dataset.tkGalleryStep ? Number(galleryBtn.dataset.tkGalleryStep) : 0;
+            const index = galleryBtn.dataset.tkGalleryIndex !== undefined
+              ? Number(galleryBtn.dataset.tkGalleryIndex)
+              : (current + step + total) % total;
+            const next = ((index % total) + total) % total;
+            const url = thumbs[next] && thumbs[next].dataset.tkGalleryUrl;
+            if (url) {
+              hero.setAttribute('src', url);
+              const anchor = shell.querySelector('.product-detail-hero');
+              if (anchor) anchor.setAttribute('href', url);
+              if (counter) {
+                counter.dataset.tkGalleryCounter = String(next);
+                counter.textContent = `${next + 1} / ${total}`;
+              }
+              thumbs.forEach((t, i) => t.classList.toggle('active', i === next));
+            }
+          }
+        }
+        return;
+      }
       const tab = target.closest('[data-tk-detail-tab]');
       if (tab) {
         const tabId = tab.dataset.tkDetailTab;
-        document.querySelectorAll('[data-tk-detail-tab]').forEach((btn) => {
+        document.querySelectorAll('#tkProductDetailBody [data-tk-detail-tab]').forEach((btn) => {
           const on = btn === tab;
           btn.classList.toggle('active', on);
           btn.setAttribute('aria-selected', on ? 'true' : 'false');
         });
-        document.querySelectorAll('[data-tk-detail-panel]').forEach((panel) => {
+        document.querySelectorAll('#tkProductDetailBody [data-tk-detail-panel]').forEach((panel) => {
           panel.hidden = panel.dataset.tkDetailPanel !== tabId;
         });
         const panels = document.querySelector('#tkProductDetailBody .product-detail-tab-panels');
@@ -3027,7 +3065,7 @@
     });
   }
 
-  /** 打开 TikTok 商品详情：对齐 Shopee 全屏详情格式（标题区 + 左图右指标 + 页签）。 */
+  /** 打开 TikTok 商品详情：对齐 Shopee 全屏详情格式（标题区 + 左图右指标 + 7 页签）。 */
   function openTkProductDetail(productId) {
     bindTkDetailControls();
     const modal = document.querySelector('#tkProductDetailModal');
@@ -3047,43 +3085,60 @@
 
     const name = row.title || `商品 ${row.productId}`;
     const shopName = tkShopDisplayName();
-    const firstSku = (Array.isArray(row.skus) && row.skus[0] && (row.skus[0].sellerSku || row.skus[0].skuId)) || '';
+    const skus = Array.isArray(row.skus) ? row.skus : [];
+    const skuCount = Number(row.skuCount) || skus.length;
+    const firstSku = (skus[0] && (skus[0].sellerSku || skus[0].skuId)) || '';
     if (title) title.textContent = name;
     if (sub) {
       sub.innerHTML = `${shopName ? `${escapeHtml(shopName)} · ` : ''}商品 ID ${escapeHtml(String(row.productId || ''))}`
-        + `${firstSku ? ` · SKU ${escapeHtml(String(firstSku))}` : ''} ${tkStatusPill(row.status)}`;
+        + `${firstSku ? ` · SKU ${escapeHtml(String(firstSku))}系列` : ''} ${tkStatusPill(row.status)}`;
     }
 
-    // 主图（TikTok 商品接口只有一张主图，缩略图列也用它）。
+    // ★ 图集：productDetail.main_images 有多张（对齐 Shopee 的 1/N 轮播 + 缩略图网格 + 视频）。
     const imageUrl = /^https?:\/\//i.test(String(row.imageUrl || '')) ? row.imageUrl : '';
-    const gallery = imageUrl ? `
-      <div class="product-detail-gallery">
-        <a class="product-detail-hero" href="${escapeHtml(imageUrl)}" target="_blank" rel="noopener">
-          <img src="${escapeHtml(imageUrl)}" alt="" referrerpolicy="no-referrer" onerror="this.classList.add('content-thumb--empty');this.removeAttribute('src');">
+    const images = (Array.isArray(row.mainImages) && row.mainImages.length)
+      ? row.mainImages
+      : (imageUrl ? [{ url: imageUrl, thumbUrl: imageUrl }] : []);
+    const video = row.video;
+    const videoHtml = video && (video.url || video.coverUrl)
+      ? `<a class="product-detail-video" href="${escapeHtml(video.url || video.coverUrl)}" target="_blank" rel="noopener" title="商品视频">
+           ${video.coverUrl ? `<img src="${escapeHtml(video.coverUrl)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : ''}
+           <span>▶ 商品视频${video.format ? ` · ${escapeHtml(video.format.toUpperCase())}` : ''}</span>
+         </a>` : '';
+    const gallery = images.length ? `
+      <div class="product-detail-gallery product-detail-gallery--tk">
+        <a class="product-detail-hero" href="${escapeHtml(images[0].url || images[0].thumbUrl || '')}" target="_blank" rel="noopener">
+          <img src="${escapeHtml(images[0].url || images[0].thumbUrl || '')}" alt="" referrerpolicy="no-referrer" onerror="this.classList.add('content-thumb--empty');this.removeAttribute('src');">
         </a>
         <div class="product-detail-thumbs">
-          <button type="button" class="product-detail-thumb active" title="主图">
-            <img src="${escapeHtml(imageUrl)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.parentElement.classList.add('hidden');this.removeAttribute('src');">
-          </button>
+          ${images.map((img, i) => `<button type="button" class="product-detail-thumb${i === 0 ? ' active' : ''}" data-tk-gallery-index="${i}" data-tk-gallery-url="${escapeHtml(img.url || img.thumbUrl || '')}" title="第 ${i + 1} 张">
+            <img src="${escapeHtml(img.thumbUrl || img.url || '')}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.parentElement.classList.add('hidden');this.removeAttribute('src');">
+          </button>`).join('')}
         </div>
+        <div class="product-detail-nav">
+          <button type="button" class="product-detail-nav-btn" data-tk-gallery-step="-1" aria-label="上一张">◀</button>
+          <span data-tk-gallery-counter="0">1 / ${images.length}</span>
+          <button type="button" class="product-detail-nav-btn" data-tk-gallery-step="1" aria-label="下一张">▶</button>
+        </div>
+        ${videoHtml}
       </div>` : `<span class="product-detail-hero content-thumb--empty" style="grid-column:1;grid-row:1"></span>`;
 
-    // 关键指标卡（对齐 Shopee：价格区间/库存合计/商品评分/近7天销量/广告ROAS/规格数量）。
+    // ★ 关键指标卡：对齐 Shopee 六项（价格区间/库存合计/商品评分/近7天销量/广告ROAS/规格数量）。
     const priceText = productPriceLabel(row);
-    const skuCount = Number(row.skuCount) || (Array.isArray(row.skus) ? row.skus.length : 0);
-    // ★ 销量/GMV 来自 SKU 表现（店铺口径）；无数据时保持空态「—」。
+    const op = row.orderPerf && typeof row.orderPerf === 'object' ? row.orderPerf : {};
     const snapshotFacts = [
       tkDetailFact('价格区间', priceText),
       tkDetailFact('库存合计', escapeHtml(formatNumber(row.stockTotal))),
-      tkDetailFact('商品评分', '—'),
-      tkDetailFact('销量', isMissing(row.unitsSold) ? '—' : escapeHtml(formatNumber(row.unitsSold))),
-      tkDetailFact('GMV', formatMoney(row.gmvAmount, row.gmvCurrency)),
+      tkDetailFact('商品评分', '<span class="pm-muted">—</span>'),
+      tkDetailFact('近7天销量', isMissing(op.last7Units) ? '—' : escapeHtml(formatNumber(op.last7Units))),
+      tkDetailFact('广告 ROAS', '<span class="pm-muted">—</span>'),
       tkDetailFact('规格数量', escapeHtml(formatNumber(skuCount))),
     ].join('');
     const detailAlerts = [];
     if (!isMissing(row.stockTotal) && Number(row.stockTotal) === 0) detailAlerts.push('<span class="pm-badge pm-badge--danger">P0 缺货</span>');
-    if (row.hasDraft) detailAlerts.push('<span class="pm-badge pm-badge--warning">含草稿</span>');
+    if (row.hasDraft) detailAlerts.push('<span class="pm-badge pm-badge--warning">P1 含草稿</span>');
     if (row.isNotForSale) detailAlerts.push('<span class="pm-badge pm-badge--neutral">停售</span>');
+    if (isMissing(op.last7Units) || Number(op.last7Units) === 0) detailAlerts.push('<span class="pm-badge pm-badge--warning">P1 低销量</span>');
     const snapshot = `
       <div class="product-detail-snapshot">
         <div class="product-detail-snapshot-head">
@@ -3094,21 +3149,21 @@
         <div class="product-detail-alerts">${detailAlerts.length ? detailAlerts.join('') : '<span class="pm-badge pm-badge--success">暂无显著异常</span>'}</div>
       </div>`;
 
-    // 概览页签：基本信息（TikTok 商品接口 + 商品详情 + SKU 表现能拿到的字段）。
+    // ── 概览页签：基本信息（对齐 Shopee「商品档案完整字段」三列网格） ──────
     const categoryHtml = row.categoryName
       ? escapeHtml(row.categoryName)
       : (row.categoryId ? `类目 ${escapeHtml(String(row.categoryId))}` : '—');
+    const chainText = Array.isArray(row.categoryChainsFull) && row.categoryChainsFull.length
+      ? escapeHtml(row.categoryChainsFull.map(c => c.localName).filter(Boolean).join(' > ')) : '—';
     const salesRegions = Array.isArray(row.salesRegions) && row.salesRegions.length
       ? escapeHtml(row.salesRegions.join('、')) : '—';
     const productTags = Array.isArray(row.productTags) && row.productTags.length
       ? escapeHtml(row.productTags.join('、')) : '—';
-    // 包装重量 / 尺寸：{ value, unit } / { width, height, length, unit }。
-    const packageWeightHtml = row.packageWeight
-      ? `${escapeHtml(formatNumber(row.packageWeight.value))} ${escapeHtml(String(row.packageWeight.unit || ''))}`.trim() : '—';
-    const packageDimensionsHtml = row.packageDimensions
-      ? `${escapeHtml(formatNumber(row.packageDimensions.width))} × ${escapeHtml(formatNumber(row.packageDimensions.height))} × ${escapeHtml(formatNumber(row.packageDimensions.length))} ${escapeHtml(String(row.packageDimensions.unit || ''))}`.trim() : '—';
-    // 商品属性：[{ name, values: [] }]。
-    const attributesHtml = Array.isArray(row.attributes) && row.attributes.length
+    const weightText = (w) => w && isMissing(w.value) === false
+      ? `${escapeHtml(formatNumber(w.value))} ${escapeHtml(String(w.unit || ''))}`.trim() : '—';
+    const dimText = (d) => d
+      ? `${escapeHtml(formatNumber(d.width))} × ${escapeHtml(formatNumber(d.height))} × ${escapeHtml(formatNumber(d.length))} ${escapeHtml(String(d.unit || ''))}`.trim() : '—';
+    const attributesText = (Array.isArray(row.attributes) && row.attributes.length)
       ? row.attributes.map(a => `${escapeHtml(a.name)}：${escapeHtml(a.values.length ? a.values.join('、') : '—')}`).join('<br>') : '—';
     const facts = [
       tkDetailFact('价格区间', priceText),
@@ -3116,70 +3171,205 @@
       tkDetailFact('规格数量', escapeHtml(formatNumber(skuCount))),
       tkDetailFact('品牌', row.brand ? escapeHtml(row.brand) : '—'),
       tkDetailFact('类目', categoryHtml),
+      tkDetailFact('类目路径', chainText),
       tkDetailFact('商品状态', tkStatusPill(row.status)),
       tkDetailFact('审核状态', row.auditStatus ? escapeHtml(String(row.auditStatus)) : '—'),
+      tkDetailFact('是否多规格', skuCount > 1 ? '是' : '否'),
+      tkDetailFact('是否二手', row.isPreOwned ? '是' : '否'),
+      tkDetailFact('货到付款(COD)', row.isCodAllowed ? '支持' : '不支持'),
       tkDetailFact('销售地区', salesRegions),
       tkDetailFact('商品标签', productTags),
       tkDetailFact('销售形式', row.sellingFormat ? escapeHtml(String(row.sellingFormat)) : '—'),
-      tkDetailFact('包装重量', packageWeightHtml),
-      tkDetailFact('包装尺寸', packageDimensionsHtml),
-      tkDetailFact('销量', isMissing(row.unitsSold) ? '—' : escapeHtml(formatNumber(row.unitsSold))),
-      tkDetailFact('GMV', formatMoney(row.gmvAmount, row.gmvCurrency)),
-      tkDetailFact('订单数', isMissing(row.skuOrders) ? '—' : escapeHtml(formatNumber(row.skuOrders))),
+      tkDetailFact('包装重量', weightText(row.packageWeight)),
+      tkDetailFact('包装尺寸', dimText(row.packageDimensions)),
+      tkDetailFact('尺码表', row.sizeCharts ? `${escapeHtml(formatNumber(row.sizeCharts))} 个` : '—'),
+      tkDetailFact('物流保险要求', row.shippingInsuranceRequirement ? escapeHtml(row.shippingInsuranceRequirement) : '—'),
+      tkDetailFact('预售支持', row.subscribeInfo && row.subscribeInfo.supportSubscribe ? '是' : '否'),
+      tkDetailFact('销量(店铺口径)', isMissing(row.unitsSold) ? '—' : escapeHtml(formatNumber(row.unitsSold))),
+      tkDetailFact('GMV(店铺口径)', formatMoney(row.gmvAmount, row.gmvCurrency || op.currency)),
+      tkDetailFact('SKU 订单数', isMissing(row.skuOrders) ? '—' : escapeHtml(formatNumber(row.skuOrders))),
       tkDetailFact('创建时间', row.createdAt ? escapeHtml(String(row.createdAt).slice(0, 19).replace('T', ' ')) : '—'),
       tkDetailFact('更新时间', row.updatedAt ? escapeHtml(String(row.updatedAt).slice(0, 19).replace('T', ' ')) : '—'),
       tkDetailFact('同步时间', row.syncedAt ? escapeHtml(String(row.syncedAt).slice(0, 19).replace('T', ' ')) : '—'),
     ].join('');
-    const attributesSection = Array.isArray(row.attributes) && row.attributes.length
-      ? `<section class="product-detail-section">
-          <h3>商品属性 <span class="content-meta">来自商品详情（productDetail）</span></h3>
-          <div class="product-detail-facts product-detail-facts--basic">${tkDetailFact('属性', attributesHtml)}</div>
-        </section>` : '';
+    const attributesSection = `
+      <section class="product-detail-section">
+        <h3>商品属性 <span class="content-meta">来自商品详情（productDetail.product_attributes）</span></h3>
+        <div class="product-detail-facts product-detail-facts--basic">${tkDetailFact('属性', attributesText)}</div>
+      </section>`;
     const overviewSection = `
       <section class="product-detail-section">
-        <h3>基本信息 <span class="content-meta">TikTok 商品档案字段（Product Basic + 商品详情）</span></h3>
+        <h3>基本信息 <span class="content-meta">商品档案完整字段（Product Basic + productDetail）</span></h3>
         <div class="product-detail-facts product-detail-facts--basic">${facts}</div>
       </section>${attributesSection}`;
 
-    // 规格与内容页签：SKU 明细表。
-    const skus = Array.isArray(row.skus) ? row.skus : [];
-    const skuRowsHtml = skus.length
-      ? skus.map((sku) => {
-          const skuCode = sku.sellerSku || sku.skuId || '—';
-          const stock = isMissing(sku.stock) ? '—' : formatNumber(sku.stock);
-          const price = isMissing(sku.price)
-            ? '—'
-            : `${formatNumber(sku.price)}${sku.currency && sku.currency !== 'UNKNOWN' ? ` ${escapeHtml(String(sku.currency))}` : ''}`;
-          return `<tr>
-            <td>${escapeHtml(String(sku.skuId || '—'))}</td>
-            <td>${escapeHtml(String(skuCode))}</td>
-            <td class="pm-num">${escapeHtml(price)}</td>
-            <td class="pm-num">${escapeHtml(stock)}</td>
-            <td>${escapeHtml(sku.status ? String(sku.status) : '—')}</td>
-          </tr>`;
-        }).join('')
-      : '<tr><td colspan="5" class="empty">暂无规格数据。</td></tr>';
-    const specsSection = `
+    // ── 经营表现页签：订单明细口径 + 店铺 SKU 表现口径 ─────────────────────
+    const perfFacts = [
+      tkDetailFact('近7天销量（件）', isMissing(op.last7Units) ? '—' : escapeHtml(formatNumber(op.last7Units))),
+      tkDetailFact('近7天订单数', isMissing(op.last7Orders) ? '—' : escapeHtml(formatNumber(op.last7Orders))),
+      tkDetailFact('近7天销售额', isMissing(op.last7Revenue) ? '—' : formatMoney(op.last7Revenue, op.currency || row.currency)),
+      tkDetailFact('累计销量（件）', isMissing(op.units) ? '—' : escapeHtml(formatNumber(op.units))),
+      tkDetailFact('累计订单数', isMissing(op.orders) ? '—' : escapeHtml(formatNumber(op.orders))),
+      tkDetailFact('累计销售额', isMissing(op.revenue) ? '—' : formatMoney(op.revenue, op.currency || row.currency)),
+      tkDetailFact('累计折扣金额', isMissing(op.discount) ? '—' : formatMoney(op.discount, op.currency || row.currency)),
+      tkDetailFact('最后下单日期', op.lastOrderDate ? escapeHtml(String(op.lastOrderDate).slice(0, 10)) : '—'),
+      tkDetailFact('店铺口径销量', isMissing(row.unitsSold) ? '—' : escapeHtml(formatNumber(row.unitsSold))),
+      tkDetailFact('店铺口径 GMV', formatMoney(row.gmvAmount, row.gmvCurrency)),
+      tkDetailFact('SKU 订单数', isMissing(row.skuOrders) ? '—' : escapeHtml(formatNumber(row.skuOrders))),
+      tkDetailFact('浏览量', '<span class="pm-muted">—</span>'),
+    ].join('');
+    const performanceSection = `
       <section class="product-detail-section">
-        <h3>规格与价格 <span class="content-meta">${escapeHtml(formatNumber(skuCount))} 个规格</span></h3>
+        <h3>经营表现 <span class="content-meta">近7天窗口按订单日期；累计口径来自 tiktok_order_items 明细聚合</span></h3>
+        <div class="product-detail-facts">${perfFacts}</div>
+        <p class="content-meta" style="margin-top:8px">订单明细口径与 shopSkuPerformance 店铺口径分开列示，不混加；TikTok 商品接口不返回点击数、浏览量、加购、转化率等漏斗指标，故显示「—」。</p>
+      </section>`;
+
+    // ── 广告投放页签：TikTok 广告数据为广告主/活动级，无商品级归因 ────────
+    const adsSection = `
+      <section class="product-detail-section">
+        <h3>广告投放 <span class="content-meta">商品级广告指标</span></h3>
+        <div class="product-detail-facts">
+          ${tkDetailFact('花费', '<span class="pm-muted">—</span>')}
+          ${tkDetailFact('GMV', '<span class="pm-muted">—</span>')}
+          ${tkDetailFact('ROAS', '<span class="pm-muted">—</span>')}
+          ${tkDetailFact('点击数', '<span class="pm-muted">—</span>')}
+        </div>
+        <p class="content-meta" style="margin-top:8px">TikTok Marketing API 返回的是广告主 / 广告活动 / 广告组级别的整合报表（tiktok_ads_daily、tiktok_ads_campaign_daily），<b>没有商品级广告归因字段</b>，无法把花费与 ROAS 落到单个商品，因此不做估算、不混加。</p>
+      </section>`;
+
+    // ── 营销活动页签：从商品级促销 + SKU promotions 汇总活动 ─────────────
+    const activityMap = new Map();
+    if (row.activityType || row.activityBegin || row.activityEnd) {
+      const key = `${row.activityType || ''}|${row.activityBegin || ''}|${row.activityEnd || ''}`;
+      activityMap.set(key, {
+        title: row.promoTitle || '商品活动',
+        type: row.activityType,
+        status: row.activityStatus,
+        begin: row.activityBegin,
+        end: row.activityEnd,
+        price: row.promoPrice,
+        currency: row.promoCurrency,
+        discount: row.promoDiscount,
+        scope: '商品级',
+      });
+    }
+    skus.forEach((sku) => (sku.promotions || []).forEach((p) => {
+      const key = `${p.activityType || ''}|${p.activityBegin || ''}|${p.activityEnd || ''}|${p.title || ''}`;
+      if (!activityMap.has(key)) {
+        activityMap.set(key, {
+          title: p.title || 'SKU 活动', type: p.activityType, status: p.activityStatus,
+          begin: p.activityBegin, end: p.activityEnd, price: p.promoPrice,
+          currency: p.promoCurrency, discount: p.discount, scope: `SKU ${sku.sellerSku || sku.skuId || ''}`,
+        });
+      }
+    }));
+    const activities = [...activityMap.values()];
+    const activityRows = activities.length
+      ? activities.map(a => `<tr>
+          <td>${escapeHtml(a.title || '—')}<small class="pm-muted">${escapeHtml(a.scope)}</small></td>
+          <td>${escapeHtml(a.type ? tkActivityTypeLabel(a.type) : '—')}</td>
+          <td>${escapeHtml(a.status || '—')}</td>
+          <td class="pm-num">${isMissing(a.price) ? '—' : formatMoney(a.price, a.currency || row.currency)}${Number(a.discount) > 0 ? `<small class="pm-muted">-${escapeHtml(formatNumber(a.discount))}%</small>` : ''}</td>
+          <td>${escapeHtml(day(a.begin) || '—')}</td>
+          <td>${escapeHtml(day(a.end) || '—')}</td>
+        </tr>`).join('')
+      : '<tr><td colspan="6" class="empty">该商品暂无已入库的促销活动数据。</td></tr>';
+    const campaignSection = `
+      <section class="product-detail-section">
+        <h3>营销活动 <span class="content-meta">${escapeHtml(formatNumber(activities.length))} 个活动 · 来自 promotionActivities / promotionActivityDetail</span></h3>
         <div class="table-wrap content-table-wrap product-detail-table-wrap">
           <table class="content-table pm-table product-detail-sku-table">
-            <thead><tr><th>SKU ID</th><th>卖家编码</th><th>价格</th><th>库存</th><th>状态</th></tr></thead>
-            <tbody>${skuRowsHtml}</tbody>
+            <thead><tr><th>活动</th><th>类型</th><th>状态</th><th>促销价</th><th>开始时间</th><th>结束时间</th></tr></thead>
+            <tbody>${activityRows}</tbody>
           </table>
         </div>
       </section>`;
 
+    // ── 联盟推广页签：TK 无商品级联盟计划 ────────────────────────────────
+    const affiliateSection = `
+      <section class="product-detail-section">
+        <h3>联盟推广 <span class="content-meta">联盟公开计划</span></h3>
+        <p class="content-meta">TikTok Shop 开放平台已入库的数据集里没有商品级联盟公开计划（open campaign）接口，达人 / 联盟商品维度数据当前为空，因此不展示活动 ID、佣金率与起止时间。</p>
+      </section>`;
+
+    // ── 规格与内容页签：规格与价格表 + 商品描述 + 描述图 ──────────────────
+    const skuRowsHtml = skus.length
+      ? skus.map((sku) => {
+          const specText = (sku.salesAttributes || []).length
+            ? sku.salesAttributes.map(a => [a.name, a.valueName].filter(Boolean).join(': ')).join(' / ')
+            : '默认规格';
+          const promos = sku.promotions || [];
+          const promoText = promos.length
+            ? promos.map(p => `${escapeHtml(tkActivityTypeLabel(p.activityType))}${!isMissing(p.promoPrice) ? ` ${formatMoney(p.promoPrice, p.promoCurrency || sku.currency)}` : ''}${Number(p.discount) > 0 ? ` (-${escapeHtml(formatNumber(p.discount))}%)` : ''}`).join('<br>')
+            : '—';
+          const activityEnd = promos.find(p => p.activityEnd);
+          const currency = sku.currency && sku.currency !== 'UNKNOWN' ? ` ${escapeHtml(String(sku.currency))}` : '';
+          const priceVal = isMissing(sku.price) ? '—' : `${formatNumber(sku.price)}${currency}`;
+          return `<tr>
+            <td>${escapeHtml(specText)}</td>
+            <td>${escapeHtml(String(sku.sellerSku || sku.skuId || '—'))}<small class="pm-muted">${escapeHtml(String(sku.skuId || ''))}</small></td>
+            <td>${escapeHtml(sku.status || '—')}</td>
+            <td>${promoText}</td>
+            <td>${row.subscribeInfo && row.subscribeInfo.supportSubscribe ? '是' : '否'}</td>
+            <td class="pm-num">${priceVal}</td>
+            <td class="pm-num">${!isMissing(sku.taxExclusivePrice) ? `${formatNumber(sku.taxExclusivePrice)}${currency}` : '—'}</td>
+            <td>${activityEnd ? escapeHtml(day(activityEnd.activityEnd) || '—') : '—'}</td>
+            <td class="pm-num">${isMissing(sku.stock) ? '—' : formatNumber(sku.stock)}</td>
+            <td>${sku.skuDimensions ? escapeHtml(dimText(sku.skuDimensions)) : '—'}</td>
+            <td>${sku.skuWeight ? escapeHtml(weightText(sku.skuWeight)) : '—'}</td>
+            <td>${sku.globalListingPolicy && sku.globalListingPolicy.inventoryType ? escapeHtml(sku.globalListingPolicy.inventoryType) : '—'}</td>
+          </tr>`;
+        }).join('')
+      : '<tr><td colspan="12" class="empty">暂无规格数据。</td></tr>';
+    const specsTableSection = `
+      <section class="product-detail-section">
+        <h3>规格与价格 <span class="content-meta">${escapeHtml(formatNumber(skuCount))} 个规格</span></h3>
+        <div class="table-wrap content-table-wrap product-detail-table-wrap">
+          <table class="content-table pm-table product-detail-sku-table">
+            <thead><tr><th>规格</th><th>SKU</th><th>状态</th><th>促销</th><th>预购</th><th>现价</th><th>原价划线</th><th>活动到期</th><th>库存</th><th>尺寸</th><th>重量</th><th>履约计划</th></tr></thead>
+            <tbody>${skuRowsHtml}</tbody>
+          </table>
+        </div>
+      </section>`;
+    const desc = row.description && typeof row.description === 'object' ? row.description : { text: '', images: [] };
+    const descImagesHtml = (desc.images || []).length
+      ? `<div class="product-detail-desc-images">${desc.images.map(u => `<a href="${escapeHtml(u)}" target="_blank" rel="noopener"><img src="${escapeHtml(u)}" alt="" loading="lazy" referrerpolicy="no-referrer"></a>`).join('')}</div>` : '';
+    const descSection = (desc.text || (desc.images || []).length) ? `
+      <section class="product-detail-section">
+        <h3>商品描述 <span class="content-meta">${escapeHtml(formatNumber((desc.images || []).length))} 张图 · 来自 productDetail.description</span></h3>
+        ${desc.text ? `<p class="product-detail-desc-text">${escapeHtml(desc.text)}</p>` : ''}
+        ${descImagesHtml}
+      </section>` : '';
+    const specsSection = specsTableSection + descSection;
+
+    // ── 商品评价页签：TK 商品接口不返回评分/评价 ──────────────────────────
+    const reviewsSection = `
+      <section class="product-detail-section">
+        <h3>商品评价 <span class="content-meta">官方商品评价数据</span></h3>
+        <div class="product-detail-facts">
+          ${tkDetailFact('平均评分', '<span class="pm-muted">—</span>')}
+          ${tkDetailFact('评价总数', '<span class="pm-muted">—</span>')}
+        </div>
+        <p class="content-meta" style="margin-top:8px">TikTok Shop 开放平台的商品接口（Product Basic / productDetail）不返回商品级平均评分与评价总数，已入库数据集里也没有商品评价接口，故显示「—」，不做第三方估算。</p>
+      </section>`;
+
     const detailTabs = [
       { id: 'overview', label: '概览', html: overviewSection },
+      { id: 'performance', label: '经营表现', html: performanceSection },
+      { id: 'ads', label: '广告投放', html: adsSection },
+      { id: 'campaigns', label: '营销活动', count: activities.length || null, html: campaignSection },
+      { id: 'affiliate', label: '联盟推广', html: affiliateSection },
       { id: 'specs', label: '规格与内容', count: skuCount, html: specsSection },
+      { id: 'reviews', label: '商品评价', html: reviewsSection },
     ];
+    const activeTabId = 'overview';
     const detailTabsNav = `
       <div class="content-tabs product-detail-tabs" role="tablist">
-        ${detailTabs.map(tab => `<button type="button" role="tab" class="content-tab${tab.id === 'overview' ? ' active' : ''}" aria-selected="${tab.id === 'overview'}" data-tk-detail-tab="${tab.id}">${escapeHtml(tab.label)}${tab.count ? `<span class="product-detail-tab-count">${escapeHtml(formatNumber(tab.count))}</span>` : ''}</button>`).join('')}
+        ${detailTabs.map(tab => `<button type="button" role="tab" class="content-tab${tab.id === activeTabId ? ' active' : ''}" aria-selected="${tab.id === activeTabId}" data-tk-detail-tab="${tab.id}">${escapeHtml(tab.label)}${tab.count ? `<span class="product-detail-tab-count">${escapeHtml(formatNumber(tab.count))}</span>` : ''}</button>`).join('')}
       </div>`;
     const detailPanels = detailTabs.map(tab => `
-      <div class="product-detail-tab-panel" role="tabpanel" data-tk-detail-panel="${tab.id}"${tab.id === 'overview' ? '' : ' hidden'}>${tab.html}</div>`).join('');
+      <div class="product-detail-tab-panel" role="tabpanel" data-tk-detail-panel="${tab.id}"${tab.id === activeTabId ? '' : ' hidden'}>${tab.html}</div>`).join('');
 
     body.innerHTML = `
       <div class="product-detail-overview-shell">
@@ -3188,7 +3378,7 @@
       </div>
       ${detailTabsNav}
       <div class="product-detail-tab-panels">${detailPanels}</div>
-      <p class="content-meta product-detail-foot">数据来自已入库的 TikTok 商品档案${row.syncedAt ? ` · 同步于 ${escapeHtml(String(row.syncedAt).slice(0, 16).replace('T', ' '))}` : ''} · 销量/广告/评分等维度 TikTok 商品接口（Product Basic）不返回</p>
+      <p class="content-meta product-detail-foot">数据来自已入库的 TikTok 商品档案（productDetail / promotionActivityDetail / tiktok_order_items）${row.syncedAt ? ` · 同步于 ${escapeHtml(String(row.syncedAt).slice(0, 16).replace('T', ' '))}` : ''} · 不实时调平台接口</p>
     `;
     modal.classList.remove('hidden');
   }

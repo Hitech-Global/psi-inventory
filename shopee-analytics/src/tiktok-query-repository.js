@@ -377,13 +377,60 @@ function mapCatalogRow(row) {
         title: entry.title ? String(entry.title) : null,
       };
     });
+    // ★ 规格销售属性：productDetail.skus[].sales_attributes = [{ id, name, value_id, value_name, sku_img }]。
+    //   虾皮详情「规格与价格」表的「规格」列用的就是它（如「รุ่น: M612-RGBPRO」）。
+    const salesAttributes = (Array.isArray(sku && sku.sales_attributes) ? sku.sales_attributes : [])
+      .map((attr) => {
+        if (!attr || typeof attr !== 'object') return null;
+        const img = attr.sku_img && typeof attr.sku_img === 'object' ? attr.sku_img : {};
+        const imgUrl = (Array.isArray(img.urls) ? img.urls : []).find(u => typeof u === 'string' && /^https?:\/\//i.test(u.trim()));
+        const thumbUrl = (Array.isArray(img.thumb_urls) ? img.thumb_urls : []).find(u => typeof u === 'string' && /^https?:\/\//i.test(u.trim()));
+        return {
+          name: attr.name ? String(attr.name) : null,
+          valueName: attr.value_name ? String(attr.value_name) : null,
+          valueId: attr.value_id ? String(attr.value_id) : null,
+          imageUrl: imgUrl ? imgUrl.trim() : null,
+          thumbUrl: thumbUrl ? thumbUrl.trim() : null,
+        };
+      })
+      .filter(attr => attr && (attr.name || attr.valueName));
+    const skuImg = (() => {
+      const img = sku && sku.sku_img && typeof sku.sku_img === 'object' ? sku.sku_img : null;
+      if (!img) return null;
+      const url = (Array.isArray(img.urls) ? img.urls : []).find(u => typeof u === 'string' && /^https?:\/\//i.test(u.trim()));
+      return url ? url.trim() : null;
+    })();
+    const skuWeight = (() => {
+      const w = sku && sku.sku_weight;
+      if (!w || typeof w !== 'object') return null;
+      const value = Number(w.value);
+      return Number.isFinite(value) ? { value, unit: w.unit ? String(w.unit) : null } : null;
+    })();
+    const skuDimensions = (() => {
+      const d = sku && sku.sku_dimensions;
+      if (!d || typeof d !== 'object') return null;
+      const nums = ['width', 'height', 'length'].map(k => Number(d[k]));
+      if (nums.some(n => !Number.isFinite(n))) return null;
+      return { width: nums[0], height: nums[1], length: nums[2], unit: d.unit ? String(d.unit) : null };
+    })();
     return {
       skuId,
       sellerSku: sku && sku.seller_sku ? String(sku.seller_sku) : null,
       price: Number.isFinite(price) ? price : null,
+      salePrice: priceObj.sale_price !== undefined && priceObj.sale_price !== null && priceObj.sale_price !== ''
+        ? Number(priceObj.sale_price) : null,
+      taxExclusivePrice: priceObj.tax_exclusive_price !== undefined && priceObj.tax_exclusive_price !== null && priceObj.tax_exclusive_price !== ''
+        ? Number(priceObj.tax_exclusive_price) : null,
       currency: priceObj.currency ? String(priceObj.currency) : fallbackCurrency,
       stock: stockParts.length ? stockParts.reduce((sum, value) => sum + value, 0) : null,
       status: sku && sku.status_info && sku.status_info.status ? String(sku.status_info.status) : null,
+      salesAttributes,
+      skuImg,
+      skuWeight,
+      skuDimensions,
+      globalListingPolicy: sku && sku.global_listing_policy && typeof sku.global_listing_policy === 'object'
+        ? { priceSync: sku.global_listing_policy.price_sync === true, inventoryType: sku.global_listing_policy.inventory_type ? String(sku.global_listing_policy.inventory_type) : null }
+        : null,
       promotions,
     };
   });
@@ -405,6 +452,68 @@ function mapCatalogRow(row) {
       return null;
     };
     return extract(detail.main_images) || extract(raw.main_images);
+  })();
+
+  // ★ 完整图集：productDetail.main_images = [{ uri, urls:[https...], thumb_urls:[https...], width, height }]。
+  //   虾皮详情弹窗的「1/N 轮播 + 缩略图网格」需要全部图片，不只是第一张。
+  const mainImages = (() => {
+    const list = Array.isArray(detail.main_images) && detail.main_images.length
+      ? detail.main_images
+      : (Array.isArray(raw.main_images) ? raw.main_images : []);
+    return list.map((image) => {
+      if (!image || typeof image !== 'object') return null;
+      const pick = (key) => (Array.isArray(image[key]) ? image[key] : [])
+        .find(u => typeof u === 'string' && /^https?:\/\//i.test(u.trim()));
+      const url = pick('urls');
+      const thumb = pick('thumb_urls');
+      if (!url && !thumb) return null;
+      return {
+        url: url ? url.trim() : null,
+        thumbUrl: thumb ? thumb.trim() : (url ? url.trim() : null),
+        uri: image.uri ? String(image.uri) : null,
+        width: Number.isFinite(Number(image.width)) ? Number(image.width) : null,
+        height: Number.isFinite(Number(image.height)) ? Number(image.height) : null,
+      };
+    }).filter(Boolean);
+  })();
+
+  // ★ 商品视频：productDetail.video = { id, url, cover_url, width, height, format, size }。
+  const video = (() => {
+    const v = detail.video && typeof detail.video === 'object' ? detail.video : null;
+    if (!v) return null;
+    const url = typeof v.url === 'string' && /^https?:\/\//i.test(v.url.trim()) ? v.url.trim() : null;
+    const cover = typeof v.cover_url === 'string' && /^https?:\/\//i.test(v.cover_url.trim()) ? v.cover_url.trim() : null;
+    if (!url && !cover) return null;
+    return {
+      url,
+      coverUrl: cover,
+      format: v.format ? String(v.format) : null,
+      width: Number.isFinite(Number(v.width)) ? Number(v.width) : null,
+      height: Number.isFinite(Number(v.height)) ? Number(v.height) : null,
+      size: Number.isFinite(Number(v.size)) ? Number(v.size) : null,
+    };
+  })();
+
+  // ★ 商品描述：productDetail.description 是 HTML 片段（含 <img src="..."> 描述图）。
+  //   虾皮详情「规格与内容」Tab 展示描述文字 + 描述图。这里同时抽出图片 URL 与纯文本。
+  const description = (() => {
+    const html = typeof detail.description === 'string' ? detail.description : '';
+    if (!html.trim()) return { html: '', text: '', images: [] };
+    const images = [];
+    const imgRe = /<img\b[^>]*\bsrc\s*=\s*["']([^"']+)["']/gi;
+    let match;
+    while ((match = imgRe.exec(html)) !== null) {
+      const src = match[1].trim();
+      if (/^https?:\/\//i.test(src)) images.push(src);
+    }
+    const text = html
+      .replace(/<img\b[^>]*>/gi, ' ')
+      .replace(/<br\s*\/?>/gi, '\n')
+      .replace(/<\/(p|div|li|h[1-6])>/gi, '\n')
+      .replace(/<[^>]+>/g, '')
+      .replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>')
+      .replace(/[ \t]+/g, ' ').replace(/\n{3,}/g, '\n\n').trim();
+    return { html, text, images };
   })();
 
   // ★ 品牌：productDetail.brand 是 { id, name }。
@@ -478,6 +587,26 @@ function mapCatalogRow(row) {
   const unitsSold = Number(skuPerf.units_sold);
   const skuOrders = Number(skuPerf.sku_orders);
 
+  // ★ 订单明细口径的商品经营表现（来自 tiktok_order_items 聚合，LEFT JOIN 进 orderPerfJson）。
+  //   与 shopSkuPerformance 的店铺口径互补：这里能给出订单数、折扣、近7天与最后下单日期。
+  const orderPerf = row.orderPerfJson && typeof row.orderPerfJson === 'object' ? row.orderPerfJson : {};
+  const numOrNull = (value) => {
+    if (value === null || value === undefined || value === '') return null;
+    const n = Number(value);
+    return Number.isFinite(n) ? n : null;
+  };
+  const orderPerfData = {
+    units: numOrNull(orderPerf.units),
+    orders: numOrNull(orderPerf.orders),
+    revenue: numOrNull(orderPerf.revenue),
+    discount: numOrNull(orderPerf.discount),
+    currency: orderPerf.currency ? String(orderPerf.currency) : null,
+    last7Units: numOrNull(orderPerf.last7_units),
+    last7Revenue: numOrNull(orderPerf.last7_revenue),
+    last7Orders: numOrNull(orderPerf.last7_orders),
+    lastOrderDate: orderPerf.last_order_date ? String(orderPerf.last_order_date) : null,
+  };
+
   // ★ 促销信息（来自 promotionActivityDetail 展开 + promotionActivities 关联，LEFT JOIN 聚合进 promoJson）。
   //   促销价取活动详情 products[] 里的 activity_price（对象 { amount/currency } 或 { value/currency }）。
   const promo = row.promoJson && typeof row.promoJson === 'object' ? row.promoJson : {};
@@ -511,6 +640,23 @@ function mapCatalogRow(row) {
     productId: String(row.productId),
     title: String(raw.title || row.productName || `商品 ${row.productId}`),
     imageUrl: firstImageUrl,
+    mainImages,
+    video,
+    description,
+    sizeCharts: Array.isArray(detail.size_charts) ? detail.size_charts.length : 0,
+    isCodAllowed: detail.is_cod_allowed === true,
+    isPreOwned: detail.is_pre_owned === true,
+    shippingInsuranceRequirement: detail.shipping_insurance_requirement ? String(detail.shipping_insurance_requirement) : null,
+    subscribeInfo: detail.subscribe_info && typeof detail.subscribe_info === 'object'
+      ? {
+          subscribeStatus: detail.subscribe_info.subscribe_status ? String(detail.subscribe_info.subscribe_status) : null,
+          supportSubscribe: detail.subscribe_info.support_subscribe === true,
+        }
+      : null,
+    categoryChainsFull: categoryChains.map((c) => c && typeof c === 'object'
+      ? { id: c.id != null ? String(c.id) : null, isLeaf: c.is_leaf === true, localName: c.local_name ? String(c.local_name) : null }
+      : null).filter(Boolean),
+    orderPerf: orderPerfData,
     status: String(raw.status || row.status || 'UNKNOWN').toUpperCase(),
     auditStatus: raw.audit && raw.audit.status ? String(raw.audit.status) : null,
     preApprovedReasons: raw.audit && Array.isArray(raw.audit.pre_approved_reasons)
@@ -837,7 +983,8 @@ class TikTokQueryRepository {
               pd.raw_json AS "detailJson",
               sp.perf_json AS "skuPerfJson",
               promo.promo_json AS "promoJson",
-              sku_promo.sku_promos AS "skuPromosJson"
+              sku_promo.sku_promos AS "skuPromosJson",
+              op.order_perf_json AS "orderPerfJson"
          FROM tiktok_products p
          LEFT JOIN tiktok_openapi_details pd
            ON pd.region_group = $1
@@ -948,6 +1095,42 @@ class TikTokQueryRepository {
          ) sku_promo
            ON sku_promo.shop_id = p.shop_id
           AND sku_promo.product_id = p.product_id::text
+         LEFT JOIN (
+           -- ★ 商品级经营表现：从订单明细 tiktok_order_items 按商品聚合（关联订单表拿日期/币种）。
+           --   对齐虾皮详情弹窗「经营表现」Tab：累计销量/销售额/订单数/折扣 + 近7天口径。
+           SELECT oi.shop_id,
+                  oi.product_id AS product_id,
+                  jsonb_build_object(
+                    -- quantity 列目前全为 NULL，按「一条 order item = 一件」计；
+                    -- 单件成交价优先取 raw_json.sale_price，回退 unit_price。
+                    'units', COUNT(*),
+                    'orders', COUNT(DISTINCT oi.order_id),
+                    'revenue', SUM(COALESCE(
+                      CASE WHEN oi.raw_json->>'sale_price' ~ '^[0-9]+(\.[0-9]+)?$' THEN (oi.raw_json->>'sale_price')::numeric END,
+                      oi.unit_price, 0)),
+                    'discount', SUM(
+                      COALESCE(CASE WHEN oi.raw_json->>'seller_discount' ~ '^[0-9]+(\.[0-9]+)?$' THEN (oi.raw_json->>'seller_discount')::numeric END, 0)
+                      + COALESCE(CASE WHEN oi.raw_json->>'platform_discount' ~ '^[0-9]+(\.[0-9]+)?$' THEN (oi.raw_json->>'platform_discount')::numeric END, 0)
+                      + COALESCE(oi.discount_amount, 0)),
+                    'currency', MIN(COALESCE(oi.raw_json->>'currency', o.currency)),
+                    'last7_units', COUNT(*) FILTER (WHERE o.order_date >= (CURRENT_DATE - INTERVAL '7 days')),
+                    'last7_revenue', SUM(COALESCE(
+                      CASE WHEN oi.raw_json->>'sale_price' ~ '^[0-9]+(\.[0-9]+)?$' THEN (oi.raw_json->>'sale_price')::numeric END,
+                      oi.unit_price, 0)) FILTER (WHERE o.order_date >= (CURRENT_DATE - INTERVAL '7 days')),
+                    'last7_orders', COUNT(DISTINCT oi.order_id) FILTER (WHERE o.order_date >= (CURRENT_DATE - INTERVAL '7 days')),
+                    'last_order_date', MAX(o.order_date)::text
+                  ) AS order_perf_json
+             FROM tiktok_order_items oi
+             LEFT JOIN tiktok_orders o
+               ON o.region_group = oi.region_group
+              AND o.shop_id = oi.shop_id
+              AND o.order_id = oi.order_id
+            WHERE oi.region_group = $1
+              AND oi.product_id IS NOT NULL AND oi.product_id <> ''
+            GROUP BY oi.shop_id, oi.product_id
+         ) op
+           ON op.shop_id = p.shop_id
+          AND op.product_id = p.product_id::text
         WHERE p.region_group = $1
           ${shopFilter}
         ORDER BY p.shop_id ASC,

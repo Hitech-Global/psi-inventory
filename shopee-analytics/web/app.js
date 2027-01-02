@@ -7057,6 +7057,16 @@ $('#funnelProductsGroupToggle')?.addEventListener('click', () => {
       ? event.target.closest('[data-tk-sku-detail]') : null;
     if (btn) window.TikTokUI?.openTkSkuDetail(btn.dataset.tkSkuDetail);
   });
+  // ★ 操作列「复制 ID」：对齐 Shopee 商品明细的多操作列。
+  document.addEventListener('click', (event) => {
+    const btn = event.target && typeof event.target.closest === 'function'
+      ? event.target.closest('[data-tk-copy-id]') : null;
+    if (!btn) return;
+    const id = btn.dataset.tkCopyId || '';
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(id).catch(() => {});
+    }
+  });
   // ★ SKU 明细弹窗关闭。
   $('#tkSkuDetailCloseBtn')?.addEventListener('click', () => window.TikTokUI?.closeTkSkuDetail());
   const tkSkuDetailModal = $('#tkSkuDetailModal');
