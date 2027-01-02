@@ -3298,6 +3298,7 @@
     const productPromo = (!isMissing(row.promoPrice) || row.activityBegin || row.activityEnd)
       ? {
           promoPrice: row.promoPrice,
+          promoPriceCny: row.promoPriceCny,
           promoCurrency: row.promoCurrency,
           discount: row.promoDiscount,
           activityType: row.activityType,
@@ -3305,6 +3306,19 @@
           activityEnd: row.activityEnd,
         }
       : null;
+    // ★ 促销价金额：有人民币换算值时跟随当前汇率口径（原币/人民币/双显示）；
+    //   没有换算值时退回原币，绝不把有值的促销价显示成「— 未配置汇率」。
+    const promoMoneyHtml = (p, fallbackCurrency) => {
+      if (isMissing(p.promoPrice)) return '<span class="pm-muted">—</span>';
+      const code = p.promoCurrency || fallbackCurrency;
+      const fx = window.FxUi;
+      const canFx = fx && typeof fx.money === 'function' && fx.mode() !== 'original'
+        && p.promoPriceCny !== undefined && p.promoPriceCny !== null
+        && Number.isFinite(Number(p.promoPriceCny));
+      return `<b>${canFx
+        ? fxMoneyHtml(p.promoPrice, code, p.promoPriceCny)
+        : escapeHtml(formatMoney(p.promoPrice, code))}</b>`;
+    };
     const skuRowsHtml = skus.length
       ? skus.map((sku) => {
           const specText = (sku.salesAttributes || []).length
@@ -3314,9 +3328,7 @@
           const promos = ownPromos.length ? ownPromos : (productPromo ? [productPromo] : []);
           const promoText = promos.length
             ? promos.map(p => {
-                const priceText = !isMissing(p.promoPrice)
-                  ? `<b>${fxMoneyHtml(p.promoPrice, p.promoCurrency || sku.currency, null)}</b>`
-                  : '<span class="pm-muted">—</span>';
+                const priceText = promoMoneyHtml(p, sku.currency || row.currency);
                 const typeTag = p.activityType
                   ? `<span class="pm-badge pm-badge--neutral">${escapeHtml(tkActivityTypeLabel(p.activityType))}</span>` : '';
                 const off = Number(p.discount);

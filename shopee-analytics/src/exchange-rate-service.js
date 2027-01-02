@@ -497,14 +497,28 @@ function attachTikTokCreatorsCny(result, rateMap) {
   return result;
 }
 
-/** TikTok 商品档案（/products/catalog）：售价区间与每个 SKU 的单价。 */
+/** TikTok 商品档案（/products/catalog）：售价区间、每个 SKU 的单价与促销价。 */
 function attachTikTokProductCatalogCny(result, rateMap) {
   const missing = new Set();
   for (const row of result.rows || []) {
     attachFieldsCny(row, ['priceMin', 'priceMax', 'price'], row.currency, rateMap, missing);
+    // ★ 促销价也要挂人民币口径：DIRECT_DISCOUNT 等活动的促销价是折扣算出来的，
+    //   漏掉这步时人民币/双显示模式会把它渲染成「— 未配置汇率」，看起来像促销价丢失。
+    attachFieldsCny(row, ['promoPrice'], row.promoCurrency || row.currency, rateMap, missing);
     for (const sku of row.skus || []) {
-      if (!('price' in sku)) continue;
-      sku.priceCny = convertToCny(sku.price, sku.currency || row.currency, rateMap, missing);
+      if ('price' in sku) {
+        sku.priceCny = convertToCny(sku.price, sku.currency || row.currency, rateMap, missing);
+      }
+      // SKU 级活动促销价同理（promotionActivityDetail 的 products[].skus[]）。
+      for (const promo of sku.promotions || []) {
+        if (!('promoPrice' in promo)) continue;
+        promo.promoPriceCny = convertToCny(
+          promo.promoPrice,
+          promo.promoCurrency || sku.currency || row.currency,
+          rateMap,
+          missing,
+        );
+      }
     }
   }
   result.fx = fxMeta(rateMap, missing);

@@ -124,18 +124,26 @@ test('健康 / 直播 / 达人：汇总、按天行与店铺表现都挂换算�
   assert.equal(creators.performance.creatorGmvCny, 0.5);
 });
 
-test('商品档案：售价区间与 SKU 单价都换算（SKU 用自己币种）', () => {
+test('商品档案：售价区间、SKU 单价与促销价都换算（SKU 用自己币种）', () => {
   const result = attachTikTokProductCatalogCny({
     rows: [{
       currency: 'IDR', priceMin: 1000, priceMax: 2000,
-      skus: [{ price: 1000, currency: 'IDR' }, { price: 50, currency: 'MYR' }, { price: null }],
+      promoPrice: 800, promoCurrency: 'IDR',
+      skus: [
+        { price: 1000, currency: 'IDR', promotions: [{ promoPrice: 500, promoCurrency: 'IDR' }] },
+        { price: 50, currency: 'MYR', promotions: [{ promoPrice: 40, promoCurrency: 'MYR' }] },
+        { price: null },
+      ],
     }],
   }, rates);
   const row = result.rows[0];
   assert.equal(row.priceMinCny, 0.5);
   assert.equal(row.priceMaxCny, 1);
+  assert.equal(row.promoPriceCny, 0.4, '商品级促销价（折扣算出来的）也要挂人民币口径');
   assert.equal(row.skus[0].priceCny, 0.5);
+  assert.equal(row.skus[0].promotions[0].promoPriceCny, 0.25, 'SKU 级促销价也要挂人民币口径');
   assert.equal(row.skus[1].priceCny, null);
+  assert.equal(row.skus[1].promotions[0].promoPriceCny, null);
   assert.ok(result.fx.missingCurrencies.includes('MYR'));
   assert.equal(row.skus[2].priceCny, null);
 });
