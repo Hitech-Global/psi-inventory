@@ -1,80 +1,85 @@
 # Production 部署指南
 
-> 复核时间：2026-11-01
-> 适用架构：`analytics.hitechanalysis.top` → Cloudflare → Tunnel → Hitech Windows 台式机
-> → Docker → Shopee Analytics（app `127.0.0.1:3090` / oauth `127.0.0.1:3091`）
+> 复核时间：2027-01-02
+> 适用架构：**Mac 本机（macOS + Docker Desktop）** → Docker Compose → Shopee Analytics
+> （app `127.0.0.1:3090` / oauth `127.0.0.1:3091` / edge `127.0.0.1:3095`）
+
+> ⚠️ **本机就是生产机。** 仓库里曾出现过 Windows 台式机 / Render / 远程服务器等旧方案，
+> 均已废弃。以本文件与 `deploy/desktop/runtime/deploy-gate.sh` 为准。
 
 ---
 
 ## 一、部署拓扑
 
 ```
-                    ┌─────────── Hitech Windows 台式机 ───────────┐
-                    │                                              │
- analytics.hitechanalysis.top ──Cloudflare──┐                   │
-                    │                         │                   │
-                    │                    Cloudflare Tunnel          │
-                    │                    (跑在台式机上)            │
-                    │                         │                   │
-                    └────────────────────────►│                   │
-                                              ▼                   │
-                                    127.0.0.1:3090  app 容器      │
- auth.hitechanalysis.top ───Cloudflare──►│                   │
-                                    127.0.0.1:3091  oauth 容器   │
-                                                              │
-                                    worker / ad-group-import-worker
-                                    postgres / ollama
+                         ┌──────────── Mac 本机（生产机）────────────┐
+                         │                                           │
+ analytics.hitechanalysis.top ──Cloudflare──►┐                       │
+                         │                    │                      │
+                         │              Cloudflare Tunnel             │
+                         │                    │                      │
+                         │                    ▼                      │
+                         │        127.0.0.1:3090  app 容器           │
+ auth.hitechanalysis.top ───Cloudflare──►    127.0.0.1:3091  oauth   │
+                         │                   127.0.0.1:3095  edge     │
+                         │                                           │
+                         │   worker / ad-group-import-worker          │
+                         │   postgres（无宿主端口）                    │
 ```
 
 **Cloudflare Tunnel 已正常运行，普通代码部署不要重新配置 Cloudflare。**
 
 ---
 
-## 二、部署分支
+## 二、部署分支与目录
 
 | 项 | 值 |
 |---|---|
 | 仓库 | `Hitech-Global/psi-inventory` |
-| 生产基线分支 | `fix/shopee-brand-portal-modern-oauth-20261027` |
-| 生产目录 | `D:\电商数据分析系统\psi-inventory-feishu-auth` |
-| 模块目录 | `D:\电商数据分析系统\psi-inventory-feishu-auth\shopee-analytics` |
-| Compose 文件 | `shopee-analytics\deploy\desktop\docker-compose.yml` |
+| 生产基线分支（mainline） | `fix/shopee-brand-portal-modern-oauth-20261027` |
+| 生产目录（Mac） | `/Users/martin/shopee/psi-inventory` |
+| 模块目录 | `/Users/martin/shopee/psi-inventory/shopee-analytics` |
+| Compose 文件 | `shopee-analytics/deploy/desktop/docker-compose.yml` |
+| 受控部署门禁 | `shopee-analytics/deploy/desktop/runtime/deploy-gate.sh` |
 
 ---
 
-## 三、部署方式
+## 三、★ 唯一受控部署入口：deploy-gate.sh
 
-### 方式 A：脚本（推荐）
+**所有生产部署必须走 `deploy-gate.sh`，禁止手工 `docker compose up -d --build` 或
+在临时 worktree 里对生产构建镜像。**
 
-```powershell
-cd D:\电商数据分析系统\psi-inventory-feishu-auth
-git pull origin fix/shopee-brand-portal-modern-oauth-20261027
-powershell -ExecutionPolicy Bypass -File shopee-analytics\deploy\deploy-analytics-windows.ps1
+```bash
+bash /Users/martin/shopee/psi-inventory/shopee-analytics/deploy/desktop/runtime/deploy-gate.sh
 ```
 
-脚本做六件事：
+`deploy-gate.sh` 做的事：
 
-1. 打印当前版本与分支
-2. **备份数据库**（用 compose 的 `schema` 容器做逻辑备份）
-3. 拉取代码（**工作区有已跟踪文件的本地改动时中止**，不覆盖）
-4. 打印拉取后的版本
-5. **重建并启动 `app` 与 `oauth` 容器**
-6. 探测四个路由（`/api/shopee-analytics/health`、`/connections`、`/connections.html`、`/app.js`）
+1. 只接受**已 push 到 mainline 分支的远端提交**（`--commit=<sha>` 会用
+   `git merge --is-ancestor` 校验；仅本地/仅分支未推送的提交会被拒绝）。
+2. 全局独占锁（`deploy-gate.lock`）串行化部署，自动部署 / 手工部署 / 健康守卫纠偏
+   不会互相踩容器。
+3. 在**独立干净临时 worktree** 中按目标提交构建，不受共享工作区脏文件或分支切换影响。
+4. 构建后跑 `schema` + `preflight`，重建 `app / oauth / worker / ad-group-import-worker`，
+   注入 `SHOPEE_SOURCE_COMMIT`。
+5. 健康检查 `3090 / 3091 / 3095`；失败自动回滚到上一版镜像。
 
-加 `-NoRestart` 可跳过重建。
+### 完整上线流程
 
-### 方式 B：手工
-
-```powershell
-cd D:\电商数据分析系统\psi-inventory-feishu-auth
-git pull origin fix/shopee-brand-portal-modern-oauth-20261027
-cd shopee-analytics\deploy\desktop
-docker compose --env-file runtime/.env up -d --build app oauth
+```
+本地分析需求
+  → 修改 shopee-analytics/
+  → 本地测试（node shopee-analytics/test/run-all.cjs）
+  → git commit
+  → git push origin fix/shopee-brand-portal-modern-oauth-20261027
+  → bash .../deploy/desktop/runtime/deploy-gate.sh
+  → 看 runtime/autodeploy.log 确认 SUCCESS
+  → 出问题 → 门禁自动回滚到上一版镜像
 ```
 
 ---
 
-## 四、★ 为什么必须 `--build`
+## 四、★ 为什么必须重建镜像（不是 git pull）
 
 `docker-compose.yml` 的 volumes 只挂配置目录：
 
@@ -84,57 +89,46 @@ oauth: volumes: ["./runtime:/runtime:ro"]
 ```
 
 **代码是打进镜像的，不是从仓库目录读的。** 因此 `git pull` 之后若不重建镜像，
-容器里仍是旧代码，线上看不到任何变化。
-
-> 这一点容易误判：源码直跑时 `git pull` 就能让前端生效（静态文件由应用直接托管），
-> 但生产跑在容器里，结论相反。
+容器里仍是旧代码，线上看不到任何变化。`deploy-gate.sh` 内部已处理重建，
+这也是它必须作为唯一入口的原因。
 
 ---
 
-## 五、完整上线流程（涉及数据库时）
+## 五、自动部署与健康守卫（当前状态）
 
-```
-本地分析需求
-  → 修改 shopee-analytics/
-  → 本地测试（node shopee-analytics/test/run-all.cjs）
-  → git commit
-  → push GitHub
-  → Production 机器 git pull
-  → 【涉及数据库修改时】先备份
-  → docker compose up -d --build
-  → Health Check
-  → 出问题 → git 回滚到上一个 commit → 重新 pull → 重新 build
-```
+| launchd 任务 | plist | 间隔 | 当前状态 |
+|---|---|---|---|
+| 自动部署 | `com.hitech.shopee-autodeploy.plist` | 300s | `Disabled=true`（未自动调度） |
+| 健康守卫 | `com.hitech.shopee-healthguard.plist` | 60s | `Disabled=true`（未自动调度） |
+| 稳定守卫 | `com.hitech.shopee-stability*.plist` | 60s | `Disabled=true`（未自动调度） |
 
-### 回滚
+> 这些 plist 目前 `Disabled=true`，**launchd 不会自动跑**。实际部署靠手动运行
+> `deploy-gate.sh`。若要恢复自动部署，需手动 `launchctl load` 对应 plist。
 
-```powershell
-cd D:\电商数据分析系统\psi-inventory-feishu-auth
-git log --oneline -5            # 找到要回滚到的 commit
-git revert <commit>             # 或 git reset --hard <commit>（仅在工作区干净时）
-git push origin fix/shopee-brand-portal-modern-oauth-20261027
-cd shopee-analytics\deploy\desktop
-docker compose --env-file runtime/.env up -d --build app oauth
-```
+关键脚本职责：
 
-回滚同样走 Git，Production 不保留任何未提交的改动。
+- **`deploy-gate.sh`** — 唯一受控部署入口（见第三节）。
+- **`mac-autodeploy.sh`** — 定时部署调度器，每轮只做一件事：把部署交给 deploy-gate。
+- **`healthguard.sh`** — 稳定性守卫。**只恢复当前容器/镜像，绝不自动部署/换分支/覆盖已发布版本。**
+  连续两次检查失败才动作；每服务 30 分钟最多恢复 2 次；数据库优先恢复。
+  还会检测版本漂移（运行非 mainline 或陈旧 commit 时纠正回 mainline）。
 
 ---
 
 ## 六、Health Check
 
-```powershell
+```bash
 # 容器状态
-cd D:\电商数据分析系统\psi-inventory-feishu-auth\shopee-analytics\deploy\desktop
-docker compose --env-file runtime/.env ps
+docker ps --format 'table {{.Names}}\t{{.Ports}}\t{{.Status}}'
 
-# 本机直连（绕过 Cloudflare）
-curl.exe http://127.0.0.1:3090/api/shopee-analytics/health
-curl.exe http://127.0.0.1:3091/health
+# 本机直连
+curl http://127.0.0.1:3090/api/shopee-analytics/health
+curl http://127.0.0.1:3091/health
+curl http://127.0.0.1:3095/api/shopee-analytics/health
 
 # 线上（经 Cloudflare + Tunnel）
-curl.exe https://analytics.hitechanalysis.top/api/shopee-analytics/health
-curl.exe https://auth.hitechanalysis.top/health
+curl https://analytics.hitechanalysis.top/api/shopee-analytics/health
+curl https://auth.hitechanalysis.top/health
 ```
 
 预期返回：
@@ -144,14 +138,25 @@ curl.exe https://auth.hitechanalysis.top/health
 {"ok":true,"module":"shopee-oauth","mode":"oauth-only"}
 ```
 
+### 确认线上版本
+
+```bash
+# 看容器环境变量里的 commit
+docker inspect shopee-analytics-app-1 \
+  --format '{{range .Config.Env}}{{println .}}{{end}}' | grep SHOPEE_SOURCE_COMMIT
+
+# 或看部署日志末尾
+tail -30 /Users/martin/shopee/psi-inventory/shopee-analytics/deploy/desktop/runtime/autodeploy.log
+```
+
 ### 排查顺序
 
 | 现象 | 先查 |
 |---|---|
 | 线上 502 | Cloudflare Tunnel 是否在跑；容器是否 running |
-| 本机 3090 不通 | `docker compose ps` 里 app 的状态与端口 |
+| 本机 3090 不通 | `docker ps` 里 app 的状态与端口 |
 | 本机通、线上不通 | Tunnel 进程与 ingress 配置 |
-| 本机通、线上是旧版本 | **忘了 `--build`** —— 最常见 |
+| 本机通、线上是旧版本 | **没走 deploy-gate / 忘了重建镜像** —— 最常见 |
 | 页面 404 但服务正常 | 路由没注册（确认运行的镜像版本） |
 
 ---
@@ -179,24 +184,11 @@ TikTok 有**两套完全独立的应用凭据**，不要混：
 | `TIKTOK_MARKETING_APP_ID` / `TIKTOK_MARKETING_APP_SECRET` | TikTok for Business（广告主授权） | `business-api.tiktok.com`，头 `Access-Token`，**不签名** |
 | `TIKTOK_MARKETING_REDIRECT_URL` | 广告授权的回调地址 | 必须与应用后台登记的完全一致 |
 
-**广告线的前置条件**（缺一不可，否则广告相关接口返回 503）：
-
-1. 在 [TikTok API for Business 开发者门户](https://business-api.tiktok.com/portal) 创建应用，
-   勾选 **Marketing API** 产品，申请报表读取相关权限；
-2. 提交审核通过（基础权限通常几个工作日，伙伴级更久）；
-3. 把 `TIKTOK_MARKETING_REDIRECT_URL` 登记为应用的回调地址；
-4. 在应用后台确认 App ID 与 Secret，填入 `runtime/.env`。
-
-**Marketing token 只有 24 小时**，所以它需要独立的刷新调度
-（`TikTokMarketingOAuthService.refreshExpiring`，提前 30 分钟刷新）。
-刷新用的是 `refresh_token`（有效期长得多），不是重新授权 ——
-但若 refresh_token 也失效了，就必须重新走授权流程。
-
 **Shopee Partner Key、access/refresh token、数据库口令、主密钥一律不进 Git、不进聊天记录。**
 
 ---
 
-## 八、本地开发
+## 八、本地开发（只读实例）
 
 ```bash
 # 起一个只读实例（用仓库自带的嵌入式 PostgreSQL，数据落 /tmp）
@@ -211,14 +203,27 @@ bash shopee-analytics/deploy/run-local.sh --check    # 只验证路由
 
 ---
 
-## 九、不适用于 Production 的脚本
+## 九、数据库直连（排查用）
+
+```bash
+docker exec shopee-analytics-postgres-1 psql -U shopee_analytics -d shopee_analytics
+```
+
+常用表：`tiktok_products`、`tiktok_openapi_details`（含 `promotionActivityDetail` /
+`promotionActivities` 等 dataset）。
+
+---
+
+## 十、不适用于 Production 的脚本
 
 以下脚本保留作参考，**不要用于生产**：
 
 | 脚本 | 为什么不用 |
 |---|---|
 | `deploy/deploy-analytics-web.sh` | 面向源码直跑；生产跑在容器里，必须重建镜像 |
-| `deploy/find-deploy-info.sh`、`deploy/get-deploy-info.sh` | 用来找源站 IP；隧道架构下没有源站 IP 这个概念 |
-| `.github/workflows/deploy-production.yml` | 基于 SSH 部署；Production 的 SSH 不对外暴露 |
+| `deploy/deploy-analytics-windows.ps1` | Windows 台式机旧方案，已废弃 |
+| `deploy/bootstrap-self-deploy.ps1` | Windows 自部署旧方案，已废弃 |
+| `.github/workflows/deploy-production.yml` | 基于 SSH 部署，已废弃 |
+| `deploy/find-deploy-info.sh`、`deploy/get-deploy-info.sh` | 找源站 IP；隧道架构下无源站 IP 概念 |
 
-生产只用 `deploy/deploy-analytics-windows.ps1`。
+生产只用 `deploy/desktop/runtime/deploy-gate.sh`。

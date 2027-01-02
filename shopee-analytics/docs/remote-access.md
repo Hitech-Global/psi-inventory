@@ -1,5 +1,10 @@
 # 远程接入 Production —— 当前状态与所需操作
 
+> ⚠️ **已废弃（2027-01-02 归档）**：本文记录的是 2026-11 时「生产机是 Windows 台式机、
+> 需要远程通道接入」的排查。**现状是生产机 = Mac 本机（Docker Desktop），
+> 唯一部署入口是 `deploy/desktop/runtime/deploy-gate.sh`，不再需要任何远程接入通道。**
+> 请以 `docs/production-deploy.md` 为准。以下内容仅作历史归档，勿据此操作。
+
 > 复核时间：2026-11-01 16:30
 > 结论：**通道机制已验证可用；唯一阻塞是 Desktop Commander 账号不匹配。**
 

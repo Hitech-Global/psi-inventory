@@ -1,5 +1,10 @@
 # 生产机「自部署」安装清单（一次性操作）
 
+> ⚠️ **已废弃（2027-01-02 归档）**：本文是 2026-12 时 Windows 台式机「自部署」的一次性安装清单。
+> **现状是生产机 = Mac 本机（Docker Desktop），唯一部署入口是
+> `deploy/desktop/runtime/deploy-gate.sh`**，下方 PowerShell 安装命令已全部作废。
+> 请以 `docs/production-deploy.md` 为准。以下内容仅作历史归档，勿据此操作。
+
 > ## ⚡ 最简路径：一条命令
 >
 > 在**生产机的管理员 PowerShell** 里执行这一行就够了：
