@@ -96,6 +96,55 @@ const sampleRows = [
   assert.strictEqual(first.stockTotal, 23, '库存应汇总各仓库 SKU 库存');
   assert.strictEqual(first.skus.length, 2);
 
+  // -------------------------------------------------------------------------
+  // 3.1 折扣促销价（DIRECT_DISCOUNT）：无固定 activity_price.amount，用原价 × (1-discount/100) 计算
+  // -------------------------------------------------------------------------
+  const discountRow = {
+    productId: 'P3', productName: 'Discounted Product', status: 'ACTIVATE', price: null, currency: 'MYR', skuCount: 1,
+    rawJson: {
+      id: 'P3', title: 'Discounted Product', status: 'ACTIVATE',
+      skus: [{ id: 'S3', seller_sku: 'DISC-1', price: { currency: 'MYR', tax_exclusive_price: '292' }, inventory: [{ quantity: 10 }] }],
+      update_time: 1783066900,
+    },
+    detailJson: {}, skuPerfJson: null, syncedAt: null,
+    // 商品级 DIRECT_DISCOUNT：promo_price 空，discount=50 → 促销价 292 * 0.5 = 146
+    promoJson: {
+      promo_price: null, promo_currency: 'MYR', discount: '50',
+      activity_type: 'DIRECT_DISCOUNT', activity_status: 'ONGOING',
+      begin_time: '1795161720', end_time: '1825066740', title: '折扣',
+    },
+    skuPromosJson: [],
+  };
+  const discountRepo = new TikTokQueryRepository({ pool: { query: async () => ({ rows: [discountRow] }) } });
+  const discountResult = await discountRepo.listProductCatalog({ regionGroup: 'ROW', shopId: '1' });
+  const discounted = discountResult.rows[0];
+  assert.strictEqual(discounted.promoPrice, 146, 'DIRECT_DISCOUNT 商品级促销价应为原价×(1-50%)=146');
+  assert.strictEqual(discounted.promoDiscount, 50, '折扣幅度应保留为 50');
+  assert.strictEqual(discounted.activityType, 'DIRECT_DISCOUNT', '活动类型应为 DIRECT_DISCOUNT');
+  assert.ok(discounted.activityBegin, '活动开始时间应存在');
+  assert.ok(discounted.activityEnd, '活动结束时间应存在');
+
+  // SKU 级 DIRECT_DISCOUNT：sku.discount=55 → 促销价 100 * 0.45 = 45
+  const skuDiscountRow = {
+    productId: 'P4', productName: 'Sku Discounted', status: 'ACTIVATE', price: null, currency: 'MYR', skuCount: 1,
+    rawJson: {
+      id: 'P4', title: 'Sku Discounted', status: 'ACTIVATE',
+      skus: [{ id: 'S4', seller_sku: 'SD-1', price: { currency: 'MYR', tax_exclusive_price: '100' }, inventory: [{ quantity: 5 }] }],
+      update_time: 1783066900,
+    },
+    detailJson: {}, skuPerfJson: null, promoJson: null, syncedAt: null,
+    skuPromosJson: [
+      { sku_id: 'S4', promo_price: null, promo_currency: 'MYR', discount: '55',
+        activity_type: 'DIRECT_DISCOUNT', activity_status: 'ONGOING',
+        begin_time: '1778760720', end_time: '1809173520', title: '折扣' },
+    ],
+  };
+  const skuDiscountRepo = new TikTokQueryRepository({ pool: { query: async () => ({ rows: [skuDiscountRow] }) } });
+  const skuDiscountResult = await skuDiscountRepo.listProductCatalog({ regionGroup: 'ROW', shopId: '1' });
+  const skuDiscounted = skuDiscountResult.rows[0].skus[0].promotions[0];
+  assert.strictEqual(skuDiscounted.promoPrice, 45, 'DIRECT_DISCOUNT SKU 级促销价应为原价×(1-55%)=45');
+  assert.strictEqual(skuDiscounted.discount, 55, 'SKU 折扣幅度应保留为 55');
+
   const draftOnly = await repo.listProductCatalog({ regionGroup: 'ROW', shopId: '1', status: 'draft' });
   assert.strictEqual(draftOnly.total, 1, '按状态筛选应只留在草稿');
   const bySku = await repo.listProductCatalog({ regionGroup: 'ROW', shopId: '1', query: 'rd-m933' });

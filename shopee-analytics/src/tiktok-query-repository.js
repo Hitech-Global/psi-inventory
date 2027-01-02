@@ -351,17 +351,25 @@ function mapCatalogRow(row) {
       .filter(value => Number.isFinite(value));
     const skuId = sku && sku.id ? String(sku.id) : null;
     // 该 SKU 参加的活动（可能多个），归一化为 { promoPrice, promoCurrency, discount, activityType, activityStatus, activityBegin, activityEnd, title }
+    // ★ DIRECT_DISCOUNT（直接折扣）活动没有固定促销价 activity_price.amount，而是 discount 百分比，
+    //   促销价 = 原价 × (1 - discount/100)。这里在映射阶段就把它算成 promoPrice，前端无需再算。
     const promotions = (skuPromoMap.get(skuId) || []).map((entry) => {
       const promoPriceRaw = entry.promo_price;
-      const promoPrice = (promoPriceRaw === null || promoPriceRaw === undefined || promoPriceRaw === '')
+      const fixedPromoPrice = (promoPriceRaw === null || promoPriceRaw === undefined || promoPriceRaw === '')
         ? null
         : (Number.isFinite(Number(promoPriceRaw)) ? Number(promoPriceRaw) : null);
+      const discountValue = (entry.discount === null || entry.discount === undefined || entry.discount === '')
+        ? null
+        : (Number.isFinite(Number(entry.discount)) ? Number(entry.discount) : null);
+      // 折扣促销价：原价 × (1 - discount/100)，仅在「无固定促销价 + 有折扣 + 原价有效」时启用。
+      const computedPromoPrice = (fixedPromoPrice === null && discountValue !== null && discountValue >= 0 && discountValue <= 100 && Number.isFinite(price))
+        ? Number((price * (1 - discountValue / 100)).toFixed(2))
+        : null;
+      const promoPrice = fixedPromoPrice !== null ? fixedPromoPrice : computedPromoPrice;
       return {
         promoPrice,
         promoCurrency: entry.promo_currency ? String(entry.promo_currency) : null,
-        discount: (entry.discount === null || entry.discount === undefined || entry.discount === '')
-          ? null
-          : (Number.isFinite(Number(entry.discount)) ? Number(entry.discount) : null),
+        discount: discountValue,
         activityType: entry.activity_type ? String(entry.activity_type) : null,
         activityStatus: entry.activity_status ? String(entry.activity_status) : null,
         activityBegin: entry.begin_time ? toIsoFromUnix(entry.begin_time) : null,
@@ -473,7 +481,7 @@ function mapCatalogRow(row) {
   // ★ 促销信息（来自 promotionActivityDetail 展开 + promotionActivities 关联，LEFT JOIN 聚合进 promoJson）。
   //   促销价取活动详情 products[] 里的 activity_price（对象 { amount/currency } 或 { value/currency }）。
   const promo = row.promoJson && typeof row.promoJson === 'object' ? row.promoJson : {};
-  const promoPrice = (() => {
+  const fixedPromoPrice = (() => {
     const ap = promo.promo_price;
     if (ap === null || ap === undefined || ap === '') return null;
     const n = Number(ap);
@@ -486,6 +494,13 @@ function mapCatalogRow(row) {
     const n = Number(d);
     return Number.isFinite(n) ? n : null;
   })();
+  // ★ DIRECT_DISCOUNT 商品级促销：无固定促销价，用商品最低原价 × (1 - discount/100) 计算。
+  const basePrice = prices.length ? Math.min(...prices) : null;
+  const promoPrice = fixedPromoPrice !== null
+    ? fixedPromoPrice
+    : (promoDiscount !== null && promoDiscount >= 0 && promoDiscount <= 100 && Number.isFinite(basePrice)
+        ? Number((basePrice * (1 - promoDiscount / 100)).toFixed(2))
+        : null);
   const activityBegin = toIsoFromUnix(promo.begin_time);
   const activityEnd = toIsoFromUnix(promo.end_time);
   const activityType = promo.activity_type ? String(promo.activity_type) : null;
@@ -862,7 +877,10 @@ class TikTokQueryRepository {
                       NULLIF(prd->'activity_price'->>'currency', ''),
                       NULLIF(prd->'skus'->0->'activity_price'->>'currency', '')
                     )),
-                    'discount', MIN(NULLIF(prd->>'discount', '')),
+                    'discount', MIN(COALESCE(
+                      NULLIF(prd->>'discount', ''),
+                      NULLIF(prd->'skus'->0->>'discount', '')
+                    )),
                     'activity_type', MIN(pa.raw_json->>'activity_type'),
                     'activity_status', MIN(pa.raw_json->>'status'),
                     'begin_time', MIN(pa.raw_json->>'begin_time'),
@@ -899,7 +917,10 @@ class TikTokQueryRepository {
                           NULLIF(sku->'activity_price'->>'value', '')
                         ),
                         'promo_currency', NULLIF(sku->'activity_price'->>'currency', ''),
-                        'discount', NULLIF(prd->>'discount', ''),
+                        'discount', COALESCE(
+                          NULLIF(sku->>'discount', ''),
+                          NULLIF(prd->>'discount', '')
+                        ),
                         'activity_type', pa.raw_json->>'activity_type',
                         'activity_status', pa.raw_json->>'status',
                         'begin_time', pa.raw_json->>'begin_time',

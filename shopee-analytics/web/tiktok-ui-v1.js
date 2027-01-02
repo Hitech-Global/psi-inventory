@@ -3278,13 +3278,17 @@
           const promoPrice = isMissing(p.promoPrice)
             ? '<span class="pm-muted">—</span>'
             : `<b>${fxMoneyHtml(p.promoPrice, p.promoCurrency || row.currency, null)}</b>`;
+          const off = Number(p.discount);
+          const discountTag = Number.isFinite(off) && off > 0
+            ? `<small class="pm-muted">-${off}%</small>`
+            : '';
           const typeTag = p.activityType
             ? `<span class="pm-badge pm-badge--neutral">${escapeHtml(tkActivityTypeLabel(p.activityType))}</span>`
             : '';
           const period = (p.activityBegin || p.activityEnd)
             ? `<small>${escapeHtml(day(p.activityBegin) || '—')} ~ ${escapeHtml(day(p.activityEnd) || '—')}</small>`
             : '<small class="pm-muted">起止时间 —</small>';
-          return `<div class="pm-sku-promo-line">${typeTag}${promoPrice}${period}</div>`;
+          return `<div class="pm-sku-promo-line">${typeTag}${promoPrice}${discountTag}${period}</div>`;
         }).join('');
       }
 
