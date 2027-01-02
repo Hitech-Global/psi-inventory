@@ -321,6 +321,72 @@ async function json(url, options = {}) {
 }
 
 /**
+ * 高延迟公网链路提速：请求级去重 + 短 TTL 缓存。
+ * 仅缓存只读分析 GET 接口；同步任务、健康检查、鉴权、导入预览类接口一律不缓存。
+ * 同一 URL 的并发请求合并为一次网络往返，避免多个视图函数重复取同一份数据。
+ */
+const JSON_CACHE_TTL_MS = 20000;
+const jsonResultCache = new Map();
+const inflightJsonRequests = new Map();
+const NON_CACHEABLE_JSON = /\/data\/sync-jobs|\/health|auth|login|oauth|token|preview|confirm|import|refresh|force/i;
+function cacheableJsonUrl(url) {
+  return typeof url === 'string'
+    && url.startsWith('/api/shopee-analytics/')
+    && !NON_CACHEABLE_JSON.test(url);
+}
+function cloneCachedJson(value) {
+  if (value === null || typeof value !== 'object') return value;
+  try {
+    return typeof structuredClone === 'function' ? structuredClone(value) : JSON.parse(JSON.stringify(value));
+  } catch { return value; }
+}
+async function jsonCached(url, options = {}) {
+  if (!cacheableJsonUrl(url) || options.cache === false) return json(url, options);
+  const hit = jsonResultCache.get(url);
+  if (hit && Date.now() - hit.at < JSON_CACHE_TTL_MS) return cloneCachedJson(hit.value);
+  if (inflightJsonRequests.has(url)) return cloneCachedJson(await inflightJsonRequests.get(url));
+  const task = json(url, options).then(value => {
+    jsonResultCache.set(url, { at: Date.now(), value });
+    return value;
+  }).finally(() => inflightJsonRequests.delete(url));
+  inflightJsonRequests.set(url, task);
+  return cloneCachedJson(await task);
+}
+
+/**
+ * 视图级短时缓存：导航切回 45 秒内的同一视图（且筛选 / 店铺未变）时直接复用已渲染内容，
+ * 实现 0 网络往返秒切；刷新按钮、筛选变化、数据同步仍会强制重新取数并更新缓存。
+ */
+const VIEW_CACHE_TTL_MS = 45000;
+const viewDataCache = new Map();
+function viewCacheKey(view) {
+  const relevant = {};
+  for (const [k, v] of Object.entries(state)) {
+    if (['view', 'loading', 'shops', 'tiktokShops', 'lastErpData', 'dataSources'].includes(k)) continue;
+    if (typeof v === 'string' || typeof v === 'number' || typeof v === 'boolean') relevant[k] = v;
+  }
+  relevant.startDate = $('#startDate')?.value || '';
+  relevant.endDate = $('#endDate')?.value || '';
+  relevant.countryFilter = $('#countryFilter')?.value || '';
+  relevant.brandFilter = $('#brandFilter')?.value || '';
+  relevant.shopSelect = $('#shopSelect')?.value || '';
+  return JSON.stringify([view, relevant]);
+}
+function viewCacheValid(view) {
+  const hit = viewDataCache.get(viewCacheKey(view));
+  return Boolean(hit && Date.now() - hit.at < VIEW_CACHE_TTL_MS);
+}
+function viewCacheRemember(key, ok) {
+  if (ok) viewDataCache.set(key, { at: Date.now() });
+  else viewDataCache.delete(key);
+}
+function viewCacheHitOrClear(allowCache) {
+  if (allowCache && viewCacheValid(state.view)) return true;
+  if (!allowCache) jsonResultCache.clear();
+  return false;
+}
+
+/**
  * 网关瞬时错误判定 —— 公网隧道抖动（Cloudflare 几秒断连）时的 502/503/504、
  * 以及浏览器报告的网络错误。这类错误过一会儿就能恢复，不是业务失败。
  */
@@ -375,7 +441,7 @@ async function checkHealth() {
   try {
     // ★ 公网隧道偶发 502 / 响应截断时，不能因为一次失败就把徽章永久标红：
     //   先做瞬时错误重试，成功后自动清掉后台自愈轮询。
-    const health = await json('/api/shopee-analytics/health', {
+    const health = await jsonCached('/api/shopee-analytics/health', {
       attempts: 4,
       retryDelaysMs: [300, 800, 1500],
     });
@@ -546,7 +612,7 @@ function renderTikTokTopShopOptions({ preserve = true } = {}) {
 }
 
 async function loadShopDirectory() {
-  const data = await json('/api/shopee-analytics/shops');
+  const data = await jsonCached('/api/shopee-analytics/shops');
   state.shops = data.shops || [];
   state.countries = data.countries || [];
   state.brands = data.brands || [];
@@ -559,12 +625,15 @@ async function loadShopDirectory() {
   }
 }
 
-function releaseHiddenHeavyViews(nextView) {
-  if (nextView !== 'ads' || $('#view-ads')?.classList.contains('hidden')) {
+function releaseHiddenHeavyViews(nextView, prevView) {
+  // 命中视图短时缓存时保留隐藏表格的 DOM，切回即可秒显；缓存过期再释放内存。
+  const keepAds = prevView === 'ads' && viewCacheValid('ads');
+  const keepErp = prevView === 'erp' && viewCacheValid('erp');
+  if (!keepAds && (nextView !== 'ads' || $('#view-ads')?.classList.contains('hidden'))) {
     const manual = $('#manualAdRows'); if (manual) manual.innerHTML = '';
     const auto = $('#autoAdRows'); if (auto) auto.innerHTML = '';
   }
-  if (nextView !== 'erp' || $('#view-erp')?.classList.contains('hidden')) {
+  if (!keepErp && (nextView !== 'erp' || $('#view-erp')?.classList.contains('hidden'))) {
     const discounts = $('#erpDiscountRows'); if (discounts) discounts.innerHTML = '';
     const vouchers = $('#erpVoucherRows'); if (vouchers) vouchers.innerHTML = '';
   }
@@ -574,7 +643,8 @@ function switchView(view) {
   // ★ 侧边栏「流量诊断」是「广告诊断 / 流量漏斗 / 店铺诊断」三个页签的入口。
   //   点击它默认打开「广告诊断」页签；真正的 state.view 仍是 ads / funnel / store。
   if (view === 'traffic') view = 'ads';
-  releaseHiddenHeavyViews(view);
+  const prevView = state.view;
+  releaseHiddenHeavyViews(view, prevView);
   state.view = view;
   document.body.dataset.view = view;
   const globalFilter = document.querySelector('.app-main > .filter-card.multi-filter');
@@ -615,7 +685,7 @@ function switchView(view) {
     if (window.ShopeePlatformConnections?.open) openPlatform();
     else lazyLoadScript('/platform-connections-ui-v1.js?v=20261225-platform-connections-v23').then(openPlatform);
   }
-  loadCurrentView();
+  loadCurrentView({ allowCache: true });
   if (!isTikTokView(view)) document.querySelector('#tiktokFreshnessBar')?.classList.add('hidden');
   // ★ 告诉别的模块「切页了」——
   //   有些表是按页读的（访客数据的导入历史就在数据状态页里），
@@ -896,7 +966,7 @@ async function loadPortfolio() {
   if (filters.brand) params.set('brand', filters.brand);
   if (filters.shopId) params.set('shop_ids', String(filters.shopId));
 
-  const data = await json(`/api/shopee-analytics/overview?${params}`);
+  const data = await jsonCached(`/api/shopee-analytics/overview?${params}`);
   renderPortfolio(data);
 }
 
@@ -1177,7 +1247,7 @@ async function loadStoreDetail() {
     start_date: filters.startDate,
     end_date: filters.endDate,
   });
-  const data = await json(`/api/shopee-analytics/shops/${shop.shopId}/detail?${params}`);
+  const data = await jsonCached(`/api/shopee-analytics/shops/${shop.shopId}/detail?${params}`);
   renderStoreDetail(data);
 }
 
@@ -1246,7 +1316,7 @@ async function loadGmvMaxCampaigns() {
     start_date: filters.startDate,
     end_date: filters.endDate,
   });
-  const data = await json(`/api/shopee-analytics/campaigns?${params}`);
+  const data = await jsonCached(`/api/shopee-analytics/campaigns?${params}`);
   renderCampaigns(data, shop);
 }
 
@@ -1269,7 +1339,7 @@ async function loadFunnel() {
     if (filters.country) params.set('country', filters.country);
     if (filters.brand) params.set('brand', filters.brand);
   }
-  const data = await json(`/api/shopee-analytics/funnel?${params}`);
+  const data = await jsonCached(`/api/shopee-analytics/funnel?${params}`);
   window.ShopeeFunnel?.render(data);
 
   // What the products drew is asked for separately, and asked for
@@ -1283,7 +1353,7 @@ async function loadFunnel() {
       window.ShopeeFunnel?.renderProducts(null);
       return;
     }
-    const products = await json(
+    const products = await jsonCached(
       `/api/shopee-analytics/product-traffic?shop_ids=${encodeURIComponent(shopIds)}&limit=300`
       + `${productGroupMode === 'parent' ? '&by_parent=1' : ''}`,
     );
@@ -1326,7 +1396,7 @@ async function loadOrders() {
     if (filters.country) params.set('country', filters.country);
     if (filters.brand) params.set('brand', filters.brand);
   }
-  const data = await json(`/api/shopee-analytics/orders/summary?${params}`);
+  const data = await jsonCached(`/api/shopee-analytics/orders/summary?${params}`);
   window.ShopeeOrders?.render(data);
   await window.ShopeeOrders?.loadList();
   // 趋势 KPI 与地区分布是另外两个接口 —— 失败各自提示，不拖垮订单表。
@@ -1442,7 +1512,7 @@ async function loadShopContent(options = {}) {
   const primaryOptions = { attempts: 5, retryDelaysMs: [300, 800, 2000, 4000] };
   const backgroundOptions = { attempts: 3, retryDelaysMs: [300, 1000] };
   const fetchSection = async (section, requestOptions) => {
-    const data = await json(urlFor(section), requestOptions);
+    const data = await jsonCached(urlFor(section), requestOptions);
     if (seq !== shopContentRequestSeq) return false;
     shopContentCache = mergeShopContent(shopContentCache, data);
     shopContentLoadedSections.add(section);
@@ -1509,7 +1579,7 @@ async function loadShopHealth() {
   const query = params.toString();
   try {
     window.ShopeeHealthDashboard?.setLoading?.(true);
-    const data = await json(`/api/shopee-analytics/shop-health${query ? `?${query}` : ''}`);
+    const data = await jsonCached(`/api/shopee-analytics/shop-health${query ? `?${query}` : ''}`);
     lastHealthData = data;
     window.ShopeeHealthDashboard?.render(data);
     // 从 ERP 跳过来时弹窗可能先于健康数据打开，到了就补一次类型计数 / 店名。
@@ -2063,7 +2133,7 @@ async function loadErpDetail(section) {
   state.error = null;
   renderErpSection(section);
   try {
-    const data = await json(`/api/shopee-analytics/erp-capability/details?${erpDetailParams(section).toString()}`);
+    const data = await jsonCached(`/api/shopee-analytics/erp-capability/details?${erpDetailParams(section).toString()}`);
     if (state.requestId !== requestId) return;
     state.rows = Array.isArray(data.rows) ? data.rows : [];
     state.total = Number(data.total) || 0;
@@ -2111,7 +2181,7 @@ async function loadErpCapability({ details = true } = {}) {
   erpItemsCache.clear();
   try {
     const query = erpFilterParams().toString();
-    const data = await json(`/api/shopee-analytics/erp-capability${query ? `?${query}` : ''}`);
+    const data = await jsonCached(`/api/shopee-analytics/erp-capability${query ? `?${query}` : ''}`);
     renderErpCapability(data);
     // 概览到了再按同一套筛选读两张明细；设置页只读概览，不生成隐藏的重型表格。
     if (details) await Promise.all(ERP_DETAIL_SECTIONS.map(section => loadErpDetail(section)));
@@ -2190,7 +2260,7 @@ async function loadShopeeCapabilityLimits() {
   const host = document.querySelector('#erpApplicationLimits');
   if (!host || host.querySelector('table')) return;
   try {
-    const data = await json('/api/shopee-analytics/erp-capability');
+    const data = await jsonCached('/api/shopee-analytics/erp-capability');
     renderShopeeApplicationLimits(data, data.capabilities || []);
   } catch (error) {
     host.innerHTML = `<div class="apps-note">应用类别读取失败：${escapeHtml(error && error.message ? error.message : error)}</div>`;
@@ -2488,7 +2558,7 @@ async function erpFetchItems(kind, shopId, targetId) {
   const key = `${kind}|${shopId}|${targetId}`;
   if (erpItemsCache.has(key)) return erpItemsCache.get(key);
   const params = new URLSearchParams({ kind, shop_id: String(shopId), id: String(targetId) });
-  const data = await json(`/api/shopee-analytics/erp-capability/items?${params.toString()}`);
+  const data = await jsonCached(`/api/shopee-analytics/erp-capability/items?${params.toString()}`);
   const items = Array.isArray(data.items) ? data.items : [];
   erpItemsCache.set(key, items);
   return items;
@@ -3148,7 +3218,7 @@ async function loadErpEventModal() {
   state.error = null;
   renderErpEventModal();
   try {
-    const data = await json(`/api/shopee-analytics/erp-capability/details?${erpEventModalParams().toString()}`);
+    const data = await jsonCached(`/api/shopee-analytics/erp-capability/details?${erpEventModalParams().toString()}`);
     if (state.requestId !== requestId) return;
     state.rows = Array.isArray(data.rows) ? data.rows : [];
     state.total = Number(data.total) || 0;
@@ -3219,7 +3289,7 @@ async function erpExportEventModal() {
       const params = erpEventModalParams();
       params.set('limit', String(pageSize));
       params.set('offset', String(offset));
-      const data = await json(`/api/shopee-analytics/erp-capability/details?${params.toString()}`);
+      const data = await jsonCached(`/api/shopee-analytics/erp-capability/details?${params.toString()}`);
       const batch = Array.isArray(data.rows) ? data.rows : [];
       total = Number(data.total) || 0;
       rows.push(...batch);
@@ -3330,7 +3400,7 @@ async function erpFetchAllForExport(section) {
     const params = erpDetailParams(section);
     params.set('limit', String(pageSize));
     params.set('offset', String(offset));
-    const data = await json(`/api/shopee-analytics/erp-capability/details?${params.toString()}`);
+    const data = await jsonCached(`/api/shopee-analytics/erp-capability/details?${params.toString()}`);
     const batch = Array.isArray(data.rows) ? data.rows : [];
     total = Number(data.total) || 0;
     rows.push(...batch);
@@ -3597,7 +3667,7 @@ function erpViewClick(event) {
  */
 async function loadTikTokShopList({ force = false } = {}) {
   if (!force && state.tiktokShops.length) return state.tiktokShops;
-  const list = await json('/api/shopee-analytics/tiktok/shops');
+  const list = await jsonCached('/api/shopee-analytics/tiktok/shops');
   const shops = list.shops || [];
   state.tiktokShops = shops;
 
@@ -3713,7 +3783,7 @@ async function refreshTikTokFreshness() {
   if (filters.startDate) params.set('start_date', filters.startDate);
   if (filters.endDate) params.set('end_date', filters.endDate);
   try {
-    const data = await json(`/api/shopee-analytics/tiktok/shops/${encodeURIComponent(state.tiktokShopId)}/overview?${params}`);
+    const data = await jsonCached(`/api/shopee-analytics/tiktok/shops/${encodeURIComponent(state.tiktokShopId)}/overview?${params}`);
     state.tiktokFreshness = {
       shopId: String(state.tiktokShopId),
       startDate: filters.startDate,
@@ -3781,10 +3851,10 @@ async function loadTikTokData() {
   tableIds.forEach(id => window.TikTokUI?.setTableState(id, 'loading', '读取中…'));
   try {
     const [overview, products, orders, live] = await Promise.all([
-      json(`${basePath}/overview?${params}`),
-      json(`${basePath}/products?${params}`),
-      json(`${basePath}/orders?${params}`),
-      json(`${basePath}/live?${params}`),
+      jsonCached(`${basePath}/overview?${params}`),
+      jsonCached(`${basePath}/products?${params}`),
+      jsonCached(`${basePath}/orders?${params}`),
+      jsonCached(`${basePath}/live?${params}`),
     ]);
 
     state.tiktokFreshness = {
@@ -3828,7 +3898,7 @@ async function loadTikTokProductCatalog() {
     : `/api/shopee-analytics/tiktok/products/catalog?limit=500`;
   window.TikTokUI?.setTableState('tkPmBody', 'loading', '读取中…');
   try {
-    const data = await json(url);
+    const data = await jsonCached(url);
     window.TikTokUI?.renderProductCatalog(data);
   } catch (error) {
     window.TikTokUI?.setTableState('tkPmBody', 'error', '读取失败，可重试或检查授权。', () => loadTikTokProductCatalog());
@@ -3851,41 +3921,43 @@ async function loadTikTokShopSummary() {
     const shops = state.tiktokShops && state.tiktokShops.length
       ? state.tiktokShops
       : await loadTikTokShopList();
-    const rows = [];
-    for (const shop of shops) {
-      try {
-        const data = await json(
-          `/api/shopee-analytics/tiktok/shops/${encodeURIComponent(shop.shopId)}/products/catalog?limit=500`,
-        );
-        const items = (data && data.rows) || [];
-        const summary = (data && data.summary) || {};
+    // 4 路并发拉取各店 catalog，避免逐店 await 把公网 RTT 线性叠加
+    const rows = new Array(shops.length);
+    let cursor = 0;
+    const laneCount = Math.min(4, Math.max(1, shops.length));
+    await Promise.all(Array.from({ length: laneCount }, async () => {
+      while (cursor < shops.length) {
+        const idx = cursor++;
+        const shop = shops[idx];
         const typeObj = shop.shopType && typeof shop.shopType === 'object' ? shop.shopType : {};
-        rows.push({
+        const base = {
           shopId: shop.shopId,
           countryCode: shop.countryCode || shop.region,
           countryName: shop.countryName,
           shopTypeLabel: typeObj.label || typeObj.code || '',
           shopTypeReason: typeObj.reason || '',
-          total: items.length,
-          active: items.filter(r => String(r.status || '').toUpperCase() === 'ACTIVATE').length,
-          draft: items.filter(r => String(r.status || '').toUpperCase() === 'DRAFT' || r.hasDraft).length,
-          outOfStock: items.filter(r => (r.stockTotal === null || r.stockTotal === undefined || r.stockTotal === '') || Number(r.stockTotal) === 0).length,
-          skuTotal: summary.skuTotal,
-          stockTotal: summary.stockTotal,
-          lastSyncedAt: summary.lastSyncedAt,
-        });
-      } catch (error) {
-        const typeObj = shop.shopType && typeof shop.shopType === 'object' ? shop.shopType : {};
-        rows.push({
-          shopId: shop.shopId,
-          countryCode: shop.countryCode || shop.region,
-          countryName: shop.countryName,
-          shopTypeLabel: typeObj.label || typeObj.code || '',
-          shopTypeReason: typeObj.reason || '',
-          total: 0, active: 0, draft: 0, outOfStock: 0, skuTotal: null, stockTotal: null, lastSyncedAt: null,
-        });
+        };
+        try {
+          const data = await jsonCached(
+            `/api/shopee-analytics/tiktok/shops/${encodeURIComponent(shop.shopId)}/products/catalog?limit=500`,
+          );
+          const items = (data && data.rows) || [];
+          const summary = (data && data.summary) || {};
+          rows[idx] = {
+            ...base,
+            total: items.length,
+            active: items.filter(r => String(r.status || '').toUpperCase() === 'ACTIVATE').length,
+            draft: items.filter(r => String(r.status || '').toUpperCase() === 'DRAFT' || r.hasDraft).length,
+            outOfStock: items.filter(r => (r.stockTotal === null || r.stockTotal === undefined || r.stockTotal === '') || Number(r.stockTotal) === 0).length,
+            skuTotal: summary.skuTotal,
+            stockTotal: summary.stockTotal,
+            lastSyncedAt: summary.lastSyncedAt,
+          };
+        } catch (error) {
+          rows[idx] = { ...base, total: 0, active: 0, draft: 0, outOfStock: 0, skuTotal: null, stockTotal: null, lastSyncedAt: null };
+        }
       }
-    }
+    }));
     window.TikTokUI?.renderTkShopSummary(rows);
   } catch (error) {
     if (body) body.innerHTML = '<tr><td colspan="8" class="empty">读取店铺列表失败，可刷新重试。</td></tr>';
@@ -3916,7 +3988,7 @@ async function loadTikTokAds() {
     params.set('shop_id', String(state.tiktokShopId));
     if (filters.startDate) params.set('start_date', filters.startDate);
     if (filters.endDate) params.set('end_date', filters.endDate);
-    const data = await json(`/api/shopee-analytics/tiktok/marketing/daily?${params}`);
+    const data = await jsonCached(`/api/shopee-analytics/tiktok/marketing/daily?${params}`);
     window.TikTokUI?.renderAds(data);
   } catch (error) {
     window.TikTokUI?.setTableState('tiktokAdsBody', 'error', '读取失败，可重试或检查授权。', () => loadTikTokAds());
@@ -4001,7 +4073,7 @@ async function loadTikTokStoreDiagnosis() {
     const params = new URLSearchParams();
     if (filters.startDate) params.set('start_date', filters.startDate);
     if (filters.endDate) params.set('end_date', filters.endDate);
-    const diagnosis = await json(
+    const diagnosis = await jsonCached(
       `${basePath}/diagnosis?${params}`,
     );
     window.TikTokUI?.renderDiagnosis(diagnosis, {
@@ -4044,7 +4116,7 @@ async function loadTikTokAdsDiagnosis() {
     const params = new URLSearchParams();
     if (filters.startDate) params.set('start_date', filters.startDate);
     if (filters.endDate) params.set('end_date', filters.endDate);
-    const diagnosis = await json(
+    const diagnosis = await jsonCached(
       `${basePath}/ads-diagnosis?${params}`,
     );
     window.TikTokUI?.renderAdsDiagnosis(diagnosis);
@@ -4079,7 +4151,7 @@ async function loadTikTokHealth() {
   }
   window.TikTokUI?.setTableState('tiktokHealthBody', 'loading', '读取中…');
   try {
-    const health = await json(
+    const health = await jsonCached(
       `/api/shopee-analytics/tiktok/shops/${encodeURIComponent(state.tiktokShopId)}/health`,
     );
     window.TikTokUI?.renderHealth(health);
@@ -4112,7 +4184,7 @@ async function loadTikTokCreators() {
     const params = new URLSearchParams();
     if (filters.startDate) params.set('start_date', filters.startDate);
     if (filters.endDate) params.set('end_date', filters.endDate);
-    const data = await json(
+    const data = await jsonCached(
       `/api/shopee-analytics/tiktok/shops/${encodeURIComponent(state.tiktokShopId)}/creators?${params}`,
     );
     window.TikTokUI?.renderCreators(data);
@@ -4198,7 +4270,7 @@ async function loadTikTokOrders() {
     params.set('page', String(tiktokOrdersState.page));
     params.set('page_size', String(tiktokOrdersState.pageSize));
 
-    const data = await json(
+    const data = await jsonCached(
       `${basePath}/orders/query?${params}`,
     );
     tiktokOrdersState.page = Number(data.page || 1);
@@ -4471,7 +4543,7 @@ async function loadTikTokLive() {
     const params = new URLSearchParams();
     if (filters.startDate) params.set('start_date', filters.startDate);
     if (filters.endDate) params.set('end_date', filters.endDate);
-    const data = await json(
+    const data = await jsonCached(
       `/api/shopee-analytics/tiktok/shops/${encodeURIComponent(state.tiktokShopId)}/live?${params}`,
     );
     window.TikTokUI?.renderLive(data);
@@ -4650,7 +4722,7 @@ async function loadTikTokContent(options = {}) {
     renderTikTokContentError();
   };
   const fetchSection = async section => {
-    const data = await json(urlFor(section), requestOptions);
+    const data = await jsonCached(urlFor(section), requestOptions);
     if (seq !== tiktokContentSeq) return false;
     tiktokContentCache = mergeTikTokContent(tiktokContentCache, data);
     tiktokContentLoadedSections.add(section);
@@ -4722,7 +4794,7 @@ async function loadTikTokFunnel() {
     const params = new URLSearchParams();
     if (filters.startDate) params.set('start_date', filters.startDate);
     if (filters.endDate) params.set('end_date', filters.endDate);
-    const data = await json(
+    const data = await jsonCached(
       `/api/shopee-analytics/tiktok/shops/${encodeURIComponent(state.tiktokShopId)}/live?${params}`,
     );
     window.TikTokUI?.renderFunnel(data);
@@ -4816,14 +4888,14 @@ function switchAdsType(type) {
 }
 
 async function loadShopScopes() {
-  const data = await json('/api/shopee-analytics/shop-scopes');
+  const data = await jsonCached('/api/shopee-analytics/shop-scopes');
   state.shopScopes = data.shopScopes || [];
 }
 
 function adGroupQuery() { const shop = selectedShop(); const filters = currentFilters(); return shop ? new URLSearchParams({ shop_id: shop.shopId, start_date: filters.startDate, end_date: filters.endDate, promotion_type: 'AD_GROUP', data_source: 'MANUAL_IMPORT' }) : null; }
 async function loadAdGroups() {
   const query = adGroupQuery(); if (!query) return;
-  const data = await json(`/api/shopee-analytics/ad-promotions?${query}`); const rows = data.promotions || [];
+  const data = await jsonCached(`/api/shopee-analytics/ad-promotions?${query}`); const rows = data.promotions || [];
   $('#adGroupRows').innerHTML = rows.length ? rows.map(row => `<tr><td>${escapeHtml(String(row.event_date).slice(0, 10))}</td><td>${escapeHtml(row.campaign_name)}</td><td>${escapeHtml(row.campaign_status || '—')}</td><td>${num(row.item_count)}</td><td>${num(row.impressions)}</td><td>${num(row.clicks)}</td><td>${pct(row.ctr)}</td><td>${num(row.orders)}</td><td>${formatMoney(row.gmv, selectedShop().currency)}</td><td>${formatMoney(row.expense, selectedShop().currency)}</td><td>${roas(row.source_roas)}</td><td>${formatMoney(row.direct_gmv, selectedShop().currency)}</td><td>${roas(row.direct_roas)}</td><td><span class="pill neutral">${escapeHtml(row.data_quality_status || 'COMPLETE')}</span></td></tr>`).join('') : '<tr><td colspan="14" class="empty">当前周期暂无广告组数据。</td></tr>';
   $('#adGroupEmptyState').classList.toggle('hidden', Boolean(rows.length));
 }
@@ -4848,7 +4920,7 @@ function renderAdGroupBatch() {
 async function detectExistingAdGroupData(entry) {
   if (!entry.registered || !entry.preview || entry.preview.granularity !== 'DAY') return false;
   const params = new URLSearchParams({ shop_id: entry.shopId, start_date: entry.preview.periodStart, end_date: entry.preview.periodEnd, promotion_type: 'AD_GROUP', data_source: 'MANUAL_IMPORT' });
-  const data = await json(`/api/shopee-analytics/ad-promotions?${params}`); return Boolean((data.promotions || []).length);
+  const data = await jsonCached(`/api/shopee-analytics/ad-promotions?${params}`); return Boolean((data.promotions || []).length);
 }
 async function previewAdGroupBatch() {
   const files = state.adGroupFiles.length ? state.adGroupFiles : Array.from($('#adGroupFile').files || []); if (!files.length) throw new Error('请选择一个或多个 CSV / XLSX 文件');
@@ -4928,7 +5000,7 @@ async function loadProductAds(type) {
     end_date: filters.endDate,
     ad_type: type,
   });
-  const data = await json(`/api/shopee-analytics/product-ads?${params}`);
+  const data = await jsonCached(`/api/shopee-analytics/product-ads?${params}`);
   if (state.view !== 'ads' || state.adsType !== type) return;
   renderProductAds(data, shop);
 }
@@ -4982,7 +5054,7 @@ async function loadProductAdDetail(type, campaignId) {
     end_date: filters.endDate,
     ad_type: type,
   });
-  const data = await json(`/api/shopee-analytics/product-ads/${campaignId}/detail?${params}`);
+  const data = await jsonCached(`/api/shopee-analytics/product-ads/${campaignId}/detail?${params}`);
   renderProductAdDetail(data);
 }
 
@@ -5264,7 +5336,7 @@ async function loadItemTimeline(itemId, rowEl) {
       start_date: filters.startDate,
       end_date: filters.endDate,
     });
-    const data = await json(`/api/shopee-analytics/items/${itemId}/timeline?${params}`);
+    const data = await jsonCached(`/api/shopee-analytics/items/${itemId}/timeline?${params}`);
     const events = data.events || [];
     $('#timeline').innerHTML = events.length ? events.map(event => `
       <div class="timeline-event">
@@ -5298,7 +5370,7 @@ async function loadAnalysis(campaignId) {
       start_date: filters.startDate,
       end_date: filters.endDate,
     });
-    const data = await json(`/api/shopee-analytics/campaigns/${campaignId}/analysis?${params}`);
+    const data = await jsonCached(`/api/shopee-analytics/campaigns/${campaignId}/analysis?${params}`);
     renderAnalysis(data);
   } catch (error) {
     $('#diagnosisBody').innerHTML =
@@ -5627,7 +5699,7 @@ async function loadStatusPortfolio() {
   const button = $('#refreshStatusPortfolioBtn');
   if (button) button.disabled = true;
   try {
-    const data = await json(`/api/shopee-analytics/status/portfolio?${params}`);
+    const data = await jsonCached(`/api/shopee-analytics/status/portfolio?${params}`);
     renderStatusPortfolio(data);
   } catch (error) {
     // ★ 出错要把话说出来。
@@ -5805,7 +5877,7 @@ async function loadSystemStatus() {
   if (button) button.disabled = true;
 
   try {
-    const data = await json(`/api/shopee-analytics/status?shop_id=${shop.shopId}`);
+    const data = await jsonCached(`/api/shopee-analytics/status?shop_id=${shop.shopId}`);
     renderSystemStatus(data);
   } catch (error) {
     $('#systemStatus').classList.remove('hidden');
@@ -5947,7 +6019,7 @@ async function waitForDataSyncJob(jobId, button) {
   for (;;) {
     let job;
     try {
-      job = await json(`/api/shopee-analytics/data/sync-jobs/${encodeURIComponent(jobId)}`);
+      job = await jsonCached(`/api/shopee-analytics/data/sync-jobs/${encodeURIComponent(jobId)}`);
       transientFailures = 0;
       transientSince = 0;
     } catch (error) {
@@ -5972,32 +6044,20 @@ async function waitForDataSyncJob(jobId, button) {
   }
 }
 
-async function loadCurrentView({ manageButton = true } = {}) {
+async function loadCurrentView({ manageButton = true, allowCache = false } = {}) {
+  // 导航切页命中短时缓存即秒切；刷新 / 筛选 / 数据同步强制重取
+  if (viewCacheHitOrClear(allowCache)) return;
+  const cacheKey = viewCacheKey(state.view);
   updateSingleShopPrompts();
-  // ★ 按需加载当前视图所需的 UI 模块（TikTok 页签等非首屏模块）。
-  //   模块加载完成后，下面的渲染调用（window.TikTokUI?.render 等）才能生效。
-  await ensureViewModules(state.view);
-  // ★ TikTok 页签的**店铺列表**跟日期无关 —— 不能再被下面的日期门禁挡住。
-  //   否则日期没填时列表永远读不出来，下拉框就一直停在「尚未接入店铺」，
-  //   看着像没接入店铺，其实是压根没去读。
+  // 模块脚本与 loadTikTokShopList() 并行发起，且不受日期门禁挡住
+  const modulesReady = ensureViewModules(state.view);
   if (isTikTokView(state.view)) {
-    try {
-      await loadTikTokShopList();
-    } catch (error) {
-      // 列表读不到不该挡住整个页面 —— 后面的诊断自己会说明读不到的原因。
-      console.warn('TikTok 店铺列表读取失败', error);
-    }
+    await loadTikTokShopList().catch(error => console.warn('TikTok 店铺列表读取失败', error));
     refreshTikTokFreshness().catch(() => {});
   }
-  // ★ 系统设置不读订单数据，也不需要日期 —— 别被下面的日期门禁挡住。
-  if (state.view === 'settings') {
-    window.FxSettings?.load();
-    return;
-  }
-  // ★ 数据状态查的是「现在怎么样」，不查某个时间段 ——
-  //   日期还没填好的时候，别把它一起挡在门外，表格会一直空着。
-  // ★ 产品管理也一样 —— 它看的是商品档案的**当前状态**，
-  //   不是某个区间的成交，所以不该被日期门禁挡住。
+  await modulesReady;
+  if (state.view === 'settings') { window.FxSettings?.load(); return; }
+  // 状态页与产品管理看当前状态，不受日期门禁限制
   if (!['status', 'products'].includes(state.view) && (!$('#startDate').value || !$('#endDate').value)) return;
 
   const button = $('#loadBtn');
@@ -6015,8 +6075,12 @@ async function loadCurrentView({ manageButton = true } = {}) {
     else if (state.view === 'store' && selectedShop()) await loadStoreDetail();
     else if (state.view === 'ads' && state.adsType === 'groups' && selectedShop()) await loadAdGroups();
     else if (state.view === 'ads') {
-      await window.loadCampaigns?.();
-      if (selectedShop() && state.adsType !== 'groups') await (window.loadProductAds || loadProductAds)(state.adsType);
+      await Promise.all([
+        window.loadCampaigns?.(),
+        selectedShop() && state.adsType !== 'groups'
+          ? (window.loadProductAds || loadProductAds)(state.adsType)
+          : Promise.resolve(),
+      ]);
     }
     else if (state.view === 'funnel') {
       await loadFunnel();
@@ -6047,11 +6111,8 @@ async function loadCurrentView({ manageButton = true } = {}) {
       // 经营总览驾驶舱与下方官方口径明细表并行取数，互不阻塞；
       // 订单口径 / 平台归因 / 纯付费各自独立呈现，不合并。
       const dashPromise = window.TikTokOverviewDashboard?.load?.().catch(() => {});
-      await loadTikTokData();
-      // 广告数据与经营数据一起读 —— 但它们是两个独立口径，
-      // 渲染时分开呈现，不合并。
-      await loadTikTokAds();
-      await dashPromise;
+      // 经营数据、广告数据、驾驶舱三路并行取数，各自独立渲染，不合并口径。
+      await Promise.all([loadTikTokData(), loadTikTokAds(), dashPromise]);
     }
     else if (state.view === 'tiktok-orders') {
       // ★ 店铺列表要先拿到 —— 页面自己的下拉框靠它填充。
@@ -6099,7 +6160,9 @@ async function loadCurrentView({ manageButton = true } = {}) {
       if (selectedShop()) await loadSystemStatus();
       else await loadStatusPortfolio();
     }
+    viewCacheRemember(cacheKey, true);
   } catch (error) {
+    viewCacheRemember(cacheKey, false);
     if (state.view === 'overview') {
       $('#portfolioRows').innerHTML =
         `<tr><td colspan="15" class="empty">${escapeHtml(error.message)}</td></tr>`;
@@ -6729,6 +6792,10 @@ async function init() {
 
 $$('.side-item[data-view]').forEach(button => {
   button.addEventListener('click', () => switchView(button.dataset.view));
+  // 悬停 / 键盘聚焦时提前预取目标视图的懒加载模块，首次进入不再等脚本下载
+  const prefetch = () => ensureViewModules(button.dataset.view === 'traffic' ? 'ads' : button.dataset.view).catch(() => {});
+  button.addEventListener('mouseenter', prefetch, { passive: true });
+  button.addEventListener('focus', prefetch, { passive: true });
 });
 // 流量诊断页签栏：广告诊断 / 流量漏斗 / 店铺诊断 三个页签互相切换。
 $$('#trafficTabs [data-traffic-tab]').forEach(button => {

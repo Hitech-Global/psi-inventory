@@ -121,8 +121,9 @@
         const idx = cursor++;
         return fetchDictChunk(src, idx, '', 2).then(r => { parts[idx] = r.buf; }).then(worker);
       };
+      // 公网单请求 RTT 约 1.5~3 秒，8 路并发把 16 片大词典从 4 轮压到 2 轮
       const lanes = [];
-      for (let i = 0; i < Math.min(4, Math.max(0, first.total - 1)); i++) lanes.push(worker());
+      for (let i = 0; i < Math.min(8, Math.max(0, first.total - 1)); i++) lanes.push(worker());
       return Promise.all(lanes).then(() => {
         const blob = new Blob(parts, { type: 'application/javascript; charset=UTF-8' });
         const url = window.URL.createObjectURL(blob);
