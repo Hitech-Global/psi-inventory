@@ -2829,7 +2829,7 @@
             </span>
           </span>
         </td>
-        <td class="pm-col-sku"><div class="pm-sku-cell"><div class="pm-sku-info"><span class="pm-sku-code">${skuCount} 个规格</span><small>${escapeHtml(row.skus && row.skus.length ? row.skus.slice(0, 2).map(s => s.sellerSku || s.skuId).filter(Boolean).join(' / ') || '默认规格' : '默认规格')}${row.skus && row.skus.length > 2 ? ' …' : ''}</small></div></div></td>
+        <td class="pm-col-sku"><button type="button" class="pm-sku-link" data-tk-sku-detail="${escapeHtml(row.productId || '')}" aria-label="查看 SKU 明细" title="点击查看每个 SKU 的原价、促销价与活动起止时间"><span class="pm-sku-code">${skuCount} 个规格</span><small>${escapeHtml(row.skus && row.skus.length ? row.skus.slice(0, 2).map(s => s.sellerSku || s.skuId).filter(Boolean).join(' / ') || '默认规格' : '默认规格')}${row.skus && row.skus.length > 2 ? ' …' : ''}</small></button></td>
         <td class="pm-col-category"><span>${categoryLabel}</span><small>${badge(statusText(row), statusToneVal === 'normal' ? 'success' : 'neutral')}</small></td>
         <td class="pm-num pm-col-price"><b>${productPriceLabel(row)}</b><small class="pm-muted">${skuCount} 个规格原价</small></td>
         <td class="pm-num pm-col-promotion">${promoPriceHtml(row)}</td>
@@ -3016,6 +3016,11 @@
       }
     });
     document.addEventListener('keydown', (event) => {
+      const skuModal = document.querySelector('#tkSkuDetailModal');
+      if (skuModal && !skuModal.classList.contains('hidden')) {
+        if (event.key === 'Escape') closeTkSkuDetail();
+        return;
+      }
       const modal = document.querySelector('#tkProductDetailModal');
       if (!modal || modal.classList.contains('hidden')) return;
       if (event.key === 'Escape') closeTkProductDetail();
@@ -3191,6 +3196,117 @@
   function closeTkProductDetail() {
     const modal = document.querySelector('#tkProductDetailModal');
     if (modal) modal.classList.add('hidden');
+  }
+
+  /** 关闭 TikTok SKU 明细弹窗。 */
+  function closeTkSkuDetail() {
+    const modal = document.querySelector('#tkSkuDetailModal');
+    if (modal) modal.classList.add('hidden');
+  }
+
+  /** 活动类型中文名。 */
+  function tkActivityTypeLabel(type) {
+    const map = {
+      FLASHSALE: '限时秒杀',
+      FIXED_PRICE: '固定价',
+      DIRECT_DISCOUNT: '直接折扣',
+      SALE: '促销',
+    };
+    return map[String(type || '').toUpperCase()] || String(type || '活动');
+  }
+
+  /** 打开 TikTok SKU 明细弹窗：列出每个 SKU 的编码、原价、促销价、活动起止时间、库存。 */
+  function openTkSkuDetail(productId) {
+    bindTkDetailControls();
+    const modal = document.querySelector('#tkSkuDetailModal');
+    const title = document.querySelector('#tkSkuDetailTitle');
+    const sub = document.querySelector('#tkSkuDetailSub');
+    const body = document.querySelector('#tkSkuDetailBody');
+    if (!modal || !body) return;
+    const rows = (currentProductCatalog && currentProductCatalog.rows) || [];
+    const row = rows.find(r => String(r.productId) === String(productId));
+    if (!row) {
+      if (title) title.textContent = 'SKU 明细';
+      if (sub) sub.textContent = '';
+      body.innerHTML = '<p class="content-meta">未找到该商品快照，请刷新后重试。</p>';
+      modal.classList.remove('hidden');
+      return;
+    }
+
+    const name = row.title || `商品 ${row.productId}`;
+    if (title) title.textContent = `SKU 明细 · ${name}`;
+    if (sub) sub.textContent = `商品 ID ${String(row.productId || '')}`;
+
+    const skus = Array.isArray(row.skus) ? row.skus : [];
+    if (!skus.length) {
+      body.innerHTML = '<p class="content-meta">该商品暂无 SKU 数据。</p>';
+      modal.classList.remove('hidden');
+      return;
+    }
+
+    // 每个 SKU 一行：编码 + 原价 + 促销价（含活动标签）+ 活动起止时间 + 库存。
+    const lines = skus.map((sku) => {
+      const code = escapeHtml(sku.sellerSku || sku.skuId || '未命名 SKU');
+      const original = isMissing(sku.price)
+        ? '<span class="pm-muted">—</span>'
+        : `<b>${fxMoneyHtml(sku.price, sku.currency || row.currency, sku.priceCny)}</b>`;
+
+      // 促销价：优先取该 SKU 第一个活动（进行中）的促销价，否则显示「无活动」。
+      const promotions = Array.isArray(sku.promotions) ? sku.promotions : [];
+      let promoHtml;
+      if (!promotions.length) {
+        promoHtml = '<span class="pm-muted">—</span>';
+      } else {
+        promoHtml = promotions.map((p) => {
+          const promoPrice = isMissing(p.promoPrice)
+            ? '<span class="pm-muted">—</span>'
+            : `<b>${fxMoneyHtml(p.promoPrice, p.promoCurrency || row.currency, null)}</b>`;
+          const typeTag = p.activityType
+            ? `<span class="pm-badge pm-badge--neutral">${escapeHtml(tkActivityTypeLabel(p.activityType))}</span>`
+            : '';
+          const period = (p.activityBegin || p.activityEnd)
+            ? `<small>${escapeHtml(day(p.activityBegin) || '—')} ~ ${escapeHtml(day(p.activityEnd) || '—')}</small>`
+            : '<small class="pm-muted">起止时间 —</small>';
+          return `<div class="pm-sku-promo-line">${typeTag}${promoPrice}${period}</div>`;
+        }).join('');
+      }
+
+      // 活动起止时间：合并该 SKU 所有活动的起止区间（有活动就展示，否则「—」）。
+      const periodText = promotions.length
+        ? promotions.map(p => `${escapeHtml(day(p.activityBegin) || '—')}~${escapeHtml(day(p.activityEnd) || '—')}`).join('；')
+        : '—';
+
+      const stock = isMissing(sku.stock)
+        ? '<span class="pm-muted">—</span>'
+        : `<span>${escapeHtml(formatNumber(sku.stock))}</span>`;
+
+      return `<tr class="pm-sku-row">
+        <td class="pm-sku-row-code"><strong>${code}</strong>${sku.skuId ? `<small class="mono">SKU ID ${escapeHtml(String(sku.skuId))}</small>` : ''}</td>
+        <td class="pm-num">${original}</td>
+        <td class="pm-sku-row-promo">${promoHtml}</td>
+        <td class="pm-sku-row-period">${periodText}</td>
+        <td class="pm-num">${stock}</td>
+      </tr>`;
+    }).join('');
+
+    body.innerHTML = `
+      <div class="pm-sku-detail-table-wrap">
+        <table class="pm-sku-detail-table">
+          <thead>
+            <tr>
+              <th>SKU / 规格</th>
+              <th class="num">原价</th>
+              <th>促销价</th>
+              <th>活动起止时间</th>
+              <th class="num">库存</th>
+            </tr>
+          </thead>
+          <tbody>${lines}</tbody>
+        </table>
+      </div>
+      <p class="content-meta">促销价与活动起止时间来自 TikTok 活动详情；未参加活动的 SKU 显示「—」。活动起止时间为该 SKU 参加的活动区间。</p>`;
+
+    modal.classList.remove('hidden');
   }
 
   /** 切换页签（items | shops | discounts | risks）。 */
@@ -3518,5 +3634,5 @@
   const exportHealthCsv = () => exportDomTable('tiktokHealthHead', 'tiktokHealthBody', `tiktok-health-${dateStamp()}.csv`);
   const exportCreatorsCsv = () => exportDomTable('tiktokCreatorsHead', 'tiktokCreatorsBody', `tiktok-creators-${dateStamp()}.csv`);
 
-  window.TikTokUI = { render, renderDiagnosis, renderAds, renderAdsDiagnosis, renderAdsDetails, renderHealth, renderCreators, renderLive, renderFunnel, exportCsv, exportFunnelCsv, renderOrders, exportOrdersCsv, openTikTokOrderDetail, renderTikTokOrderDetailEnriched, renderProductCatalog, applyProductCatalogFilter, exportProductCatalogCsv, setTableState, exportAdsCsv, exportLiveCsv, exportStoreDiagnosisCsv, exportAdsDiagnosisCsv, exportAdsDetailsCsv, exportHealthCsv, exportCreatorsCsv, setTkViewMode, setTkStatusFilter, setTkPmTab, renderTkShopSummary, renderTkRisk, setTkQuick, setTkCategoryFilter, setTkPmPage, setTkPmPageSize, tkPmPrev, tkPmNext, tkSelectedAdd, tkSelectedDel, syncTkSelection, toggleTkSelectAll, runTkBulk, openTkProductDetail, closeTkProductDetail };
+  window.TikTokUI = { render, renderDiagnosis, renderAds, renderAdsDiagnosis, renderAdsDetails, renderHealth, renderCreators, renderLive, renderFunnel, exportCsv, exportFunnelCsv, renderOrders, exportOrdersCsv, openTikTokOrderDetail, renderTikTokOrderDetailEnriched, renderProductCatalog, applyProductCatalogFilter, exportProductCatalogCsv, setTableState, exportAdsCsv, exportLiveCsv, exportStoreDiagnosisCsv, exportAdsDiagnosisCsv, exportAdsDetailsCsv, exportHealthCsv, exportCreatorsCsv, setTkViewMode, setTkStatusFilter, setTkPmTab, renderTkShopSummary, renderTkRisk, setTkQuick, setTkCategoryFilter, setTkPmPage, setTkPmPageSize, tkPmPrev, tkPmNext, tkSelectedAdd, tkSelectedDel, syncTkSelection, toggleTkSelectAll, runTkBulk, openTkProductDetail, closeTkProductDetail, openTkSkuDetail, closeTkSkuDetail };
 })();

@@ -6289,6 +6289,18 @@ tbody td{padding:5px 9px;border-bottom-color:var(--ap-hairline-soft)}
 .pm-row-warning td{background:#fff}.pm-row-warning td:first-child{box-shadow:inset 3px 0 0 var(--pm-orange)}
 .pm-row-notice td{background:#fff}.pm-row-notice td:first-child{box-shadow:inset 3px 0 0 var(--pm-yellow)}
 .pm-actions{white-space:nowrap}.pm-link{display:inline-block;margin:0 6px 2px 0;padding:0;border:0;background:none;color:var(--pm-red);font:inherit;font-size:10.5px;font-weight:600;cursor:pointer;text-decoration:none}.pm-link:hover{text-decoration:underline}
+/* SKU 列可点击入口 + SKU 明细弹窗 */
+.pm-sku-link{display:flex;flex-direction:column;gap:2px;align-items:flex-start;padding:0;border:0;background:none;font:inherit;color:inherit;text-align:left;cursor:pointer;min-width:0}.pm-sku-link:hover .pm-sku-code,.pm-sku-link:focus-visible .pm-sku-code{color:var(--pm-red);text-decoration:underline}.pm-sku-link small{display:block;max-width:170px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:10px;color:#8a8a8f}
+.pm-sku-detail-table-wrap{overflow-x:auto}
+.pm-sku-detail-table{width:100%;border-collapse:collapse;font-size:12px}
+.pm-sku-detail-table th{padding:8px 10px;text-align:left;font-size:10.5px;font-weight:650;color:#6e6e73;border-bottom:1px solid #e5e5e8;white-space:nowrap}
+.pm-sku-detail-table th.num,.pm-sku-detail-table td.pm-num{text-align:right;font-variant-numeric:tabular-nums}
+.pm-sku-detail-table td{padding:9px 10px;border-bottom:1px solid #f0f0f2;vertical-align:top}
+.pm-sku-detail-table tbody tr:hover td{background:#fffaf8}
+.pm-sku-row-code{min-width:180px}.pm-sku-row-code strong{display:block;font-weight:650;color:#2c2c2e}.pm-sku-row-code small{display:block;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:9.5px;color:#9a9aa0;margin-top:2px}
+.pm-sku-row-promo{min-width:180px}.pm-sku-promo-line{display:flex;align-items:center;gap:6px;flex-wrap:wrap}.pm-sku-promo-line small{display:block;width:100%;font-size:9.5px;color:#9a9aa0;margin-top:2px}
+.pm-sku-row-period{min-width:150px;white-space:nowrap;font-variant-numeric:tabular-nums}
+.pm-sku-detail-table .pm-muted{color:#8e8e93}
 .pm-tag-group{display:flex;gap:4px;flex-wrap:wrap;min-width:140px}
 .pm-shop-row{cursor:pointer}.pm-shop-table{min-width:1320px}
 .pm-discount-table{table-layout:fixed;min-width:1450px}

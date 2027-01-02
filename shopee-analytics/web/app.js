@@ -7023,6 +7023,18 @@ $('#funnelProductsGroupToggle')?.addEventListener('click', () => {
   tkProductDetailModal?.addEventListener('click', (event) => {
     if (event.target === tkProductDetailModal) window.TikTokUI?.closeTkProductDetail();
   });
+  // ★ SKU 列「查看 SKU 明细」：打开 SKU 弹窗。
+  document.addEventListener('click', (event) => {
+    const btn = event.target && typeof event.target.closest === 'function'
+      ? event.target.closest('[data-tk-sku-detail]') : null;
+    if (btn) window.TikTokUI?.openTkSkuDetail(btn.dataset.tkSkuDetail);
+  });
+  // ★ SKU 明细弹窗关闭。
+  $('#tkSkuDetailCloseBtn')?.addEventListener('click', () => window.TikTokUI?.closeTkSkuDetail());
+  const tkSkuDetailModal = $('#tkSkuDetailModal');
+  tkSkuDetailModal?.addEventListener('click', (event) => {
+    if (event.target === tkSkuDetailModal) window.TikTokUI?.closeTkSkuDetail();
+  });
   // TikTok「经营总览」的二级页签（经营总览 / 直播与视频 / 商品与订单）：
   // 与 Shopee 订单页同一套 .view-tabs 交互，只切面板显隐，各块数据由自己的刷新按钮重读。
   $('#tiktokTabs')?.addEventListener('click', (event) => {
