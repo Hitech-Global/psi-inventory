@@ -2547,6 +2547,7 @@ function erpDiscountMergedRowHtml(discount, item, ctx, groupIndex, showDetailBut
 
 /** 收起所有已展开的适用商品浮层，并还原触发按钮文案与展开状态。 */
 function erpCloseAllItemsPanels() {
+  if (!document.querySelector('.erp-items-panel:not([hidden])')) return;
   document.querySelectorAll('.erp-expand-btn[data-erp-kind]').forEach((btn) => {
     const panel = btn.nextElementSibling;
     if (!panel || !panel.classList || !panel.classList.contains('erp-items-panel') || panel.hidden) return;
@@ -2558,7 +2559,28 @@ function erpCloseAllItemsPanels() {
   });
 }
 
-// 点击触发按钮 / 浮层以外的任意位置，或按 Esc，自动收起展开的商品清单。
+/** 按触发按钮在视口中的位置摆放 fixed 浮层，尽量完整显示全部明细，超长时卡片内滚动。 */
+function erpPositionItemsPanel(btn, panel) {
+  const rect = btn.getBoundingClientRect();
+  const margin = 12;
+  const width = Math.min(440, Math.max(280, window.innerWidth - margin * 2));
+  const spaceBelow = window.innerHeight - rect.bottom - margin;
+  const spaceAbove = rect.top - margin;
+  const openUp = spaceBelow < 220 && spaceAbove > spaceBelow;
+  const maxHeight = Math.max(180, Math.min(560, openUp ? spaceAbove : spaceBelow));
+  panel.style.width = `${width}px`;
+  panel.style.maxHeight = `${maxHeight}px`;
+  panel.style.left = `${Math.max(margin, Math.min(rect.right - width, window.innerWidth - width - margin))}px`;
+  if (openUp) {
+    panel.style.top = 'auto';
+    panel.style.bottom = `${window.innerHeight - rect.top + 6}px`;
+  } else {
+    panel.style.bottom = 'auto';
+    panel.style.top = `${rect.bottom + 6}px`;
+  }
+}
+
+// 点击触发按钮 / 浮层以外的任意位置、滚动或缩放窗口、按 Esc，自动收起展开的商品清单。
 // 用 capture 阶段的 pointerdown：即使某个外层容器阻止 click 冒泡也能可靠收起，
 // 且在按钮自身 pointerdown 时不关闭，保证随后的 click 切换逻辑正常。
 document.addEventListener('pointerdown', (event) => {
@@ -2569,6 +2591,8 @@ document.addEventListener('pointerdown', (event) => {
 document.addEventListener('keydown', (event) => {
   if (event.key === 'Escape') erpCloseAllItemsPanels();
 });
+window.addEventListener('scroll', erpCloseAllItemsPanels, true);
+window.addEventListener('resize', erpCloseAllItemsPanels);
 
 async function erpItemsToggle(event) {
   const btn = event.target && typeof event.target.closest === 'function'
@@ -2595,10 +2619,12 @@ async function erpItemsToggle(event) {
     const items = await erpFetchItems(kind, shopId, targetId);
     const ctx = erpShopContext((lastErpData && lastErpData.shops) || []);
     panel.innerHTML = erpItemsPanelHtml(kind, items, ctx.currency(shopId));
+    erpPositionItemsPanel(btn, panel);
     panel.hidden = false;
     btn.textContent = `收起（${erpNumber(items.length, 0)} 条）`;
   } catch (error) {
     panel.innerHTML = '<span class="apps-note-detail">明细加载失败，请重试。</span>';
+    erpPositionItemsPanel(btn, panel);
     panel.hidden = false;
     btn.textContent = label;
     btn.setAttribute('aria-expanded', 'false');

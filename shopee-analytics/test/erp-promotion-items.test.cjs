@@ -51,6 +51,16 @@ test('适用商品浮层支持点击外部 / Esc 收起且同时只展开一个'
   assert.match(toggleBody, /erpCloseAllItemsPanels\(\);\s*btn\.disabled = true;/, '打开新浮层前应关闭其它浮层');
 });
 
+test('适用商品浮层按视口定位并完整展示明细', () => {
+  const app = fs.readFileSync(path.join(root, 'web/app.js'), 'utf8');
+  const css = fs.readFileSync(path.join(root, 'web/styles.css'), 'utf8');
+  assert.match(app, /function erpPositionItemsPanel\(btn, panel\)/, '缺少浮层视口定位函数');
+  assert.match(app, /erpPositionItemsPanel\(btn, panel\);\s*panel\.hidden = false;/, '展开前应先计算浮层位置');
+  assert.match(app, /window\.addEventListener\('scroll', erpCloseAllItemsPanels, true\)/, '滚动时应收起浮层避免脱节');
+  assert.match(css, /\.erp-detail-table \.erp-items-panel\{[^}]*position:fixed/, '浮层应脱离表格 overflow 容器');
+  assert.match(css, /\.erp-detail-table \.erp-items-panel \.erp-item-list\{max-height:none;overflow:visible\}/, '明细列表不应再被 240px 固定高度裁断');
+});
+
 test('券明细查询映射商品名称 / SKU / 状态', async () => {
   const { listVoucherItemsForErp } = require('../src/promotion-repository');
   let captured = null;

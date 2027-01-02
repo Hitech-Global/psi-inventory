@@ -195,8 +195,8 @@ test('ERP 优惠券 / 折扣明细表有明确列宽并允许折行，避免文�
   assert.match(app, /erp-period/, '优惠券有效期应拆行显示');
   assert.match(app, /validityStart/, '有效期开始日期应单独变量渲染');
   assert.match(app, /validityEnd/, '有效期结束日期应单独变量渲染');
-  // ★ 展开的商品清单改为浮层，不受「适用商品」窄列宽度限制
-  assert.match(css, /\.erp-detail-table \.erp-items-panel\{[^}]*position:absolute/, '商品明细面板应脱离窄列宽度');
+  // ★ 展开的商品清单改为 fixed 浮层，既不受窄列宽度限制，也不被表格 overflow 容器裁剪
+  assert.match(css, /\.erp-detail-table \.erp-items-panel\{[^}]*position:fixed/, '商品明细面板应脱离窄列与表格滚动容器');
   assert.match(app, /erp-expand-wrap/, '展开按钮应包在定位容器内');
 });
 
