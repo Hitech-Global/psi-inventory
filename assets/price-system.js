@@ -1058,6 +1058,29 @@ function currencySymbol(code){
 function psComputeCurrencySymbol(code){const raw=String(code||'').trim().toUpperCase();if(!raw)return '';const dollar=String.fromCharCode(36),overrides={RMB:'¥',SGD:'S'+dollar,AUD:'A'+dollar,HKD:'HK'+dollar,CAD:'CA'+dollar,NZD:'NZ'+dollar,TWD:'NT'+dollar};if(overrides[raw])return overrides[raw];const normalized=raw==='RMB'?'CNY':raw;try{const part=new Intl.NumberFormat('en-US',{style:'currency',currency:normalized,currencyDisplay:'narrowSymbol',minimumFractionDigits:0,maximumFractionDigits:0}).formatToParts(0).find(x=>x.type==='currency');return part&&part.value||raw;}catch(_e){return raw;}}
 function formatAmountInput(value,decimalPlaces){const n=Number(value);if(value==null||value===''||!Number.isFinite(n))return '';const p=Number.isFinite(Number(decimalPlaces))?Math.max(0,Math.min(6,Number(decimalPlaces))):2;return psFormatNumber(n,0,p);}
 const _psFieldCategoriesCache=new WeakMap();
+function psRuleGapLabel(){
+ const lang=psSchemeViewLanguage();
+ return lang==='en'?'Missing category formula':lang==='id'?'Rumus kategori belum diatur':'类目公式未配置';
+}
+function psRuleGap(f,r){
+ const key=String(r.category||'').trim();
+ if(!key||key==='未分类'||f.field_type!=='formula'||f.field_key==='srp'||!applies(f,r))return false;
+ const rules=psFieldCopyParseRules(f.formula_rules);
+ return !String(rules[key]||'').trim()&&Object.keys(rules).length>0;
+}
+function psRuleGapNotice(){
+ const groups=new Map();
+ for(const row of state.rows){
+  const key=String(row.category||'').trim();
+  if(!groups.has(key))groups.set(key,state.fields.filter(f=>psRuleGap(f,row)).map(f=>f.field_name||f.field_key));
+ }
+ const lines=[];
+ for(const [key,names] of groups)if(names.length)lines.push('<div style="margin-top:6px;white-space:normal"><b>'+esc(psCategoryDisplayName(key))+'</b> · '+names.map(n=>esc(n)).join(' / ')+'</div>');
+ return lines.length?'<details id="ps-rule-gaps" class="ps-warning" style="display:block"><summary style="cursor:pointer">'+esc(psRuleGapLabel())+' · '+lines.length+'</summary>'+lines.join('')+'</details>':'';
+}
+function psRuleGapCell(){
+ return '<button type="button" style="background:none;border:0;cursor:pointer;color:#985400" onclick="event.stopPropagation();const d=document.getElementById(\'ps-rule-gaps\');if(d){d.open=true;d.scrollIntoView({block:\'nearest\'});}">'+esc(psRuleGapLabel())+'</button>';
+}
 function cats(f){
  if(!f||typeof f!=='object')return [];
  const raw=f.applicable_categories;
@@ -2187,6 +2210,7 @@ function main(){
   updateSave();return;
  }
  html+='<div id="ps-scheme-view-host"><div class="ps-scheme-view" data-scheme-id="'+esc(scheme.id)+'">';
+ html+=psRuleGapNotice();
  const missingCategoryCount=state.rows.filter(r=>!String(r.category||'').trim()||String(r.category||'').trim()==='未分类').length;
  if(missingCategoryCount) html+='<div class="ps-warning">'+missingCategoryCount+tr('missingCategories')+'</div>';
  if(!state.rows.length){html+='<div class="ps-card"><div class="ps-empty"><strong>'+tr('noData')+'</strong></div></div></div></div>';el.innerHTML=html;psBindProjectedWacPopover();psBindCalculationPopover();const viewNode=el.querySelector('#ps-scheme-view-host .ps-scheme-view');psStoreSchemeView(scheme.id,viewNode);updateSave();return;}
@@ -2225,7 +2249,7 @@ function main(){
     }
     if(Number(f.sync_wac||0)===1){const lc=r.landing_cost||null,unit=(lc&&lc.currency)||f.unit||scheme.currency||'';const rawDate=lc&&(lc.last_inbound_date||lc.confirmed_at)||'',wacDate=String(rawDate).slice(0,10),meta=wacDate?esc(wacDate):'',missingWac=v==null,wacError=r.formula_errors&&r.formula_errors[f.field_key]||'',title=missingWac?(wacError||tr('wacMissingStatus')):meta,valueHtml=missingWac?'<span style="color:#d97706;font-size:12px">'+esc(tr('wacMissingStatus'))+'</span>':esc(unit)+' '+fmt(v);return '<td class="ps-value ps-calc-hover" data-calc-hover="1" data-calc-kind="sync_wac" data-sku="'+esc(r.sku_code)+'" data-field-key="'+esc(f.field_key)+'"'+psSortValueAttr(v)+' title="'+esc(title)+'"><div class="ps-landing-value">'+valueHtml+'</div>'+(!missingWac&&meta?'<div class="ps-landing-meta">'+meta+'</div>':'')+'</td>';}
     if(Number(f.sync_quotation||0)===1||(f.field_type==='reference'&&f.reference_sync_quotation===true)){const code=String(r.value_currencies&&r.value_currencies[f.field_key]||'').trim().toUpperCase(),symbol=currencySymbol(code);return '<td class="ps-value ps-calc-hover" data-calc-hover="1" data-calc-kind="sync_quotation" data-sku="'+esc(r.sku_code)+'" data-field-key="'+esc(f.field_key)+'"'+psSortValueAttr(v)+' title="'+esc(code)+'">'+(v==null?'&mdash;':(symbol?esc(symbol)+' ':'')+fmt(v))+'</td>';}
-    if(f.field_type==='formula'||f.field_type==='reference'){const formulaError=r.formula_errors&&r.formula_errors[f.field_key]||'',missingWac=v==null&&isMissingConfirmedWacError(formulaError),errorStatus=formulaErrorStatusText(formulaError),shown=missingWac?esc(tr('wacMissingStatus')):(errorStatus?esc(errorStatus):(f.field_key==='srp'&&f.field_type!=='reference'?(v==null?'&mdash;':esc(scheme.currency||'')+' '+fmt(v)):fieldText(v,f)));return '<td class="ps-value ps-calc-hover" data-calc-hover="1" data-calc-kind="'+(f.field_type==='reference'?'reference':'formula')+'" data-sku="'+esc(r.sku_code)+'" data-field-key="'+esc(f.field_key)+'"'+psSortValueAttr(v)+' aria-label="'+esc(formulaError||f.field_name||f.formula||'')+'">'+(formulaError?'<span style="color:#d97706">!</span> ':'')+shown+'</td>';}
+    if(f.field_type==='formula'||f.field_type==='reference'){const formulaError=r.formula_errors&&r.formula_errors[f.field_key]||'',missingWac=v==null&&isMissingConfirmedWacError(formulaError),errorStatus=formulaErrorStatusText(formulaError),shown=v==null&&!formulaError&&psRuleGap(f,r)?psRuleGapCell():missingWac?esc(tr('wacMissingStatus')):(errorStatus?esc(errorStatus):(f.field_key==='srp'&&f.field_type!=='reference'?(v==null?'&mdash;':esc(scheme.currency||'')+' '+fmt(v)):fieldText(v,f)));return '<td class="ps-value ps-calc-hover" data-calc-hover="1" data-calc-kind="'+(f.field_type==='reference'?'reference':'formula')+'" data-sku="'+esc(r.sku_code)+'" data-field-key="'+esc(f.field_key)+'"'+psSortValueAttr(v)+' aria-label="'+esc(formulaError||f.field_name||f.formula||'')+'">'+(formulaError?'<span style="color:#d97706">!</span> ':'')+shown+'</td>';}
     const dirty=state.dirty[r.sku_code]&&Object.prototype.hasOwnProperty.call(state.dirty[r.sku_code],f.field_key);const shown=dirty?state.dirty[r.sku_code][f.field_key]:v;const isAmountInput=f.field_type==='amount'||(f.field_type!=='percent'&&f.display_format==='amount');const inputPlaces=f.decimal_places==null?2:Number(f.decimal_places);const inputAttrs=isAmountInput?' inputmode="decimal" data-decimal-places="'+(Number.isFinite(inputPlaces)?Math.max(0,Math.min(6,inputPlaces)):2)+'" onfocus="psPrepareAmountInput(this)" onblur="psFormatAmountInput(this)"':'';const inputValue=shown==null?'':(isAmountInput?formatAmountInput(shown,inputPlaces):String(shown));return '<td class="ps-value"'+psSortValueAttr(shown)+'><input class="ps-input '+(dirty?'dirty':'')+'" type="'+(isAmountInput?'text':'number')+'" '+(isAmountInput?'':'step="0.01" ')+inputAttrs+' value="'+esc(inputValue)+'" data-sku="'+esc(r.sku_code)+'" data-field="'+esc(f.field_key)+'" oninput="psMarkDirty(this)" aria-label="'+esc(f.field_name||f.field_key)+'">'+(f.field_type==='percent'?'<span class="ps-unit">%</span>':(f.field_type==='amount'?'<span class="ps-unit">'+esc(f.unit||scheme.currency||'')+'</span>':(f.unit?'<span class="ps-unit">'+esc(f.unit)+'</span>':'')))+'</td>';
    }).join('');
    const forecastAvg = r.forecast_avg_sales;
@@ -2338,7 +2362,7 @@ function updatePriceSystemFormulaPreview(skuCode,preview){
   const formulaError=(preview.formula_errors||{})[field.field_key]||'';
   const missingWac=value==null&&isMissingConfirmedWacError(formulaError);
   const errorStatus=formulaErrorStatusText(formulaError);
-  const shown=missingWac?esc(tr('wacMissingStatus')):(errorStatus?esc(errorStatus):fieldText(value,field));
+  const shown=value==null&&!formulaError&&psRuleGap(field,row)?psRuleGapCell():missingWac?esc(tr('wacMissingStatus')):(errorStatus?esc(errorStatus):fieldText(value,field));
   const html=(formulaError?'<span style="color:#d97706">!</span> ':'')+shown;
   const title=formulaError||field.formula||'';
   // Skip unchanged DOM writes, but still refresh the exact sort value when display rounding hides a change.
