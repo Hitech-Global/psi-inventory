@@ -3,6 +3,7 @@
 // 以及英文补全（EXACT 表未覆盖的词条）。以中文原文为键。请勿手工编辑，重新运行 build 脚本。
 (() => {
   const EN_EXTRA = new Map([
+    ['优惠券与商品折扣明细；参考 Shopee 折扣活动，活动字段与商品 / 规格明细同表逐行平铺，自动从官方补全。', 'Vouchers and product discounts; like Shopee discount campaigns, campaign fields and product/variation details are flattened into one table and auto-enriched from TikTok.'],
     ['商品 / 规格数', 'Products / variations'],
     ['商品层级', 'Product level'],
     ['持续时间', 'Duration'],
