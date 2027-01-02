@@ -186,7 +186,7 @@
         bi && bi.sales !== null && bi.sales !== undefined ? `<span class="erp-cell-stack"><strong>${num(bi.sales)}</strong><small>${esc(shop.currency || '')}</small></span>` : nodata,
         bi && bi.uniqueVisitors !== null && bi.uniqueVisitors !== undefined ? num(bi.uniqueVisitors) : nodata,
         bi && bi.orderConversionRate !== null && bi.orderConversionRate !== undefined ? pct(bi.orderConversionRate) : nodata,
-        bi ? `<button type="button" class="oam-cell-btn" data-oam-drawer="${index}">展开 13 项</button>` : nodata,
+        bi ? `<button type="button" class="oam-cell-btn" data-oam-drawer="${index}">展开 ${BI_FIELDS.length} 项</button>` : nodata,
         erpCell(health && health.shopRating !== null && health.shopRating !== undefined
           ? alertCell(health.shopRating, num(health.shopRating), 4.5, (v, t) => v < t) : nodata),
         erpCell(health && health.lateShipmentRate !== null && health.lateShipmentRate !== undefined
@@ -205,12 +205,24 @@
     });
   }
 
+  // 与主站 web/app.js 的 ERP_BI_FIELDS / ERP_BI_EXPORT_FIELDS 保持一致：
+  // 前 13 项来自品牌主体经营接口，后 10 项来自卖家中心「店铺数据」报表导入。
   const BI_FIELDS = [
-    ['sales', '营业额'], ['uniqueVisitors', '访客'], ['orderConversionRate', '下单转化率'],
-    ['orders', '订单数'], ['salesCount', '销量'], ['pageViews', '浏览量'], ['clicks', '点击'],
-    ['uniquePageViews', '独立浏览'], ['addToCart', '加购'], ['couponUsed', '优惠券使用'],
-    ['bundleDeals', '捆绑优惠'], ['returnCount', '退货单'], ['refundAmount', '退款金额'],
+    ['sales', '营业额'], ['orders', '订单数'], ['unitsSold', '销量'],
+    ['productClicks', '商品点击'], ['productViews', '商品浏览'], ['uniqueVisitors', '访客数'],
+    ['itemConversionRate', '商品转化率'], ['orderConversionRate', '下单转化率'],
+    ['voucherSales', '优惠券销售额'], ['voucherBuyers', '用券买家数'], ['voucherUsageRate', '用券率'],
+    ['voucherCir', '券折扣率'], ['voucherCost', '券成本'],
+    ['salesPerOrder', '客单价'], ['cancelledOrders', '取消订单数'], ['cancelledSales', '取消金额'],
+    ['returnedOrders', '退货订单数'], ['returnedSales', '退货金额'], ['buyers', '买家数'],
+    ['newBuyers', '新买家数'], ['existingBuyers', '老买家数'], ['potentialBuyers', '潜在买家数'],
+    ['repeatPurchaseRate', '复购率'],
   ];
+  const BI_EXPORT_OFFSET = 13;
+  const BI_RATE_KEYS = new Set([
+    'itemConversionRate', 'orderConversionRate', 'voucherUsageRate',
+    'voucherCir', 'repeatPurchaseRate',
+  ]);
 
   function openDrawer(shop) {
     if (!shop) return;
@@ -222,11 +234,21 @@
       document.body.appendChild(drawer);
     }
     const bi = shop.bi || {};
+    const biRows = fields => fields.map(([key, label]) => {
+      const value = bi[key];
+      const text = value === null || value === undefined || value === ''
+        ? dash('nodata', '暂无业务数据')
+        : esc(BI_RATE_KEYS.has(key) ? pct(value) : num(value));
+      return `<tr><th>${esc(label)}</th><td>${text}</td></tr>`;
+    }).join('');
     drawer.innerHTML = `<div class="oam-drawer-head"><strong>经营明细 · ${esc(shop.operatorLabel || shop.displayName || shop.shopId)}</strong>
       <button type="button" class="oam-icon-btn" data-oam-drawer-close aria-label="关闭">✕</button></div>
       <div class="oam-drawer-body"><p class="oam-drawer-hint">店铺 #${esc(shop.shopId)} · ${esc(shop.currency || '')} · 全部 ${BI_FIELDS.length} 项 BI 明细</p>
-      <table class="apps-table"><tbody>${BI_FIELDS.map(([key, label]) =>
-        `<tr><th>${esc(label)}</th><td>${bi[key] !== null && bi[key] !== undefined ? esc(num(bi[key])) : dash('nodata', '暂无业务数据')}</td></tr>`).join('')}</tbody></table></div>`;
+      <table class="apps-table"><tbody>${biRows(BI_FIELDS.slice(0, BI_EXPORT_OFFSET))}</tbody></table>
+      <small class="erp-bi-source">数据来源：品牌主体（Brand Portal）经营接口，非 ERP 应用提供</small>
+      <table class="apps-table"><tbody>${biRows(BI_FIELDS.slice(BI_EXPORT_OFFSET))}</tbody></table>
+      <small class="erp-bi-source">数据来源：卖家中心「店铺数据（Shop Statistics）」报表导入</small>
+      </div>`;
     drawer.classList.remove('hidden');
     drawer.querySelector('[data-oam-drawer-close]').addEventListener('click', () => drawer.classList.add('hidden'));
     window.PlatformConnectionsConsole?.track?.('risk.detail', { drawer: 'bi', shopId: shop.shopId });

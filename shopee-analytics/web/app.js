@@ -2448,9 +2448,9 @@ function renderErpCapability(data) {
           : '—',
         visitors: bi ? numOrDash(bi.uniqueVisitors) : '—',
         conversion: bi ? pctOrDash(bi.orderConversionRate) : '—',
-        // 经营明细：13 项 BI 里主表已放 3 项，这里用原生 details 展开其余 10 项，不撑宽主表。
+        // 经营明细：主表已放 3 项，这里用原生 details 展开品牌主体与卖家中心导出的全部有值字段，不撑宽主表。
         biDetail: bi
-          ? `<details class="erp-bi-details"><summary title="订单/销量/点击/浏览/转化率/优惠券等 13 项完整经营数据">展开 ${ERP_BI_FIELDS.length} 项</summary>${erpBiDetailHtml(bi, shop.currency)}</details>`
+          ? `<details class="erp-bi-details"><summary title="品牌主体经营接口与卖家中心「店铺数据」报表导入的全部经营数据">展开 ${ERP_BI_FIELDS.length + ERP_BI_EXPORT_FIELDS.length} 项</summary>${erpBiDetailHtml(bi, shop.currency)}</details>`
           : '—',
         rating: erpReady ? (health ? numOrDash(health.shopRating) : '—') : erpDash,
         late: erpReady ? (health ? pctOrDash(health.lateShipmentRate) : '—') : erpDash,

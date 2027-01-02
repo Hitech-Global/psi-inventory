@@ -98,8 +98,10 @@
     }
   }
 
-  function localizedLabel(key, fallback) {
-    return currentLocale() === 'ja' && JA_LABELS[key] ? JA_LABELS[key] : fallback;
+  function localizedLabel(key, fallback, english) {
+    if (currentLocale() === 'ja' && JA_LABELS[key]) return JA_LABELS[key];
+    if (currentLocale() === 'en' && english) return english;
+    return fallback;
   }
 
   let current = null;
@@ -218,7 +220,7 @@
     const note = row.currencyNote
       ? `<span class="funnel-source-tag" title="${escapeHtml(row.currencyNote)}">${escapeHtml(row.currencyNote)}</span>`
       : '';
-    const rowLabel = localizedLabel(row.key, row.label);
+    const rowLabel = localizedLabel(row.key, row.label, row.labelEn);
     const label = tag
       ? `${escapeHtml(rowLabel)}<span class="funnel-source-tag">${tag}</span>${note}`
       : `${escapeHtml(rowLabel)}${note}`;
@@ -227,7 +229,7 @@
 
   function renderGroupRow(group, rows) {
     const members = rows.filter(row => row.group === group.key);
-    const label = localizedLabel(group.key, group.label || group.key);
+    const label = localizedLabel(group.key, group.label || group.key, group.labelEn);
     return `<tr class="funnel-group-row"><th colspan="${members.length + 1}">${escapeHtml(label)}</th></tr>`;
   }
 

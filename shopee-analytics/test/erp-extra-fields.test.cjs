@@ -54,6 +54,14 @@ test('店铺经营导出 10 项扩展字段：后端读出并在经营明细分�
   }
   assert.match(app, /const ERP_BI_EXPORT_FIELDS = \[/, '缺少导出扩展字段定义');
   assert.match(app, /数据来源：卖家中心「店铺数据（Shop Statistics）」报表导入/, '导出扩展字段没有标注来源');
+  assert.match(app, /展开 \$\{ERP_BI_FIELDS\.length \+ ERP_BI_EXPORT_FIELDS\.length\} 项/, '展开按钮文案未计入 10 项导出字段');
+  assert.doesNotMatch(app, /展开 \$\{ERP_BI_FIELDS\.length\} 项/, '展开按钮仍只报 13 项');
+
+  const overviewUi = fs.readFileSync(path.join(root, 'web/platform-connections-overview-ui-v1.js'), 'utf8');
+  assert.doesNotMatch(overviewUi, /展开 13 项/, '平台接入经营明细抽屉仍写死 13 项');
+  assert.match(overviewUi, /展开 \$\{BI_FIELDS\.length\} 项/, '平台接入抽屉按钮未使用实际项数');
+  assert.match(overviewUi, /const BI_EXPORT_OFFSET = 13;/, '抽屉缺少两组来源分界');
+  assert.match(overviewUi, /数据来源：卖家中心「店铺数据（Shop Statistics）」报表导入/, '抽屉缺少导出来源标注');
 });
 
 test('退货单价 / 券平台券 / 折扣限购字段都补上了', () => {

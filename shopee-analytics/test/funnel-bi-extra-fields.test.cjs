@@ -25,14 +25,24 @@ const EXTRA_KEYS = [
   'voucherBuyers', 'voucherUsageRate', 'voucherCir', 'voucherCost',
 ];
 
-test('漏斗新增「优惠券与转化」组，7 项都有来源与取数方式', () => {
+test('漏斗新增「优惠券与转化」组，7 项都有中文标签、英文标签与来源', () => {
   const group = METRIC_GROUPS.find(item => item.key === 'voucher');
   assert.ok(group, '缺少优惠券与转化分组');
   assert.deepEqual(group.rows.map(row => row.key), EXTRA_KEYS);
-  for (const key of EXTRA_KEYS) {
-    assert.ok(SOURCE_LABELS[key], `${key} 缺少来源说明`);
-    assert.equal(SOURCE_FETCH[key], 'import', `${key} 应标明取数方式`);
+  const zhLabels = {
+    unitsSold: '销量', itemConversionRate: '商品转化率', voucherSales: '优惠券销售额',
+    voucherBuyers: '用券买家数', voucherUsageRate: '用券率',
+    voucherCir: '券折扣率', voucherCost: '券成本',
+  };
+  for (const row of group.rows) {
+    assert.ok(SOURCE_LABELS[row.key], `${row.key} 缺少来源说明`);
+    assert.equal(SOURCE_FETCH[row.key], 'import', `${row.key} 应标明取数方式`);
+    assert.equal(row.label, zhLabels[row.key], `${row.key} 中文标签应本地化`);
+    assert.ok(row.labelEn && !/[\u4e00-\u9fa5]/.test(row.labelEn), `${row.key} 应保留英文标签`);
   }
+  const ui = read('web/funnel-ui-v1.js');
+  assert.match(ui, /function localizedLabel\(key, fallback, english\)/, '漏斗标签未支持英文界面');
+  assert.match(ui, /localizedLabel\(row\.key, row\.label, row\.labelEn\)/, '漏斗行未传英文标签');
 });
 
 test('buildDayMetrics 读出新增的券与转化指标，来源未到时不伪造 0', () => {
