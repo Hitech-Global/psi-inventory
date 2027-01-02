@@ -85,6 +85,7 @@ const { ADVERTISER_STORE_MAP_KEY, parseAdvertiserStoreMap } = require('./tiktok-
 const { resolveDateRange, regionTimeZone } = require('./tiktok-query-repository');
 const { TikTokContentService } = require('./tiktok-content-service');
 const { TikTokVideoCoverService } = require('./tiktok-video-cover-service');
+const { readShopContentTokenStatus } = require('./shop-content-token-status');
 const { loadOrderRegions } = require('./order-region-service');
 const { buildOverviewDashboard } = require('./overview-dashboard-service');
 const { loadOrderStats } = require('./order-stats-service');
@@ -3730,8 +3731,16 @@ function createShopeeAnalyticsRouter({
         'shops', 'coverage', 'affiliateUpdateTimes',
         ...(videoWanted ? ['videos', 'videoDaily'] : []),
         ...(liveWanted ? ['sessions', 'shopLivestreamDaily'] : []),
+        ...(videoWanted || liveWanted ? ['tokenStatus', 'tokenWarnings'] : []),
         ...affiliateFields,
       ];
+      // ★ Video / Livestream 的 access_token 只有 4 小时，365 天指 refresh_token 授权期；
+      //   令牌过期时同步器静默跳过可选步骤，页面必须如实说出授权已断，不能只显示旧日期表格。
+      const tokenStatus = videoWanted || liveWanted
+        ? await readShopContentTokenStatus(db, {
+          profiles: filtered.filter(row => allowed.includes(row.shopId)),
+        })
+        : null;
       // ★ 每张表的条数上限给足，页面在前端翻页；真不够时接口会带回 total 让页面明说被截断。
       const optionalList = (method, field, args) => (!wants(field) || typeof queryRepository[method] !== 'function'
         ? Promise.resolve([])
@@ -3881,6 +3890,8 @@ function createShopeeAnalyticsRouter({
         },
         dateRange: { startDate, endDate },
         coverage,
+        tokenStatus,
+        tokenWarnings: (tokenStatus && Array.isArray(tokenStatus.warnings)) ? tokenStatus.warnings : [],
       };
       // 分片响应只带本次实际载入表的 totals，方便前端安全合并。
       if (section) {

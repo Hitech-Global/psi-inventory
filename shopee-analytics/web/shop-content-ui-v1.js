@@ -1184,7 +1184,8 @@
     if (!host) return;
     const shops = data.shops || [];
     const names = list => list.map(shop => shop.displayName || shop.shopId).join('、');
-    const lines = [];
+    // ★ Video / Livestream access_token 过期的可见告警：不因同步器静默跳过而让读者把旧日期当成最新数据。
+    const lines = Array.isArray(data.tokenWarnings) ? data.tokenWarnings.slice() : [];
     if (activeTab === 'affiliate') {
       const withoutAffiliate = shops.filter(shop => shop.affiliateConnected === false);
       if (withoutAffiliate.length) {
