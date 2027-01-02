@@ -1763,16 +1763,44 @@ function erpBiValue(bi, field, currency) {
   return numOrDash(value);
 }
 
-/** 一张「经营明细」展开面板：13 项 BI 全列，标注来源为品牌主体接口。 */
-function erpBiDetailHtml(bi, currency) {
-  if (!bi) return '<span class="apps-note-detail">这家店还没有经营数据</span>';
-  const filled = ERP_BI_FIELDS.filter(field => {
+/**
+ * 卖家中心「店铺数据（Shop Statistics）」报表导入的 10 项扩展经营指标 ——
+ * 后端已落库在 shopee_shop_bi_daily，之前仓储没有读出、前端也就没有展示。
+ */
+const ERP_BI_EXPORT_FIELDS = [
+  { key: 'salesPerOrder', label: '客单价', kind: 'money' },
+  { key: 'cancelledOrders', label: '取消订单数', kind: 'count' },
+  { key: 'cancelledSales', label: '取消金额', kind: 'money' },
+  { key: 'returnedOrders', label: '退货订单数', kind: 'count' },
+  { key: 'returnedSales', label: '退货金额', kind: 'money' },
+  { key: 'buyers', label: '买家数', kind: 'count' },
+  { key: 'newBuyers', label: '新买家数', kind: 'count' },
+  { key: 'existingBuyers', label: '老买家数', kind: 'count' },
+  { key: 'potentialBuyers', label: '潜在买家数', kind: 'count' },
+  { key: 'repeatPurchaseRate', label: '复购率', kind: 'pct' },
+];
+
+function erpBiGroupHtml(bi, currency, fields) {
+  return fields.filter(field => {
     const value = bi[field.key];
     return value !== null && value !== undefined && value !== '';
-  });
-  if (!filled.length) return '<span class="apps-note-detail">这家店还没有经营数据</span>';
-  const cells = filled.map(field => `<div class="erp-bi-row"><span>${escapeHtml(field.label)}</span><strong>${erpBiValue(bi, field, currency)}</strong></div>`).join('');
-  return `<div class="erp-bi-panel"><div class="erp-bi-grid">${cells}</div><small class="erp-bi-source">数据来源：品牌主体（Brand Portal）经营接口，非 ERP 应用提供</small></div>`;
+  }).map(field => `<div class="erp-bi-row"><span>${escapeHtml(field.label)}</span><strong>${erpBiValue(bi, field, currency)}</strong></div>`).join('');
+}
+
+/** 一张「经营明细」展开面板：品牌主体 13 项 + 卖家中心导出 10 项，分别标注来源。 */
+function erpBiDetailHtml(bi, currency) {
+  if (!bi) return '<span class="apps-note-detail">这家店还没有经营数据</span>';
+  const portalCells = erpBiGroupHtml(bi, currency, ERP_BI_FIELDS);
+  const exportCells = erpBiGroupHtml(bi, currency, ERP_BI_EXPORT_FIELDS);
+  if (!portalCells && !exportCells) return '<span class="apps-note-detail">这家店还没有经营数据</span>';
+  return `<div class="erp-bi-panel">`
+    + (portalCells
+      ? `<div class="erp-bi-grid">${portalCells}</div><small class="erp-bi-source">数据来源：品牌主体（Brand Portal）经营接口，非 ERP 应用提供</small>`
+      : '')
+    + (exportCells
+      ? `<div class="erp-bi-grid">${exportCells}</div><small class="erp-bi-source">数据来源：卖家中心「店铺数据（Shop Statistics）」报表导入</small>`
+      : '')
+    + `</div>`;
 }
 
 /** 优惠券按当前时间落在哪个阶段（start_time / end_time 是 unix 秒）。 */

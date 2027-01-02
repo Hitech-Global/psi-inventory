@@ -41,6 +41,21 @@ const METRIC_GROUPS = [
     ],
   },
   {
+    key: 'voucher',
+    label: '优惠券与转化',
+    labelEn: 'Voucher & conversion',
+    kind: 'body',
+    rows: [
+      { key: 'unitsSold', label: 'Units Sold', labelEn: 'Units Sold', format: 'number' },
+      { key: 'itemConversionRate', label: 'Item Conversion Rate', labelEn: 'Item Conversion Rate', format: 'percent' },
+      { key: 'voucherSales', label: 'Voucher Sales', labelEn: 'Voucher Sales', format: 'money' },
+      { key: 'voucherBuyers', label: 'Voucher Buyers', labelEn: 'Voucher Buyers', format: 'number' },
+      { key: 'voucherUsageRate', label: 'Voucher Usage Rate', labelEn: 'Voucher Usage Rate', format: 'percent' },
+      { key: 'voucherCir', label: 'Voucher Discount Rate', labelEn: 'Voucher Discount Rate', format: 'percent' },
+      { key: 'voucherCost', label: 'Voucher Cost', labelEn: 'Voucher Cost', format: 'money' },
+    ],
+  },
+  {
     key: 'livestream',
     label: '直播表现',
     labelEn: 'Livestream',
@@ -127,6 +142,13 @@ const METRIC_FLAG_KEYS = Object.freeze({
   productClicks: 'visitor',
   ctr: 'visitor',
   conversionRate: 'visitor',
+  unitsSold: 'visitor',
+  itemConversionRate: 'visitor',
+  voucherSales: 'visitor',
+  voucherBuyers: 'visitor',
+  voucherUsageRate: 'visitor',
+  voucherCir: 'visitor',
+  voucherCost: 'visitor',
   shopRating: 'shopHealth',
   returnRefundRate: 'shopHealth',
   cancellationRate: 'shopHealth',
@@ -191,6 +213,13 @@ const SOURCE_FETCH = {
   productClicks: 'import',
   ctr: 'import',
   conversionRate: 'import',
+  unitsSold: 'import',
+  itemConversionRate: 'import',
+  voucherSales: 'import',
+  voucherBuyers: 'import',
+  voucherUsageRate: 'import',
+  voucherCir: 'import',
+  voucherCost: 'import',
   // ★ 销售额与取消金额是**订单接口**给的（漏斗里 gmv 优先用
   //   品牌主体的 sales，没有品牌数据时退回订单金额）。
   //   以前这里写的是「导入」，那是把「访客那一组」的来路
@@ -256,6 +285,13 @@ const SOURCE_LABELS = {
   productClicks: '店铺访客数据（品牌主体的销售表现明细接口；未接品牌应用时为卖家中心 Business Insights 报表导入）',
   ctr: '店铺访客数据（品牌主体的销售表现明细接口；未接品牌应用时为卖家中心 Business Insights 报表导入）',
   conversionRate: '店铺访客数据（品牌主体的销售表现明细接口；未接品牌应用时为卖家中心 Business Insights 报表导入）',
+  unitsSold: '店铺访客数据（品牌主体的销售表现明细接口；未接品牌应用时为卖家中心 Business Insights 报表导入）',
+  itemConversionRate: '店铺访客数据（品牌主体的销售表现明细接口；未接品牌应用时为卖家中心 Business Insights 报表导入）',
+  voucherSales: '店铺访客数据（品牌主体的销售表现明细接口；未接品牌应用时为卖家中心 Business Insights 报表导入）',
+  voucherBuyers: '店铺访客数据（品牌主体的销售表现明细接口；未接品牌应用时为卖家中心 Business Insights 报表导入）',
+  voucherUsageRate: '店铺访客数据（品牌主体的销售表现明细接口；未接品牌应用时为卖家中心 Business Insights 报表导入）',
+  voucherCir: '店铺访客数据（品牌主体的销售表现明细接口；未接品牌应用时为卖家中心 Business Insights 报表导入）',
+  voucherCost: '店铺访客数据（品牌主体的销售表现明细接口；未接品牌应用时为卖家中心 Business Insights 报表导入）',
   adsExpense: '广告数据（Shopee 广告接口，按天）',
   adsImpressions: '广告数据（Shopee 广告接口，按天）',
   adsClicks: '广告数据（Shopee 广告接口，按天）',
@@ -457,6 +493,13 @@ function buildDayMetrics(row = {}, sources = {}) {
     order,
     conversionRate,
     gmv,
+    unitsSold: shopReportFilled ? toNumber(row.unitsSold) : null,
+    itemConversionRate: shopReportFilled ? toNumber(row.itemConversionRate) : null,
+    voucherSales: shopReportFilled ? toNumber(row.voucherSales) : null,
+    voucherBuyers: shopReportFilled ? toNumber(row.voucherBuyers) : null,
+    voucherUsageRate: shopReportFilled ? toNumber(row.voucherUsageRate) : null,
+    voucherCir: shopReportFilled ? toNumber(row.voucherCir) : null,
+    voucherCost: shopReportFilled ? toNumber(row.voucherCost) : null,
     refundOrder: returnsFilled ? toNumber(row.refundOrders) : null,
     refundGmv: returnsFilled ? toNumber(row.refundAmount) : null,
     cancelledOrder: toNumber(row.cancelledOrders),
@@ -572,10 +615,16 @@ function buildFunnelRows(dailyRows = [], sources = {}) {
  * than leaving blank cells to be puzzling.
  */
 function missingSources(rows = [], sources = {}) {
+  // 同一个来源往往对应多行（如品牌主体接口同时给访客、销量与券指标）。
+  // 只要这个来源里有一行拿到了数，就说明来源已到达，不能再把同来源
+  // 其它暂时为空的指标混进「来源缺失」里误导读者。
+  const arrived = new Set();
+  for (const row of rows) {
+    if (row.source && row.values.some(value => value !== null)) arrived.add(row.source);
+  }
   const missing = new Map();
   for (const row of rows) {
-    if (!row.source) continue;
-    if (row.values.some(value => value !== null)) continue;
+    if (!row.source || arrived.has(row.source)) continue;
     missing.set(row.source, (missing.get(row.source) || []).concat(row));
   }
   return [...missing.entries()].map(([source, emptyRows]) => {

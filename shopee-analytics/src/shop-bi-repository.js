@@ -111,6 +111,18 @@ class ShopeeShopBiRepository {
       voucherUsageRate: row.voucher_usage_rate === null ? null : Number(row.voucher_usage_rate),
       voucherCir: row.voucher_cir === null ? null : Number(row.voucher_cir),
       voucherCost: row.voucher_cost === null ? null : Number(row.voucher_cost),
+      // ★ 卖家中心「店铺数据（Shop Statistics）」报表导入的扩展指标 ——
+      //   库里早就有这些列，之前仓储没读出来，前端因此一直没显示。
+      salesPerOrder: row.sales_per_order === null ? null : Number(row.sales_per_order),
+      cancelledOrders: row.cancelled_orders === null ? null : Number(row.cancelled_orders),
+      cancelledSales: row.cancelled_sales === null ? null : Number(row.cancelled_sales),
+      returnedOrders: row.returned_orders === null ? null : Number(row.returned_orders),
+      returnedSales: row.returned_sales === null ? null : Number(row.returned_sales),
+      buyers: row.buyers === null ? null : Number(row.buyers),
+      newBuyers: row.new_buyers === null ? null : Number(row.new_buyers),
+      existingBuyers: row.existing_buyers === null ? null : Number(row.existing_buyers),
+      potentialBuyers: row.potential_buyers === null ? null : Number(row.potential_buyers),
+      repeatPurchaseRate: row.repeat_purchase_rate === null ? null : Number(row.repeat_purchase_rate),
     }));
   }
 
@@ -138,6 +150,16 @@ class ShopeeShopBiRepository {
       orderConversionRate: row.order_conversion_rate === null ? null : Number(row.order_conversion_rate),
       voucherSales: row.voucher_sales === null ? null : Number(row.voucher_sales),
       voucherUsageRate: row.voucher_usage_rate === null ? null : Number(row.voucher_usage_rate),
+      salesPerOrder: row.sales_per_order === null ? null : Number(row.sales_per_order),
+      cancelledOrders: row.cancelled_orders === null ? null : Number(row.cancelled_orders),
+      cancelledSales: row.cancelled_sales === null ? null : Number(row.cancelled_sales),
+      returnedOrders: row.returned_orders === null ? null : Number(row.returned_orders),
+      returnedSales: row.returned_sales === null ? null : Number(row.returned_sales),
+      buyers: row.buyers === null ? null : Number(row.buyers),
+      newBuyers: row.new_buyers === null ? null : Number(row.new_buyers),
+      existingBuyers: row.existing_buyers === null ? null : Number(row.existing_buyers),
+      potentialBuyers: row.potential_buyers === null ? null : Number(row.potential_buyers),
+      repeatPurchaseRate: row.repeat_purchase_rate === null ? null : Number(row.repeat_purchase_rate),
     }));
   }
 

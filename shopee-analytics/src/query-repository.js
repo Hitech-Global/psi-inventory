@@ -1857,6 +1857,18 @@ class ShopeeQueryRepository {
                 -- funnel works that out from the totals.
                 CASE WHEN $6::int = 1 THEN MAX(order_conversion_rate) ELSE NULL END
                   AS order_conversion_rate,
+                -- ★ 品牌主体经营接口还给了销量、商品转化率与 5 项券指标 ——
+                --   库里一直有，漏斗主表以前没读出来。
+                SUM(units_sold) AS units_sold,
+                CASE WHEN $6::int = 1 THEN MAX(item_conversion_rate) ELSE NULL END
+                  AS item_conversion_rate,
+                SUM(voucher_sales / NULLIF(fx.rate_per_cny,0)) AS voucher_sales,
+                SUM(voucher_buyers) AS voucher_buyers,
+                CASE WHEN $6::int = 1 THEN MAX(voucher_usage_rate) ELSE NULL END
+                  AS voucher_usage_rate,
+                CASE WHEN $6::int = 1 THEN MAX(voucher_cir) ELSE NULL END
+                  AS voucher_cir,
+                SUM(voucher_cost / NULLIF(fx.rate_per_cny,0)) AS voucher_cost,
                 -- ★ 这一天的数是从哪儿来的 ——
                 --   访客、点击、转化率与销售额平台取不到，
                 --   只能从卖家中心导出的报表里带进来。
@@ -2005,6 +2017,13 @@ class ShopeeQueryRepository {
               af.affiliate_product_clicks AS affiliate_product_clicks,
               af.affiliate_commission AS affiliate_commission,
               af.affiliate_free_samples AS affiliate_free_samples,
+              bi.units_sold AS units_sold,
+              bi.item_conversion_rate AS item_conversion_rate,
+              bi.voucher_sales AS voucher_sales,
+              bi.voucher_buyers AS voucher_buyers,
+              bi.voucher_usage_rate AS voucher_usage_rate,
+              bi.voucher_cir AS voucher_cir,
+              bi.voucher_cost AS voucher_cost,
               COALESCE(o.paid_orders,0) AS paid_orders,
               COALESCE(o.cancelled_orders,0) AS cancelled_orders,
               COALESCE(o.order_gmv,0) AS order_gmv,
@@ -2111,6 +2130,13 @@ class ShopeeQueryRepository {
       productViews: row.product_views === null ? null : Number(row.product_views),
       uniqueVisitors: row.unique_visitors === null ? null : Number(row.unique_visitors),
       orderConversionRate: row.order_conversion_rate === null ? null : Number(row.order_conversion_rate),
+      unitsSold: row.units_sold === null ? null : Number(row.units_sold),
+      itemConversionRate: row.item_conversion_rate === null ? null : Number(row.item_conversion_rate),
+      voucherSales: row.voucher_sales === null ? null : Number(row.voucher_sales),
+      voucherBuyers: row.voucher_buyers === null ? null : Number(row.voucher_buyers),
+      voucherUsageRate: row.voucher_usage_rate === null ? null : Number(row.voucher_usage_rate),
+      voucherCir: row.voucher_cir === null ? null : Number(row.voucher_cir),
+      voucherCost: row.voucher_cost === null ? null : Number(row.voucher_cost),
       // ★ 这一天的数是从哪儿来的 ——
       //   'SELLER_CENTRE_EXPORT' 是从卖家中心导出的报表带进来的，
       //   'PLATFORM_API' 是平台同步来的（访客这一组从来没有过）。
