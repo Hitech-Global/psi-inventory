@@ -23,6 +23,15 @@ function makePool() {
           { regionGroup: 'ROW', shopId: 'S2', region: 'MY', countryCode: 'MY', countryName: '马来西亚' },
         ] };
       }
+      if (sql.includes('MAX(synced_at)')) {
+        return { rows: pool.syncFreshnessRows || [{
+          latestDate: '2026-12-27',
+          latestSyncedAt: new Date(Date.now() - 3_600_000).toISOString().replace(/\.\d{3}Z$/, 'Z'),
+        }] };
+      }
+      if (sql.includes('FROM tiktok_marketing_sync_status')) {
+        return { rows: pool.syncStatusRows || [] };
+      }
       if (sql.includes('FROM tiktok_marketing_report_rows')) {
         return { rows: [
           {
@@ -948,4 +957,34 @@ test('TikTok 内容营销 UI：视频封面三种形态（封面图 / 播放器 
     '缺少封面占位与播放器 iframe 样式');
   assert.ok(source.includes('https://www.tiktok.com/player/v1/') && source.includes("data-tiktok-cover-refresh"),
     '缺少播放器 iframe 兜底与「刷新封面」按钮事件');
+});
+
+test('内容营销：每日自动同步新鲜度与失败可见性', async () => {
+  const stalePool = makePool();
+  stalePool.syncFreshnessRows = [{
+    latestDate: '2026-12-27',
+    latestSyncedAt: '2026-12-28T08:43:52Z',
+  }];
+  stalePool.syncStatusRows = [{
+    advertiserId: '7622924285014917140', dataset: 'integrated', ok: false,
+    rowCount: 0, code: 'FETCH_FAILED', message: 'fetch failed', syncedAt: '2026-12-28T08:43:52Z',
+  }];
+  const stale = await makeService({ pool: stalePool }).build({ section: 'video' });
+  assert.equal(stale.syncStatus.stale, true);
+  assert.equal(stale.syncStatus.latestDate, '2026-12-27');
+  assert.equal(stale.syncStatus.lastErrors[0].message, 'fetch failed');
+  assert.ok(stale.syncStatus.scheduleText.includes('10:30 / 18:30'), '应标明每日自动同步时段');
+  assert.ok(stale.notices.some(line => line.includes('超过 24 小时未更新') && line.includes('fetch failed')),
+    '同步过期且失败时应如实提示原因，而不是静默展示旧数据');
+
+  const freshPool = makePool();
+  freshPool.syncStatusRows = [{ advertiserId: 'ADV1', dataset: 'integrated', ok: true, rowCount: 10, code: null, message: null, syncedAt: '2026-12-28T08:43:52Z' }];
+  const fresh = await makeService({ pool: freshPool }).build({ section: 'video' });
+  assert.equal(fresh.syncStatus.stale, false);
+  assert.ok(!fresh.notices.some(line => line.includes('超过 24 小时未更新')), '同步新鲜时不应报过期');
+
+  const syncScript = read('scripts/sync-tiktok-marketing.cjs');
+  assert.ok(syncScript.includes('Array.isArray(item.errors) && item.errors.length'),
+    '同步脚本必须把逐报表 errors 计为失败，不能出现 written=0 的假成功');
+  assert.ok(syncScript.includes('reportErrorCount'), '同步日志应输出报表错误数');
 });

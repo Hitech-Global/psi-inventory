@@ -109,7 +109,12 @@ async function main() {
     const batch = await runner.syncAdvertisers({ entries, startDate, endDate });
     const summaries = batch.summaries;
 
-    const failed = summaries.filter(item => item.error);
+    // ★ 每个广告主的逐报表错误（summary.errors）也必须算失败：
+    //   网络不可达 / API 报错时 runner 会吞掉单条报表异常并继续，
+    //   如果只看 summary.error，会出现「written=0、failedCount=0」的假成功，
+    //   让调度器把连续多天的同步失败误记为成功。
+    const failed = summaries.filter(item => item.error || (Array.isArray(item.errors) && item.errors.length));
+    const reportErrors = summaries.flatMap(item => (Array.isArray(item.errors) ? item.errors : []));
     const written = batch.written;
     console.log(JSON.stringify({
       event: 'tiktok-marketing-reports-complete',
@@ -126,6 +131,8 @@ async function main() {
       ],
       written,
       failedCount: failed.length,
+      reportErrorCount: reportErrors.length,
+      lastErrorSample: reportErrors.length ? reportErrors[0].message || String(reportErrors[0]) : null,
       summaries,
     }, null, 2));
 

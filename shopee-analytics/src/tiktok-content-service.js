@@ -802,6 +802,57 @@ class TikTokContentService {
   }
 
   /**
+   * 读取 Marketing 报表「每日自动同步」的新鲜度（只读，不写库、不伪造数据）。
+   * 只依据真实落库时间与同步状态表；无法查询时如实返回 available:false。
+   */
+  async readSyncFreshness(now = new Date()) {
+    const scheduleText = '每日 2 次自动同步（北京时间 10:30 / 18:30）';
+    if (!this.pool) return null;
+    try {
+      const [rowsRes, statusRes] = await Promise.all([
+        this.pool.query(`
+          SELECT MAX(event_date)::text AS "latestDate",
+                 to_char(MAX(synced_at) AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') AS "latestSyncedAt"
+            FROM tiktok_marketing_report_rows
+           WHERE dataset = 'integrated_ad_daily'`),
+        this.pool.query(`
+          SELECT advertiser_id AS "advertiserId", dataset, ok, row_count AS "rowCount",
+                 code, left(message, 200) AS message,
+                 to_char(synced_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') AS "syncedAt"
+            FROM tiktok_marketing_sync_status
+           ORDER BY synced_at DESC LIMIT 24`),
+      ]);
+      const first = rowsRes.rows && rowsRes.rows[0] ? rowsRes.rows[0] : {};
+      const latestSyncedAt = first.latestSyncedAt || null;
+      const parsed = latestSyncedAt ? Date.parse(latestSyncedAt) : NaN;
+      const staleHours = Number.isFinite(parsed)
+        ? Math.round(Math.max(0, (now.getTime() - parsed) / 3_600_000) * 10) / 10
+        : null;
+      const lastErrors = (statusRes.rows || [])
+        .filter(row => row.ok === false)
+        .slice(0, 3)
+        .map(row => ({
+          advertiserId: row.advertiserId,
+          dataset: row.dataset,
+          code: row.code || null,
+          message: row.message || null,
+          syncedAt: row.syncedAt || null,
+        }));
+      return {
+        available: true,
+        latestDate: first.latestDate || null,
+        latestSyncedAt,
+        staleHours,
+        stale: staleHours != null && staleHours > 24,
+        lastErrors,
+        scheduleText,
+      };
+    } catch (error) {
+      return { available: false, error: error.message || String(error), scheduleText };
+    }
+  }
+
+  /**
    * 按页签分片组装内容营销数据。
    *
    * @param {object} options
@@ -854,13 +905,15 @@ class TikTokContentService {
     }
 
     const derived = this.dailyRowsFromPerformance(daily, shopsById);
-    const includedFields = ['shops', 'summary', 'fx', 'notices', 'startDate', 'endDate', 'coverage'];
+    const includedFields = ['shops', 'summary', 'fx', 'notices', 'startDate', 'endDate', 'coverage', 'syncStatus'];
+    const syncStatus = await this.readSyncFreshness();
     const data = {
       shops,
       summary: attachSummaryCny(summary, rateMap, missing),
       totalShops: shops.length,
       startDate: startDate || null,
       endDate: endDate || null,
+      syncStatus,
       coverage: {
         performanceDays: daily.length,
         latestDate: daily.reduce((max, row) => (row.eventDate && (!max || row.eventDate > max) ? row.eventDate : max), ''),
@@ -869,6 +922,15 @@ class TikTokContentService {
     };
 
     if (wants.video) {
+      if (syncStatus && syncStatus.stale) {
+        const synced = syncStatus.latestSyncedAt
+          ? syncStatus.latestSyncedAt.replace('T', ' ').replace('Z', '')
+          : '未知时间';
+        const reason = syncStatus.lastErrors.length
+          ? `最近一次落库报错：${syncStatus.lastErrors[0].message || syncStatus.lastErrors[0].code || 'API 请求失败'}。`
+          : '最近一次同步未写入新报表（常见原因：无法连接 business-api.tiktok.com / fetch failed）。';
+        notices.push(`视频明细的 TikTok Marketing 报表最近一次落库为 ${synced} UTC（数据日期 ${syncStatus.latestDate || '无'}），已超过 24 小时未更新；${reason}系统 ${syncStatus.scheduleText}，请确认服务器能访问 TikTok Marketing API（必要时开启 VPN），随后点「获取数据」或等待下一轮自动同步。`);
+      }
       const marketingVideos = await this.listMarketingVideos({ startDate, endDate }).catch(error => {
         notices.push(`TikTok Marketing 视频表现读取失败：${error.message || String(error)}`);
         return [];
