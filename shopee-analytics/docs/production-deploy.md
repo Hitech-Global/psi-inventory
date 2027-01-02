@@ -96,14 +96,26 @@ oauth: volumes: ["./runtime:/runtime:ro"]
 
 ## 五、自动部署与健康守卫（当前状态）
 
-| launchd 任务 | plist | 间隔 | 当前状态 |
+| launchd 任务 | plist | 间隔 | 状态（2027-01-02 起） |
 |---|---|---|---|
-| 自动部署 | `com.hitech.shopee-autodeploy.plist` | 300s | `Disabled=true`（未自动调度） |
-| 健康守卫 | `com.hitech.shopee-healthguard.plist` | 60s | `Disabled=true`（未自动调度） |
-| 稳定守卫 | `com.hitech.shopee-stability*.plist` | 60s | `Disabled=true`（未自动调度） |
+| 自动部署 | `com.hitech.shopee-autodeploy.plist` | 300s | **已启用**（重新登录/重启后自动加载） |
+| 健康守卫 | `com.hitech.shopee-healthguard.plist` | 60s | **已启用**（重新登录/重启后自动加载） |
+| 稳定守卫（旧） | `com.hitech.shopee-stability.plist` | 60s | 保持禁用 |
+| 稳定守卫（旧 v2） | `com.hitech.shopee-stability-v2.plist` | 60s | 保持禁用 |
+| 每日备份 | `com.hitech.shopee-backup.plist` | 03:30 | 已加载运行 |
+| 恢复验证 | `com.hitech.shopee-restore-verify.plist` | 周日 04:30 | 已加载运行 |
 
-> 这些 plist 目前 `Disabled=true`，**launchd 不会自动跑**。实际部署靠手动运行
-> `deploy-gate.sh`。若要恢复自动部署，需手动 `launchctl load` 对应 plist。
+> **注意**：`healthguard`、`stability`、`stability-v2` 三个 plist 都指向同一个
+> `deploy/desktop/healthguard.sh`，**只能启用一个**，否则每 60s 会重复跑 3 次。
+> 故只启用语义最清晰的 `healthguard`，其余两个保持禁用。
+>
+> 2027-01-02 已把 `autodeploy` / `healthguard` 的 `Disabled` 键删除并用
+> `launchctl enable` 设为 enabled，plist 备份在
+> `~/Library/LaunchAgents/backup-before-enable-20270102/`。
+> **这两个任务在下次重新登录/重启后由 launchd 自动加载**；如需立即加载，
+> 在用户自己的终端会话里执行：
+> `launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.hitech.shopee-autodeploy.plist`
+> （healthguard 同理）。手动运行 `deploy-gate.sh` 始终可用，不依赖 launchd。
 
 关键脚本职责：
 
