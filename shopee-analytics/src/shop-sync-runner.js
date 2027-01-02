@@ -33,6 +33,9 @@ function normalizeShopProfile(shop) {
     timezone,
     brandPortalTimezone: shop.brandPortalTimezone ?? shop.brand_portal_timezone ?? null,
     brandPortalPrincipalId: shop.brandPortalPrincipalId ?? shop.brand_portal_principal_id ?? null,
+    // ★ 主播 user_id：视频与直播令牌是按主播个人存的，兼容 snake_case 调用方。
+    videoUserId: shop.videoUserId ?? shop.video_user_id ?? null,
+    livestreamUserId: shop.livestreamUserId ?? shop.livestream_user_id ?? null,
     syncScope: shop.syncScope ?? shop.sync_scope ?? 'API_AND_MANUAL',
   };
 }
@@ -429,24 +432,40 @@ async function runShopSyncCycle({
           name: 'shop-traffic', ok: true, required: false, skipped: 'NO_MARKETING_CLIENT',
         });
       }
-      // 视频表现：视频属于主播（user），所以要用主播的编号去调。
-      if (profile.videoUserId && runtime.roleClients.VIDEO) {
-        await run('videos', () => service.syncVideos({
-          userId: profile.videoUserId,
-          startDate: yesterday,
-          endDate: today,
-        }), { required: false });
-      }
-      // 直播表现：直播同样属于主播（user）。
-      if (profile.livestreamUserId && runtime.roleClients.ONLINE) {
-        await run('livestreams', () => service.syncLivestreams({
-          userId: profile.livestreamUserId,
-          startDate: yesterday,
-          endDate: today,
-        }), { required: false });
-      }
     } else {
       summary.steps.push({ name: 'returns', ok: true, required: false, skipped: 'NO_ERP_CLIENT' });
+    }
+
+    // ★ 视频表现：视频属于主播（user），所以要用主播的编号去调 VIDEO 应用。
+    //   把这一步从 ERP 分支里搬出来 —— 视频接口只认 VIDEO 应用，不依赖 ERP；
+    //   以前既漏查 profile.video_user_id，又把它锁在 ERP 分支内，
+    //   于是自动同步从未真正调用过视频接口，4 小时 access_token 过期后也无人续期。
+    //   每次 daily 执行都会经 resolveRole → tokenManager.getAccessToken 自动续期；
+    //   续期或抓取失败会记进 summary.steps，不再静默跳过。
+    if (profile.videoUserId && runtime.roleClients.VIDEO) {
+      await run('videos', () => service.syncVideos({
+        userId: profile.videoUserId,
+        startDate: yesterday,
+        endDate: today,
+      }), { required: false, role: 'VIDEO' });
+    } else {
+      summary.steps.push({
+        name: 'videos', ok: true, required: false,
+        skipped: !profile.videoUserId ? 'NO_VIDEO_USER_ID' : 'NO_VIDEO_CLIENT',
+      });
+    }
+    // 直播表现：直播同样属于主播（user），走 ONLINE 应用。
+    if (profile.livestreamUserId && runtime.roleClients.ONLINE) {
+      await run('livestreams', () => service.syncLivestreams({
+        userId: profile.livestreamUserId,
+        startDate: yesterday,
+        endDate: today,
+      }), { required: false, role: 'ONLINE' });
+    } else {
+      summary.steps.push({
+        name: 'livestreams', ok: true, required: false,
+        skipped: !profile.livestreamUserId ? 'NO_LIVESTREAM_USER_ID' : 'NO_ONLINE_CLIENT',
+      });
     }
 
     // ★ 联盟营销（AMS）：达人带来的销售、佣金与内容表现。

@@ -392,6 +392,10 @@ class ShopeeShopProfileRepository {
          to_char(p.analytics_start_date,'YYYY-MM-DD') AS analytics_start_date,
          p.gms_campaign_seed_ids,p.active,p.sort_order,p.note,p.updated_at,p.operator_label,p.import_source_shop_name,p.data_source_capability,
          p.account_group,
+         -- ★ 视频与直播属于主播个人（user），每日同步要用这两个 user_id 调
+         --   VIDEO / ONLINE 应用；以前这里漏查，导致 videos/livestreams 步骤
+         --   永远因 profile.videoUserId 为空而被跳过，令牌也无人续期。
+         p.video_user_id,p.livestream_user_id,
          s.shop_name AS api_shop_name,s.region AS api_region,s.status AS api_status,s.synced_at AS api_synced_at,
          EXISTS (SELECT 1 FROM shopee_app_tokens t WHERE t.app_role='ADS' AND t.shop_id=p.shop_id) AS oauth_authorized,
          EXISTS (SELECT 1 FROM shopee_app_tokens t WHERE t.app_role='ERP' AND t.shop_id=p.shop_id) AS erp_authorized,
@@ -438,6 +442,8 @@ class ShopeeShopProfileRepository {
       //   一个账号下面挂着好几个不同的 shop_id，
       //   页面上要把它们归到一起，读者才认得出「这几家是同一个账号」。
       accountGroup: row.account_group || null,
+      videoUserId: row.video_user_id == null ? null : Number(row.video_user_id),
+      livestreamUserId: row.livestream_user_id == null ? null : Number(row.livestream_user_id),
       updatedAt: row.updated_at,
       apiShopName: row.api_shop_name,
       apiRegion: row.api_region,
