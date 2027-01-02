@@ -354,14 +354,17 @@ function mapCatalogRow(row) {
 
   // ★ 商品主图：来自 productDetail 的 main_images（productSearch 不返回图片）。
   //   结构：[{ uri, urls: [https...], thumb_urls: [...] }]，取第一张 urls[0]。
+  //   优先读 detail（productDetail 落库记录），回退 raw（tiktok_products 里 syncProducts 合并的 main_images）。
   const firstImageUrl = (() => {
-    const images = Array.isArray(raw.main_images) ? raw.main_images : [];
-    for (const image of images) {
-      const urls = image && Array.isArray(image.urls) ? image.urls : [];
-      const url = urls.find(u => typeof u === 'string' && /^https?:\/\//i.test(u.trim()));
-      if (url) return url.trim();
-    }
-    return null;
+    const extract = (images) => {
+      for (const image of (Array.isArray(images) ? images : [])) {
+        const urls = image && Array.isArray(image.urls) ? image.urls : [];
+        const url = urls.find(u => typeof u === 'string' && /^https?:\/\//i.test(u.trim()));
+        if (url) return url.trim();
+      }
+      return null;
+    };
+    return extract(detail.main_images) || extract(raw.main_images);
   })();
 
   // ★ 品牌：productDetail.brand 是 { id, name }。
@@ -435,6 +438,27 @@ function mapCatalogRow(row) {
   const unitsSold = Number(skuPerf.units_sold);
   const skuOrders = Number(skuPerf.sku_orders);
 
+  // ★ 促销信息（来自 promotionActivityDetail 展开 + promotionActivities 关联，LEFT JOIN 聚合进 promoJson）。
+  //   促销价取活动详情 products[] 里的 activity_price（对象 { amount/currency } 或 { value/currency }）。
+  const promo = row.promoJson && typeof row.promoJson === 'object' ? row.promoJson : {};
+  const promoPrice = (() => {
+    const ap = promo.promo_price;
+    if (ap === null || ap === undefined || ap === '') return null;
+    const n = Number(ap);
+    return Number.isFinite(n) ? n : null;
+  })();
+  const promoCurrency = promo.promo_currency ? String(promo.promo_currency) : null;
+  const promoDiscount = (() => {
+    const d = promo.discount;
+    if (d === null || d === undefined || d === '') return null;
+    const n = Number(d);
+    return Number.isFinite(n) ? n : null;
+  })();
+  const activityBegin = toIsoFromUnix(promo.begin_time);
+  const activityEnd = toIsoFromUnix(promo.end_time);
+  const activityType = promo.activity_type ? String(promo.activity_type) : null;
+  const activityStatus = promo.activity_status ? String(promo.activity_status) : null;
+
   return {
     shopId: row.shopId != null ? String(row.shopId) : null,
     productId: String(row.productId),
@@ -467,6 +491,13 @@ function mapCatalogRow(row) {
     gmvCurrency,
     unitsSold: Number.isFinite(unitsSold) ? unitsSold : null,
     skuOrders: Number.isFinite(skuOrders) ? skuOrders : null,
+    promoPrice,
+    promoCurrency,
+    promoDiscount,
+    activityType,
+    activityStatus,
+    activityBegin,
+    activityEnd,
     createdAt: toIsoFromUnix(raw.create_time),
     updatedAt: toIsoFromUnix(raw.update_time),
     syncedAt: row.syncedAt ? new Date(row.syncedAt).toISOString() : null,
@@ -757,7 +788,8 @@ class TikTokQueryRepository {
               p.raw_json AS "rawJson",
               p.synced_at AS "syncedAt",
               pd.raw_json AS "detailJson",
-              sp.perf_json AS "skuPerfJson"
+              sp.perf_json AS "skuPerfJson",
+              promo.promo_json AS "promoJson"
          FROM tiktok_products p
          LEFT JOIN tiktok_openapi_details pd
            ON pd.region_group = $1
@@ -781,6 +813,44 @@ class TikTokQueryRepository {
          ) sp
            ON sp.shop_id = p.shop_id
           AND sp.product_id = p.product_id::text
+         LEFT JOIN (
+           -- ★ 促销信息：展开 promotionActivityDetail 的 products[]，关联 promotionActivities 拿活动起止时间。
+           --   促销价优先取商品级 activity_price，回退到首个 SKU 的 activity_price。
+           SELECT d.shop_id,
+                  COALESCE(prd->>'product_id', prd->>'id') AS product_id,
+                  jsonb_build_object(
+                    'promo_price', MIN(COALESCE(
+                      NULLIF(prd->'activity_price'->>'amount', ''),
+                      NULLIF(prd->'activity_price'->>'value', ''),
+                      NULLIF(prd->'skus'->0->'activity_price'->>'amount', ''),
+                      NULLIF(prd->'skus'->0->'activity_price'->>'value', '')
+                    )),
+                    'promo_currency', MIN(COALESCE(
+                      NULLIF(prd->'activity_price'->>'currency', ''),
+                      NULLIF(prd->'skus'->0->'activity_price'->>'currency', '')
+                    )),
+                    'discount', MIN(NULLIF(prd->>'discount', '')),
+                    'activity_type', MIN(pa.raw_json->>'activity_type'),
+                    'activity_status', MIN(pa.raw_json->>'status'),
+                    'begin_time', MIN(pa.raw_json->>'begin_time'),
+                    'end_time', MIN(pa.raw_json->>'end_time'),
+                    'title', MIN(pa.raw_json->>'title')
+                  ) AS promo_json
+             FROM tiktok_openapi_details d
+             JOIN LATERAL jsonb_array_elements(d.raw_json->'products') prd ON true
+             LEFT JOIN tiktok_openapi_details pa
+               ON pa.region_group = d.region_group
+              AND pa.shop_id = d.shop_id
+              AND pa.dataset = 'promotionActivities'
+              AND pa.record_key = d.record_key
+            WHERE d.region_group = $1
+              AND d.dataset = 'promotionActivityDetail'
+              AND d.raw_json->'products' IS NOT NULL
+              AND jsonb_typeof(d.raw_json->'products') = 'array'
+            GROUP BY d.shop_id, COALESCE(prd->>'product_id', prd->>'id')
+         ) promo
+           ON promo.shop_id = p.shop_id
+          AND promo.product_id = p.product_id::text
         WHERE p.region_group = $1
           ${shopFilter}
         ORDER BY p.shop_id ASC,

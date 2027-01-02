@@ -2779,6 +2779,22 @@
       const n = Number(row.stockTotal);
       return n === 0 ? '<span class="pm-stock-out">0（缺货）</span>' : formatNumber(n);
     };
+    // ★ 促销价：来自 promotionActivityDetail（商品参加的活动价）。有折扣时标注折扣幅度。
+    const promoPriceHtml = (row) => {
+      if (isMissing(row.promoPrice)) return MISSING;
+      const price = formatMoney(row.promoPrice, row.promoCurrency);
+      const off = Number(row.promoDiscount);
+      const discount = Number.isFinite(off) && off > 0 ? `<small class="pm-muted">-${off}%</small>` : '';
+      return `<b>${price}</b>${discount}`;
+    };
+    // ★ 活动起止时间：来自 promotionActivities（活动级 begin_time/end_time）。多活动取进行中的一段。
+    const activityPeriodHtml = (row) => {
+      const begin = isMissing(row.activityBegin) ? null : day(row.activityBegin);
+      const end = isMissing(row.activityEnd) ? null : day(row.activityEnd);
+      if (!begin && !end) return MISSING;
+      const type = row.activityType ? `<small class="pm-muted">${escapeHtml(row.activityType)}</small>` : '';
+      return `<b>${begin || '—'} ~ ${end || '—'}</b>${type}`;
+    };
     const rowHtml = (row) => {
       const tags = [];
       if (row.hasDraft) tags.push('含草稿');
@@ -2816,8 +2832,8 @@
         <td class="pm-col-sku"><div class="pm-sku-cell"><div class="pm-sku-info"><span class="pm-sku-code">${skuCount} 个规格</span><small>${escapeHtml(row.skus && row.skus.length ? row.skus.slice(0, 2).map(s => s.sellerSku || s.skuId).filter(Boolean).join(' / ') || '默认规格' : '默认规格')}${row.skus && row.skus.length > 2 ? ' …' : ''}</small></div></div></td>
         <td class="pm-col-category"><span>${categoryLabel}</span><small>${badge(statusText(row), statusToneVal === 'normal' ? 'success' : 'neutral')}</small></td>
         <td class="pm-num pm-col-price"><b>${productPriceLabel(row)}</b><small class="pm-muted">${skuCount} 个规格原价</small></td>
-        <td class="pm-num pm-col-promotion">${MISSING}</td>
-        <td class="pm-col-period">${MISSING}</td>
+        <td class="pm-num pm-col-promotion">${promoPriceHtml(row)}</td>
+        <td class="pm-col-period">${activityPeriodHtml(row)}</td>
         <td class="pm-num pm-col-stock">${metric('库存合计', formatNumber(row.stockTotal), '同一商品下全部 SKU 的库存合计', isOos ? 'danger' : '')}${isOos ? '<small class="pm-text-danger">缺货</small>' : ''}</td>
         <td class="pm-col-sales">${metric('销量', isMissing(row.unitsSold) ? MISSING : formatNumber(row.unitsSold), '店铺口径销量（自然+付费+达人），来自 SKU 表现')}${metric('销售额', formatMoney(row.gmvAmount, row.gmvCurrency), '店铺口径 GMV，来自 SKU 表现')}${metric('浏览', MISSING, 'TikTok 商品接口（Product Basic）不返回浏览量')}</td>
         <td class="pm-col-ads">${metric('花费', MISSING, 'TikTok 商品接口（Product Basic）不返回广告花费')}${metric('GMV', MISSING, 'TikTok 商品接口（Product Basic）不返回广告 GMV')}${metric('ROAS', MISSING, 'TikTok 商品接口（Product Basic）不返回广告 ROAS')}</td>

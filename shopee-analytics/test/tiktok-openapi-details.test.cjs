@@ -16,19 +16,19 @@ const {
 const root = path.join(__dirname, '..');
 const read = p => fs.readFileSync(path.join(root, p), 'utf8');
 
-test('目录覆盖 20 个只读端点，状态分类与汇总一致', () => {
-  assert.equal(DATASET_CATALOG.length, 20);
+test('目录覆盖 21 个只读端点，状态分类与汇总一致', () => {
+  assert.equal(DATASET_CATALOG.length, 21);
   const summary = catalogSummary();
-  assert.equal(summary.total, 20);
-  assert.equal(summary.live + summary.scope + summary.region, 20);
+  assert.equal(summary.total, 21);
+  assert.equal(summary.live + summary.scope + summary.region, 21);
   assert.equal(summary.scope, 6, '订单 3 项 + 达人 3 项需补 scope');
   assert.equal(summary.region, 2, 'SPS 概览与指标仅美国站开放');
-  assert.equal(summary.live, 12);
+  assert.equal(summary.live, 13);
   // 精确分布由目录本身决定，避免后续新增端点时断言失效
   assert.equal(DATASET_CATALOG.filter(x => x.availability === 'scope').length, summary.scope);
   assert.equal(DATASET_CATALOG.filter(x => x.availability === 'region').length, summary.region);
   const datasets = new Set(DATASET_CATALOG.map(x => x.dataset));
-  assert.equal(datasets.size, 20, 'dataset 必须唯一');
+  assert.equal(datasets.size, 21, 'dataset 必须唯一');
 });
 
 test('错误分类区分 scope 缺失、区域限制与网络不可达', () => {
@@ -83,7 +83,8 @@ test('syncShop 按实测参数调用端点并把结果落明细表与原始快�
     limit: 10,
   });
   assert.equal(result.ok, true, JSON.stringify(result.steps));
-  assert.equal(result.syncedCount, 6);
+  assert.equal(result.syncedCount, 7, '6 个数据集 + 促销活动同步后自动补拉活动商品明细');
+  assert.ok(result.steps.some(s => s.dataset === 'promotionActivityDetail'), '同步促销活动后应自动追加 promotionActivityDetail step');
   assert.ok(queries.some(q => q.sql.includes('CREATE TABLE IF NOT EXISTS tiktok_openapi_details')));
   assert.ok(queries.some(q => q.sql.includes('INSERT INTO tiktok_openapi_details')));
   assert.ok(queries.some(q => q.sql.includes('INSERT INTO tiktok_raw_api_snapshots')));

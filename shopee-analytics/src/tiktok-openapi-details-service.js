@@ -137,6 +137,19 @@ const DATASET_CATALOG = Object.freeze([
     ],
   },
   {
+    dataset: 'promotionActivityDetail', endpointKey: 'promotionActivityDetail', name: '活动商品明细',
+    domain: '促销', availability: 'live', source: 'details', scope: 'Promotion Information',
+    note: '按活动补全商品/SKU 级促销价与折扣，供「产品管理」页展示促销价与活动起止时间',
+    columns: [
+      { key: 'activity_id', label: '活动 ID' },
+      { key: 'product_id', label: '商品 ID', path: 'products' },
+      { key: 'activity_price', label: '促销价', path: 'products' },
+      { key: 'discount', label: '折扣', path: 'products' },
+      { key: 'begin_time', label: '开始时间', format: 'ts' },
+      { key: 'end_time', label: '结束时间', format: 'ts' },
+    ],
+  },
+  {
     dataset: 'promotionCoupons', endpointKey: 'promotionCoupons', name: '优惠券',
     domain: '促销', availability: 'live', source: 'details', scope: 'Promotion Information',
     note: '券 ID、标题、类型、状态、折扣/门槛、适用范围、用量限制、领取与兑换规则',
@@ -964,6 +977,61 @@ class TikTokOpenApiDetailsService {
   }
 
   /**
+   * 逐活动补拉官方活动详情（含商品/SKU 促销价与折扣），落库为 promotionActivityDetail。
+   * - 数据源：promotionActivities 已落库的活动 ID 列表。
+   * - 每个活动 GET promotion/activities/{id}，把完整响应（含 products[] 的 activity_price/discount）
+   *   连同活动级 begin_time/end_time 一起落库，供产品管理页反查「商品→促销价→活动起止时间」。
+   * - 仅超级管理员可触发外部调用；单个活动失败不阻断整体（保留无明细活动）。
+   */
+  async syncActivityDetails({ shopId, activityIds = null, limit = 100 }) {
+    const id = String(shopId || '').trim();
+    if (!id) throw new Error('shopId is required');
+    const credentials = await this.tokenManager.getAccessToken({
+      appKey: this.appKey, regionGroup: this.regionGroup, shopId: id,
+    });
+
+    // 活动 ID 来源：显式传入，或读已落库的 promotionActivities。
+    let ids = (Array.isArray(activityIds) ? activityIds : [])
+      .map(String).filter(Boolean);
+    if (!ids.length) {
+      const res = await this.pool.query(
+        `SELECT record_key FROM tiktok_openapi_details
+          WHERE region_group=$1 AND shop_id=$2 AND dataset='promotionActivities'
+          ORDER BY synced_at DESC LIMIT $3`,
+        [this.regionGroup, id, Math.min(Math.max(Number(limit) || 100, 1), 200)],
+      );
+      ids = res.rows.map(row => String(row.record_key)).filter(Boolean);
+    }
+    // 只同步「进行中/未开始」的活动（已过期/已停用的历史活动无需补明细）。
+    const activeRows = await this.pool.query(
+      `SELECT record_key, raw_json FROM tiktok_openapi_details
+        WHERE region_group=$1 AND shop_id=$2 AND dataset='promotionActivities'
+          AND raw_json->>'status' IN ('ONGOING','NOT_START')`,
+      [this.regionGroup, id],
+    );
+    const activeIds = new Set(activeRows.rows.map(row => String(row.record_key)));
+    const targets = ids.filter(aid => activeIds.has(aid));
+
+    const records = [];
+    const failed = [];
+    for (const activityId of targets) {
+      try {
+        const { data } = await this.request({
+          endpointKey: 'promotionActivityDetail', params: { activity_id: activityId }, credentials,
+        });
+        if (!data || typeof data !== 'object') { failed.push({ activityId, error: 'empty detail' }); continue; }
+        records.push({ recordKey: activityId, eventDate: null, raw: data });
+      } catch (error) {
+        failed.push({ activityId, error: classifyError(error) });
+      }
+    }
+    if (records.length) {
+      await this.upsertRecords({ shopId: id, dataset: 'promotionActivityDetail', records });
+    }
+    return { shopId: id, requested: ids.length, synced: records.length, failed };
+  }
+
+  /**
    * 同步一家店铺的补齐数据集。
    */
   async syncShop({ shopId, datasets = null, startDate = '', endDate = '', limit = 100, force = false }) {
@@ -1036,6 +1104,20 @@ class TikTokOpenApiDetailsService {
         );
         steps.push({ dataset: spec.dataset, ok: false, count: 0, ms: Date.now() - begun, ...classified });
       }
+    }
+
+    // ★ 同步了促销活动后，自动补拉活动商品明细（促销价/折扣/起止时间），
+    //   供「产品管理」页展示促销价与活动起止时间。
+    let activityDetailStep = null;
+    const syncedActivities = steps.find(step => step.dataset === 'promotionActivities' && step.ok);
+    if (syncedActivities) {
+      try {
+        const detailOutcome = await this.syncActivityDetails({ shopId: id, limit: cap });
+        activityDetailStep = { dataset: 'promotionActivityDetail', ok: true, count: detailOutcome.synced, ms: 0 };
+      } catch (error) {
+        activityDetailStep = { dataset: 'promotionActivityDetail', ok: false, count: 0, ...classifyError(error) };
+      }
+      steps.push(activityDetailStep);
     }
 
     return {
