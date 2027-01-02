@@ -8,6 +8,7 @@ const { normalizeShopProfile, runShopSyncCycle } = require('../src/shop-sync-run
 function fixtureRuntime({ videoUserId = 987654321, livestreamUserId = 987654321, includeVideoClient = true } = {}) {
   const videoTokenCalls = [];
   const videoRequestPaths = [];
+  const tokenStateLookups = [];
   const videoClient = {
     async getAccessToken(shopId) {
       videoTokenCalls.push(String(shopId));
@@ -28,7 +29,15 @@ function fixtureRuntime({ videoUserId = 987654321, livestreamUserId = 987654321,
   };
   const runtime = {
     tokenRepository: {
-      async state() { return { state: 'valid' }; },
+      async state({ appRole, shopId }) {
+        tokenStateLookups.push({ appRole, shopId: String(shopId) });
+        // 视频/直播令牌按主播 user_id 存，不是店铺 shop_id
+        if (appRole === 'VIDEO' || appRole === 'ONLINE') {
+          const owner = String(videoUserId || livestreamUserId || '');
+          return owner && String(shopId) === owner ? { state: 'valid' } : { state: 'none' };
+        }
+        return { state: 'valid' };
+      },
     },
     roleClients: {
       ADS: adsClient,
@@ -56,7 +65,7 @@ function fixtureRuntime({ videoUserId = 987654321, livestreamUserId = 987654321,
     videoUserId,
     livestreamUserId,
   });
-  return { runtime, shop, videoTokenCalls, videoRequestPaths };
+  return { runtime, shop, videoTokenCalls, videoRequestPaths, tokenStateLookups };
 }
 
 test('ShopeeShopProfileRepository.list 查出并映射主播 user_id', async () => {
@@ -111,6 +120,8 @@ test('daily 每日同步调用视频接口并按主播 user_id 自动续期', as
     const videosStep = summary.steps.find(step => step.name === 'videos');
     assert.ok(videosStep, 'daily 同步必须包含 videos 步骤');
     assert.equal(videosStep.ok, true, `videos 步骤失败: ${videosStep.error || ''}`);
+    assert.ok(fx.tokenStateLookups.some(l => l.appRole === 'VIDEO' && l.shopId === '987654321'),
+      'VIDEO 令牌存在性必须按主播 user_id 查询，而不是店铺 ID');
     assert.deepEqual(fx.videoTokenCalls, ['987654321'],
       '视频令牌必须按主播 user_id 刷新（触发 access_token 自动续期）');
     assert.ok(fx.videoRequestPaths.length > 0, 'daily 同步必须真正调用视频 API');

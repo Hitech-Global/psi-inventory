@@ -110,8 +110,16 @@ async function runShopSyncCycle({
   const roleTokenStates = new Map();
   const roleAuthorized = async role => {
     if (!roleTokenStates.has(role)) {
+      // ★ VIDEO / ONLINE 的令牌属于主播个人（user），库里按 video_user_id /
+      //   livestream_user_id 存，不是店铺 shop_id；拿 shop_id 查永远答 none，
+      //   于是 daily 的 videos 步骤会被误判为 NO_VIDEO_TOKEN 而静默跳过。
+      const tokenOwnerId = role === 'VIDEO' ? profile.videoUserId
+        : role === 'ONLINE' ? profile.livestreamUserId
+          : shopId;
       const state = runtime.tokenRepository && typeof runtime.tokenRepository.state === 'function'
-        ? await runtime.tokenRepository.state({ appRole: role, shopId })
+        ? (tokenOwnerId
+          ? await runtime.tokenRepository.state({ appRole: role, shopId: tokenOwnerId })
+          : { state: 'none' })
         : { state: 'valid' };
       roleTokenStates.set(role, state);
     }
