@@ -40,6 +40,17 @@ test('三副本都有促销明细接口、仓储查询与展开渲染', () => {
   }
 });
 
+test('适用商品浮层支持点击外部 / Esc 收起且同时只展开一个', () => {
+  const app = fs.readFileSync(path.join(root, 'web/app.js'), 'utf8');
+  assert.match(app, /function erpCloseAllItemsPanels\(\)/, '缺少统一收起函数');
+  assert.match(app, /document\.addEventListener\('pointerdown'/, '缺少全局点击外部监听');
+  assert.match(app, /target\.closest\('\.erp-expand-wrap'\)/, '点击触发按钮与浮层内部时不应误收起');
+  assert.match(app, /event\.key === 'Escape'/, '缺少 Esc 收起');
+  // 打开新浮层前先收起其它浮层
+  const toggleBody = app.slice(app.indexOf('async function erpItemsToggle'), app.indexOf('async function erpItemsToggle') + 1600);
+  assert.match(toggleBody, /erpCloseAllItemsPanels\(\);\s*btn\.disabled = true;/, '打开新浮层前应关闭其它浮层');
+});
+
 test('券明细查询映射商品名称 / SKU / 状态', async () => {
   const { listVoucherItemsForErp } = require('../src/promotion-repository');
   let captured = null;

@@ -2545,6 +2545,31 @@ function erpDiscountMergedRowHtml(discount, item, ctx, groupIndex, showDetailBut
   </tr>`;
 }
 
+/** 收起所有已展开的适用商品浮层，并还原触发按钮文案与展开状态。 */
+function erpCloseAllItemsPanels() {
+  document.querySelectorAll('.erp-expand-btn[data-erp-kind]').forEach((btn) => {
+    const panel = btn.nextElementSibling;
+    if (!panel || !panel.classList || !panel.classList.contains('erp-items-panel') || panel.hidden) return;
+    panel.hidden = true;
+    const label = btn.getAttribute('data-erp-label')
+      || (btn.getAttribute('data-erp-kind') === 'voucher' ? '展开商品' : '展开全部明细');
+    btn.textContent = label;
+    btn.setAttribute('aria-expanded', 'false');
+  });
+}
+
+// 点击触发按钮 / 浮层以外的任意位置，或按 Esc，自动收起展开的商品清单。
+// 用 capture 阶段的 pointerdown：即使某个外层容器阻止 click 冒泡也能可靠收起，
+// 且在按钮自身 pointerdown 时不关闭，保证随后的 click 切换逻辑正常。
+document.addEventListener('pointerdown', (event) => {
+  const target = event.target;
+  if (target && typeof target.closest === 'function' && target.closest('.erp-expand-wrap')) return;
+  erpCloseAllItemsPanels();
+}, true);
+document.addEventListener('keydown', (event) => {
+  if (event.key === 'Escape') erpCloseAllItemsPanels();
+});
+
 async function erpItemsToggle(event) {
   const btn = event.target && typeof event.target.closest === 'function'
     ? event.target.closest('[data-erp-kind]') : null;
@@ -2561,6 +2586,8 @@ async function erpItemsToggle(event) {
     btn.setAttribute('aria-expanded', 'false');
     return;
   }
+  // 同一时刻只保留一个浮层，避免多行商品清单互相覆盖
+  erpCloseAllItemsPanels();
   btn.disabled = true;
   btn.setAttribute('aria-expanded', 'true');
   btn.textContent = '加载中…';
